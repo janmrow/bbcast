@@ -6,13 +6,14 @@ OpenCode agent roles are configured in `opencode.jsonc`.
 
 - `permissions` are per-agent tool rules. They can `allow`, `ask` or `deny`.
 - `policies` are hard denies. They never prompt and cannot be overridden by permissions or saved approvals.
+- `policies` also restrict model providers to `opencode-go`.
 - Shell commands run with the host user's authority. Configuration is a set of guardrails, not a sandbox.
 
 Rules are evaluated in order and the last match wins. Global rules load before agent rules, so a broad agent allow such as `shell *` overrides an earlier global `ask`. Put the decisive `ask` rules at the end of the agent's permission list, and put safety rules that must survive overrides in `policies`.
 
 ## Roles
 
-- `developer` has broad shell and edit access for daily work. `git push` and `gh pr create` ask for approval; destructive Git commands ask as well. `sudo`, `su`, Git `--output` writes, force-push and `gh pr merge` are hard-denied.
+- `developer` has broad shell and edit access for daily work. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied.
 - `reviewer` is read-only. It can inspect files and Git history but cannot edit files or use Code Mode.
 - `tester` may edit tests and run test commands, but cannot edit production code or use Code Mode.
 
@@ -29,7 +30,9 @@ Push and PR creation are approval-gated, not routine:
 
 ## Limitations
 
-Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation. Force-push deny patterns miss variants such as combined short flags (`-uf`) and force refspecs (`+branch`).
+Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation.
+
+Force-push denies cover the common forms and intentionally catch `--force-with-lease`, but miss combined short flags (`-uf`), force refspecs (`+branch`) and option-before-subcommand forms such as `git -C <path> push --force`. The `gh pr merge` and REST `gh api .../pulls/*/merge` routes are denied; GraphQL mutations and `gh api` ref-update routes are not covered.
 
 `ask` is an approval prompt, not a hard block. Choosing **Allow always** saves a project-scoped `allow` rule and may skip later prompts; choose **Allow once** when every push or PR must be confirmed. Indirection such as scripts, `sh -c` or variable expansion is not reliably recognized.
 

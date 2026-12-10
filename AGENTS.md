@@ -1,4 +1,3 @@
-
 # Agent workflow
 
 Deliver small, useful vertical slices. Keep code, tests, documentation and tooling simple. The milestone prompt defines scope and acceptance criteria; the developer owns implementation decisions. Report unrelated issues without expanding scope unless they prevent completion.

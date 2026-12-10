@@ -24,6 +24,7 @@
     { "action": "tool.use", "resource": "shell:git push -f*", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:git push * -f*", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:gh pr merge *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh api *pulls/*/merge *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:doas *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:su *", "effect": "deny" },
