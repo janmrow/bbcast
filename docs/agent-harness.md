@@ -5,7 +5,7 @@ OpenCode agent roles are configured in `opencode.jsonc`.
 ## Permission model
 
 - `permissions` are per-agent tool rules. They can `allow`, `ask` or `deny`.
-- `policies` are hard denies. They never prompt and cannot be overridden by permissions or saved approvals.
+- `policies` are hard rules evaluated after permissions; a `deny` never prompts and cannot be overridden by permissions or saved approvals.
 - `policies` also restrict model providers to `opencode-go`.
 - Shell commands run with the host user's authority. Configuration is a set of guardrails, not a sandbox.
 
@@ -32,7 +32,7 @@ Push and PR creation are approval-gated, not routine:
 
 Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation.
 
-Force-push denies cover the common forms and intentionally catch `--force-with-lease`, but miss combined short flags (`-uf`), force refspecs (`+branch`) and option-before-subcommand forms such as `git -C <path> push --force`. The `gh pr merge` and REST `gh api .../pulls/*/merge` routes are denied; GraphQL mutations and `gh api` ref-update routes are not covered.
+Force-push denies cover the common forms and intentionally catch `--force-with-lease`, but miss combined short flags (`-uf`), force refspecs (`+branch`) and option-before-subcommand forms such as `git -C <path> push --force`. The `gh pr merge` and REST `gh api .../pulls/*/merge*` routes are denied; the latter also catches synchronous and asynchronous merges and read-only merge-state checks. GraphQL mutations and `gh api` ref-update routes are not covered.
 
 `ask` is an approval prompt, not a hard block. Choosing **Allow always** saves a project-scoped `allow` rule and may skip later prompts; choose **Allow once** when every push or PR must be confirmed. Indirection such as scripts, `sh -c` or variable expansion is not reliably recognized.
 
