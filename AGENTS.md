@@ -7,7 +7,7 @@ Deliver small, useful vertical slices. Keep code, tests, documentation and tooli
 
 | Agent | Responsibility |
 | --- | --- |
-| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Own tooling, fixes, branches, staging, commits and handoff. |
+| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Own tooling, fixes, branches, staging, commits and handoff. Push and open PRs only on explicit request. |
 | **tester** | Independent quality engineer. Advise on testability, derive expected behavior from original requirements and source contracts, write and run risk-based tests in permitted paths, and report evidence and defects. Leave test edits unstaged; never edit production code, tooling or Git state, or weaken valid tests to make them pass. |
 | **reviewer** | Read-only technical advisor and independent reviewer. Assess design when consulted; review the complete milestone diff, including tests and CI. Report blocking findings separately from suggestions. |
 
@@ -23,10 +23,11 @@ Deliver small, useful vertical slices. Keep code, tests, documentation and tooli
 ## Pull request conventions
 
 - Follow Conventional Commits-style PR titles: `<type>(<optional-scope>): <description>`. Describe the delivered outcome rather than individual implementation steps.
-- Use `.github/pull_request_template.md` for PR descriptions. Keep descriptions concise, factual and proportionate to the change.
+- Use `.github/pull_request_template.md` for PR descriptions. Fill every section with real content; keep descriptions concise, factual and proportionate to the change.
 - Report actual verification results, independent tester and reviewer conclusions, residual risks and unverified behavior.
-- Include a ready-to-copy PR title and description in the final handoff.
-- Do not push the branch, create the PR or merge changes.
+- By default, include a ready-to-copy PR title and description in the final handoff.
+- Push the branch and create the PR only when the user explicitly requests it in the current session. Prepare and show the title and filled description first, then create the PR with `gh pr create` after approval and report its URL.
+- Never force-push, push to `main`, merge or change remote settings.
 
 ## Workflow
 
@@ -82,9 +83,9 @@ Run required checks on the final reviewed candidate. Confirm HEAD still matches 
 
 Fetch the latest remote references and check whether `origin/main` has advanced since the fixed base. Report any integration risk. Do not automatically rebase or rewrite history. If the branch is subsequently rebased, revalidate the resulting candidate and renew independent verification and review for the new HEAD.
 
-Leave the committed feature branch ready for PR. Do not push, open a PR, merge or change remote settings. Production deploys after human merge, not from feature branches.
+Leave the committed feature branch ready for PR. Do not push, open a PR, merge or change remote settings unless the user explicitly asks for push or PR creation in the current session. Production deploys after human merge, not from feature branches.
 
-Report status, branch, base/HEAD SHA, commits, checks actually run and outcomes, tester/reviewer conclusions and verified SHA, residual risks, and any manual setup or unverified deployment. Include the PR title and description following the pull request conventions. If blocked, identify the next required action.
+Report status, branch, base/HEAD SHA, commits, checks actually run and outcomes, tester/reviewer conclusions and verified SHA, residual risks, and any manual setup or unverified deployment. Include the PR title and description following the pull request conventions, or the PR URL if one was created. If blocked, identify the next required action.
 
 ## Definition of Done
 

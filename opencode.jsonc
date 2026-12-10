@@ -19,7 +19,11 @@
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "opencode-go", "effect": "allow" },
-    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    // Publishing requires approval; irreversible variants stay hard-denied.
+    { "action": "tool.use", "resource": "shell:git push *--force*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git push -f*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git push * -f*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh pr merge *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:doas *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:su *", "effect": "deny" },
@@ -39,6 +43,9 @@
     { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
     { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
     { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
+    // Publishing is approval-gated. Agent rules load later, so developer repeats these.
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr create *", "effect": "ask" },
     { "action": "subagent", "resource": "*", "effect": "deny" }
   ],
 
@@ -59,7 +66,7 @@
     "developer": {
       "mode": "primary",
       "model": "opencode-go/deepseek-v4.1-flash#max",
-      "description": "Primary agent, technical lead, orchestrator and sole Git owner. Plan scope, minimal architecture, risks and verification before implementation. Delegate, implement, integrate, commit and verify. Own tooling, fixes and the final handoff. Follow AGENTS.md.",
+      "description": "Primary agent, technical lead, orchestrator and sole Git owner. Plan scope, minimal architecture, risks and verification before implementation. Delegate, implement, integrate, commit and verify. Own tooling, fixes and the final handoff. Push and open PRs only on explicit request. Follow AGENTS.md.",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "allow" },
         { "action": "shell", "resource": "*", "effect": "allow" },
@@ -70,7 +77,10 @@
         { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
         { "action": "shell", "resource": "git clean *", "effect": "ask" },
         { "action": "subagent", "resource": "reviewer", "effect": "allow" },
-        { "action": "subagent", "resource": "tester", "effect": "allow" }
+        { "action": "subagent", "resource": "tester", "effect": "allow" },
+        // Keep these last: agent rules win over the broad shell allow above.
+        { "action": "shell", "resource": "git push *", "effect": "ask" },
+        { "action": "shell", "resource": "gh pr create *", "effect": "ask" }
       ]
     },
     "reviewer": {
