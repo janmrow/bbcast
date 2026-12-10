@@ -1,0 +1,140 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "developer",
+  "model": "opencode-go/deepseek-v4.1-flash",
+
+  // Root model selection does not retain a reasoning variant in V2.
+  "providers": {
+    "opencode-go": {
+      "models": {
+        "deepseek-v4.1-flash": {
+          "settings": {
+            "reasoningEffort": "max"
+          }
+        }
+      }
+    }
+  },
+
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "opencode-go", "effect": "allow" },
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:doas *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:su *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git diff *--out*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git log *--out*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git show *--out*", "effect": "deny" }
+  ],
+
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+    { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+    { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
+    { "action": "subagent", "resource": "*", "effect": "deny" }
+  ],
+
+  "agents": {
+    // Disable built-in project roles; keep internal session helpers.
+    "build": {
+      "disabled": true
+    },
+    "plan": {
+      "disabled": true
+    },
+    "general": {
+      "disabled": true
+    },
+    "explore": {
+      "disabled": true
+    },
+    "developer": {
+      "mode": "primary",
+      "model": "opencode-go/deepseek-v4.1-flash#max",
+      "description": "Primary agent, technical lead, orchestrator and sole Git owner. Plan scope, minimal architecture, risks and verification before implementation. Delegate, implement, integrate, commit and verify. Own tooling, fixes and the final handoff. Follow AGENTS.md.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
+        { "action": "shell", "resource": "rm -fr *", "effect": "ask" },
+        { "action": "external_directory", "resource": "/tmp", "effect": "allow" },
+        { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
+        { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
+        { "action": "shell", "resource": "git clean *", "effect": "ask" },
+        { "action": "subagent", "resource": "reviewer", "effect": "allow" },
+        { "action": "subagent", "resource": "tester", "effect": "allow" }
+      ]
+    },
+    "reviewer": {
+      "mode": "subagent",
+      "model": "opencode-go/glm-5.3-flash#max",
+      "description": "Read-only technical advisor for significant design decisions and independent final reviewer of the complete milestone diff, including tests and CI, against original requirements and a fixed base SHA. Report blocking findings separately from suggestions; conclude PASS or CHANGES REQUESTED for the reviewed HEAD. Follow AGENTS.md.",
+      // Explicit allowlist; unlisted actions (including MCP writes) are denied.
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "just-enough", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "external_directory", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" }
+      ]
+    },
+    "tester": {
+      "mode": "subagent",
+      "model": "opencode-go/minimax-m3.1-flash#max",
+      "description": "Advise on testability and risk when consulted. Independently derive, write and run risk-based tests against original requirements and source contracts. Report evidence, defects and tooling blockers. Advisory and final verification-only tasks must not edit files. Otherwise test-only edits; no Git mutations. Follow AGENTS.md.",
+      // Explicit allowlist; unlisted actions (including MCP writes) are denied.
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "just-enough", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "external_directory", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
+        { "action": "edit", "resource": "tests/*", "effect": "allow" },
+        { "action": "edit", "resource": "*.test.*", "effect": "allow" },
+        { "action": "edit", "resource": "*.spec.*", "effect": "allow" },
+        { "action": "shell", "resource": "npm test *", "effect": "allow" },
+        { "action": "shell", "resource": "npm run test *", "effect": "allow" },
+        { "action": "shell", "resource": "npm run test:unit *", "effect": "allow" },
+        { "action": "shell", "resource": "npm run test:integration *", "effect": "allow" },
+        { "action": "shell", "resource": "npm run test:e2e *", "effect": "allow" },
+        { "action": "shell", "resource": "npx --no-install playwright test *", "effect": "allow" }
+      ]
+    }
+  }
+}
