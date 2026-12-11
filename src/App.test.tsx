@@ -217,6 +217,54 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('evaluates freshness when a reading arrives rather than on the next clock tick', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    let resolveFetch!: (response: Response) => void;
+    stubFetch(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    render(<App />);
+    act(() => {
+      vi.advanceTimersByTime(6_000);
+    });
+
+    const observedAtSeconds = Math.floor((NOW_MS - THIRTY_MINUTES_MS + 2_000) / 1000);
+
+    await act(async () => {
+      resolveFetch(createResponse(weatherPayload(2.4, observedAtSeconds)));
+    });
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+  });
+
+  it('recomputes freshness when the page becomes visible again', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    const fetchMock = stubFetch(async () => createResponse(weatherPayload()));
+
+    render(<App />);
+    await flushMicrotasks();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+
+    vi.setSystemTime(NOW_MS + THIRTY_MINUTES_MS + 60_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('marks an already old source reading as stale on load', async () => {
     const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
     stubFetch(async () => createResponse(weatherPayload(2.4, staleSource)));
@@ -260,6 +308,29 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('nie odpowiedział w ciągu 10 sekund');
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
     expect(aborted).toBe(true);
+  });
+
+  it('does not stay busy if a request resolves after its timeout abort', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    stubFetch(
+      (_input, init) =>
+        new Promise<Response>((resolve) => {
+          init?.signal?.addEventListener('abort', () => {
+            resolve(createResponse(weatherPayload()));
+          });
+        }),
+    );
+
+    render(<App />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('nie odpowiedział w ciągu 10 sekund');
+    expect(screen.queryByText('2,4')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
   });
 
   it('times out while a response body is still being processed', async () => {

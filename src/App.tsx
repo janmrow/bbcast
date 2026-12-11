@@ -17,13 +17,21 @@ function useNow(reading: WeatherReading | null): number {
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
-    return () => window.clearInterval(intervalId);
+    const handleVisibilityChange = () => setNow(Date.now());
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
     if (reading === null) {
       return;
     }
+
+    setNow(Date.now());
 
     const staleAtMs = reading.observedAtUnixSeconds * 1000 + STALE_AFTER_MS + 1;
     const delayMs = staleAtMs - Date.now();
