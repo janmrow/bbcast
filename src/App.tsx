@@ -6,19 +6,34 @@ import {
   formatWarsawTime,
   toIsoTimestamp,
 } from './weather/format';
-import { isWeatherStale } from './weather/freshness';
-import type { WeatherFailure } from './weather/types';
+import { isWeatherStale, STALE_AFTER_MS } from './weather/freshness';
+import type { WeatherFailure, WeatherReading } from './weather/types';
 import { useWeather } from './weather/useWeather';
 
 const CLOCK_TICK_MS = 30_000;
 
-function useNow(): number {
+function useNow(reading: WeatherReading | null): number {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
     return () => window.clearInterval(intervalId);
   }, []);
+
+  useEffect(() => {
+    if (reading === null) {
+      return;
+    }
+
+    const staleAtMs = reading.observedAtUnixSeconds * 1000 + STALE_AFTER_MS + 1;
+    const delayMs = staleAtMs - Date.now();
+    if (delayMs <= 0) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => setNow(Date.now()), delayMs);
+    return () => window.clearTimeout(timeoutId);
+  }, [reading]);
 
   return now;
 }
@@ -54,7 +69,7 @@ function describeFailure(failure: WeatherFailure): string {
 
 function App() {
   const { reading, phase, failure, failureAt, isBusy, refresh } = useWeather();
-  const now = useNow();
+  const now = useNow(reading);
   const stale = reading !== null && isWeatherStale(reading, now);
   const retryAt = getRetryAt(failure, failureAt);
   const coolingDown = retryAt !== null && now < retryAt;
@@ -93,7 +108,7 @@ function App() {
       </header>
 
       <main>
-        <section className="hero" aria-labelledby="temperature-heading" aria-busy={isBusy}>
+        <section className="hero" aria-labelledby="temperature-heading">
           <div className="hero-main">
             <h2 className="eyebrow" id="temperature-heading">
               Aktualna temperatura

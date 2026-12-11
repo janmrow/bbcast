@@ -55,7 +55,7 @@ export function useWeather(): WeatherStateView {
     void (async () => {
       try {
         const reading = await fetchCurrentWeather(controller.signal);
-        if (requestId !== requestSequence.current) {
+        if (requestId !== requestSequence.current || controller.signal.aborted) {
           return;
         }
 
