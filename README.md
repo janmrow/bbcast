@@ -110,7 +110,7 @@ The test-only additions are React Testing Library for component integration, `us
 
 ## CI and deployment
 
-[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`.
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs automatically on pull requests targeting `main` and on pushes to `main`, and it can be started manually with `workflow_dispatch`.
 
 The **Quality checks** job:
 
@@ -120,9 +120,21 @@ The **Quality checks** job:
 4. Installs Chromium and runs Playwright against that production build.
 5. On `main`, uploads the tested `dist/` output as the Pages artifact.
 
-After a successful quality job on `main`, a separate deployment job deploys that artifact with the official GitHub Pages actions, using the `github-pages` environment. Pages and OIDC write permissions are granted only to that job. A bounded smoke check then requests the published page, its JavaScript and CSS bundles and the favicon; it does not call the weather API. Pull requests never deploy.
+After a successful quality job on `main` from a push or a manual dispatch, a separate deployment job deploys that artifact with the official GitHub Pages actions, using the `github-pages` environment. Pages and OIDC write permissions are granted only to that job. A bounded smoke check then requests the published page, its JavaScript and CSS bundles and the favicon; it does not call the weather API. Pull requests never deploy.
 
 External GitHub Actions are pinned to full commit SHAs with readable version comments.
+
+### Manual execution
+
+Start a run from **Actions → CI → Run workflow** and select a branch, or use GitHub CLI:
+
+```sh
+gh workflow run ci.yml --ref main
+```
+
+Manual execution from `main` runs the same quality checks and, after they pass, uploads the tested artifact and deploys it to production. Selecting any other branch or tag runs the quality checks only; it never deploys.
+
+The **Run workflow** button and CLI dispatch only become available once this workflow exists on the default branch, `main`. Write access to the repository is required.
 
 ### Required manual GitHub configuration
 
