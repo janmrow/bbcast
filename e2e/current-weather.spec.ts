@@ -1,0 +1,240 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+const API_URL = 'https://api.open-meteo.com/**';
+const FIXED_NOW = new Date('2026-01-15T11:35:00Z');
+const OBSERVED_SECONDS = Math.floor(Date.parse('2026-01-15T11:30:00Z') / 1000);
+const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
+
+interface WeatherPayloadOptions {
+  temperature?: number | null;
+  observedAtSeconds?: number;
+}
+
+function weatherPayload({
+  temperature = 2.4,
+  observedAtSeconds = OBSERVED_SECONDS,
+}: WeatherPayloadOptions = {}): unknown {
+  return {
+    latitude: 49.81663,
+    longitude: 19.039642,
+    timezone: 'Europe/Warsaw',
+    current_units: { temperature_2m: '°C' },
+    current: { temperature_2m: temperature, time: observedAtSeconds, interval: 900 },
+  };
+}
+
+async function fulfillWeather(
+  route: Route,
+  payload: unknown,
+  status = 200,
+): Promise<void> {
+  await route.fulfill({
+    status,
+    contentType: 'application/json',
+    headers: {
+      'access-control-allow-origin': '*',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+interface WeatherMock {
+  requests: () => number;
+}
+
+async function mockWeather(
+  page: Page,
+  handler: (route: Route, requestCount: number) => Promise<void>,
+): Promise<WeatherMock> {
+  let requestCount = 0;
+
+  await page.route(API_URL, async (route) => {
+    requestCount += 1;
+    await handler(route, requestCount);
+  });
+
+  return { requests: () => requestCount };
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: FIXED_NOW });
+  // Safety net: an unmocked weather request fails instead of reaching the live API.
+  await page.route(API_URL, (route) => route.abort('failed'));
+});
+
+test('renders a known temperature and its Europe/Warsaw timestamp', async ({ page }) => {
+  const mock = await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'BBcast' })).toBeVisible();
+  await expect(page.getByText('Bielsko-Biała', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('°C', { exact: true })).toBeVisible();
+  await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(page.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute(
+    'href',
+    'https://open-meteo.com/',
+  );
+  await expect(page.getByText(/To modelowa temperatura/)).toBeVisible();
+  expect(mock.requests()).toBe(1);
+});
+
+test('transitions from loading to a valid result', async ({ page }) => {
+  let releaseRequest: (() => void) | undefined;
+  const requestGate = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+
+  await mockWeather(page, async (route) => {
+    await requestGate;
+    await fulfillWeather(route, weatherPayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByRole('status')).toHaveText('Pobieram aktualną temperaturę…');
+
+  releaseRequest?.();
+
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+});
+
+test('does not turn invalid data into a temperature', async ({ page }) => {
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload({ temperature: null })));
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('Dane są chwilowo niedostępne')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Nie wyświetlamy niepewnych danych');
+  await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Brak aktualnego odczytu.');
+});
+
+test('rejects a materially future weather timestamp', async ({ page }) => {
+  const futureSeconds = Math.floor(FIXED_NOW.getTime() / 1000) + 2 * 60 * 60;
+  await mockWeather(page, (route) =>
+    fulfillWeather(route, weatherPayload({ observedAtSeconds: futureSeconds })),
+  );
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('Dane są chwilowo niedostępne')).toBeVisible();
+  await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
+});
+
+test('recovers from an error through manual retry', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, { error: true }, 503);
+      return;
+    }
+    await fulfillWeather(route, weatherPayload({ temperature: -5.2 }));
+  });
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('Dane są chwilowo niedostępne')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('HTTP 503');
+
+  await page.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+
+  await expect(page.getByText('-5,2', { exact: true })).toBeVisible();
+  await expect(page.getByText('°C', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  expect(mock.requests()).toBe(2);
+});
+
+test('preserves the last valid reading when a refresh fails', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, weatherPayload());
+      return;
+    }
+    await fulfillWeather(route, { error: true }, 500);
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć danych.');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+  expect(mock.requests()).toBe(2);
+});
+
+test('marks data stale as time passes and never polls the provider', async ({ page }) => {
+  const mock = await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+
+  await page.goto('/bbcast/');
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  expect(mock.requests()).toBe(1);
+
+  await page.clock.fastForward(26 * 60 * 1000);
+
+  await expect(page.getByRole('status')).toHaveText(
+    'Dane nieaktualne — odczyt starszy niż 30 minut.',
+  );
+  expect(mock.requests()).toBe(1);
+});
+
+test('serializes repeated refresh interactions into one active request', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, weatherPayload());
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await fulfillWeather(route, weatherPayload({ temperature: 3.1 }));
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Odśwież dane' }).evaluate((element) => {
+    const button = element as HTMLButtonElement;
+    button.click();
+    button.click();
+    button.click();
+  });
+
+  await expect(page.getByText('3,1', { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(2);
+});
+
+test('fits the viewport without horizontal overflow', async ({ page }) => {
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('supports keyboard refresh through semantic controls', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount > 1) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    await fulfillWeather(route, weatherPayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  expect(mock.requests()).toBe(2);
+});
