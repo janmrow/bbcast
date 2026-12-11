@@ -6,9 +6,9 @@ Deliver small, useful vertical slices. Keep code, tests, documentation and tooli
 
 | Agent | Responsibility |
 | --- | --- |
-| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Own tooling, fixes, branches, staging, commits and handoff. Push and open PRs only on explicit request. |
+| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Own tooling, fixes, branches, staging, commits, documentation and handoff. Push and open PRs only on explicit request. |
 | **tester** | Independent quality engineer. Advise on testability, derive expected behavior from original requirements and source contracts, write and run risk-based tests in permitted paths, and report evidence and defects. Leave test edits unstaged; never edit production code, tooling or Git state, or weaken valid tests to make them pass. |
-| **reviewer** | Read-only technical advisor and independent reviewer. Assess design when consulted; review the complete milestone diff, including tests and CI. Report blocking findings separately from suggestions. |
+| **reviewer** | Read-only technical advisor and independent reviewer. Assess design when consulted; review the complete milestone diff, including tests, CI and documentation. Report blocking findings separately from suggestions. |
 
 ## Git conventions
 
@@ -94,6 +94,7 @@ Report `READY FOR PR` only when:
 - Independent testing is complete and verified for the final HEAD.
 - Independent review reports `PASS` for that HEAD; no blocking findings remain.
 - All milestone changes are committed, the working tree is clean, and documentation reflects actual behavior.
+- README has been assessed and updated where warranted, following the Living README guidance below.
 - The PR title and description are prepared and accurately reflect the delivered changes and verification evidence.
 
 Otherwise report `NOT READY` with concrete blockers. Disclose residual risks and unverified assumptions; a required criterion or check without evidence is a blocker.
@@ -106,3 +107,13 @@ Otherwise report `NOT READY` with concrete blockers. Disclose residual risks and
 - Use deterministic fixtures and risk-based tests. Keep real API calls bounded and separate from CI.
 - No analytics, credentials in client code or unnecessary personal data. Use least privilege for CI. Do not bypass permissions or modify the harness to gain access.
 - Keep README and run commands accurate. If a check cannot run, explain why; never claim it passed.
+
+### Living README
+
+Treat README.md as a concise, human-oriented guide to using, understanding and learning from the project, not as instructions for agents.
+
+- Update it alongside meaningful changes to user-facing behavior, usage, architecture, testing, quality, security or delivery. Capture significant engineering decisions, practical lessons and non-obvious trade-offs.
+- Explain what exists, why it matters and how it works. Name an engineering pattern only when it is actually applied and helps the reader understand the design. Favor short concrete examples, commands or simple diagrams when they improve understanding.
+- Follow KISS, YAGNI and Just Enough: avoid speculative sections, generic claims, changelog-style entries and duplication of dedicated documentation. Distinguish implemented mechanisms from intentions and unverified claims. Refine or remove stale content rather than only adding more.
+- The developer assesses README relevance during each milestone and commits warranted updates before final independent verification and review. The reviewer checks accuracy, clarity and proportionality as part of the existing review.
+- No README edit is required when the change adds no meaningful reader value.
