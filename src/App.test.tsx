@@ -1,13 +1,13 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { STALE_AFTER_MS } from './weather/freshness';
-import { REQUEST_TIMEOUT_MS } from './weather/useWeather';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
 const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
+const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 interface ResponseOptions {
   status?: number;
@@ -87,6 +87,19 @@ describe('App', () => {
       'https://open-meteo.com/',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [0, '0'],
+    [-5.25, '-5,25'],
+    [12.345, '12,345'],
+  ])('renders the source temperature %s exactly as %s', async (temperature, expected) => {
+    stubFetch(async () => createResponse(weatherPayload(temperature)));
+
+    render(<App />);
+
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(screen.getByText('°C')).toBeInTheDocument();
   });
 
   it('shows an honest unavailable state for invalid data and recovers on retry', async () => {
@@ -171,7 +184,31 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     act(() => {
-      vi.advanceTimersByTime(STALE_AFTER_MS + 60_000);
+      vi.advanceTimersByTime(THIRTY_MINUTES_MS);
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a reading fresh at exactly 30 minutes and marks it stale immediately afterwards', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    const exactlyThirtyMinutesOld = Math.floor((NOW_MS - THIRTY_MINUTES_MS) / 1000);
+    const fetchMock = stubFetch(async () =>
+      createResponse(weatherPayload(2.4, exactlyThirtyMinutesOld)),
+    );
+
+    render(<App />);
+    await flushMicrotasks();
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -181,7 +218,7 @@ describe('App', () => {
   });
 
   it('marks an already old source reading as stale on load', async () => {
-    const staleSource = OBSERVED_SECONDS - Math.floor(STALE_AFTER_MS / 1000) - 60;
+    const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
     stubFetch(async () => createResponse(weatherPayload(2.4, staleSource)));
 
     render(<App />);
@@ -195,13 +232,51 @@ describe('App', () => {
   it('times out a request that does not complete within 10 seconds', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW_MS);
+    let aborted = false;
     stubFetch(
       (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => {
+            aborted = true;
             reject(new DOMException('Aborted', 'AbortError'));
           });
         }),
+    );
+
+    render(<App />);
+    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną temperaturę…');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+    });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(aborted).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('nie odpowiedział w ciągu 10 sekund');
+    expect(screen.queryByText('°C')).not.toBeInTheDocument();
+    expect(aborted).toBe(true);
+  });
+
+  it('times out while a response body is still being processed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    stubFetch((_input, init) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: () =>
+          new Promise<unknown>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          }),
+      } as unknown as Response),
     );
 
     render(<App />);
@@ -213,6 +288,39 @@ describe('App', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('nie odpowiedział w ciągu 10 sekund');
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnego odczytu.');
+  });
+
+  it('keeps the last valid reading and the failure notice after a timed-out refresh', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    let requestCount = 0;
+    stubFetch((_input, init) => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return Promise.resolve(createResponse(weatherPayload()));
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+
+    render(<App />);
+    await flushMicrotasks();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('nie odpowiedział w ciągu 10 sekund');
+    expectTemperature('2,4');
+    expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
   });
 
   it('respects Retry-After by disabling manual refresh during the cooldown', async () => {

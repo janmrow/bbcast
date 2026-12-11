@@ -206,6 +206,31 @@ test('serializes repeated refresh interactions into one active request', async (
   expect(mock.requests()).toBe(2);
 });
 
+test('requests only the weather API and its own origin', async ({ page }) => {
+  const requestedUrls: string[] = [];
+  page.on('request', (request) => {
+    requestedUrls.push(request.url());
+  });
+
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  const appOrigin = new URL(page.url()).origin;
+  const externalRequests = requestedUrls.filter(
+    (url) =>
+      url.startsWith('http') &&
+      !url.startsWith(appOrigin) &&
+      !url.startsWith('https://api.open-meteo.com'),
+  );
+
+  expect(externalRequests).toEqual([]);
+  expect(
+    requestedUrls.some((url) => url.startsWith('https://api.open-meteo.com')),
+  ).toBe(true);
+});
+
 test('fits the viewport without horizontal overflow', async ({ page }) => {
   await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
 

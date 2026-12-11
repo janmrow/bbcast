@@ -122,11 +122,16 @@ describe('parseWeatherResponse', () => {
     expect(() => parseWeatherResponse(payload, NOW_MS)).toThrow(InvalidWeatherDataError);
   });
 
-  it('ignores unrelated response fields', () => {
+  it('accepts a response from a model grid point that differs from the requested coordinates', () => {
+    const gridPoint = { latitude: 49.81663, longitude: 19.039642 };
+
+    // The returned model grid point legitimately differs from the requested 49,82 / 19,04.
+    expect(gridPoint.latitude).not.toBe(49.82);
+    expect(gridPoint.longitude).not.toBe(19.04);
+
     const result = parseWeatherResponse(
       {
-        latitude: 49.81663,
-        longitude: 19.039642,
+        ...gridPoint,
         timezone: 'Europe/Warsaw',
         current_units: { temperature_2m: '°C', time: 'unixtime' },
         current: { temperature_2m: 2.4, time: OBSERVED_SECONDS, interval: 900 },
