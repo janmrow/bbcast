@@ -101,8 +101,8 @@ Fetching directly from the browser is the smallest viable design for this milest
 
 Data integrity is the highest testing priority. Automated tests show that BBcast represents the source contract correctly; they cannot establish the accuracy of the meteorological model itself.
 
-- **Vitest** covers response validation, numeric edge cases, units, Unix seconds versus milliseconds, future timestamps, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, Retry-After parsing, request construction, network/HTTP/invalid-JSON failures, timeouts, request serialization and retained data.
-- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, success, invalid and future data, retry, failed refresh with retained data, stale transitions, no polling, repeated refresh interactions, responsive width, keyboard access and an assertion that no external host besides Open-Meteo is contacted.
+- **Vitest** covers response validation, numeric edge cases, units, Unix seconds versus milliseconds, future timestamps, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, Retry-After parsing, request construction, network/HTTP/invalid-JSON failures, timeouts and retained data.
+- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, success, invalid and future data, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, responsive width, keyboard access and an assertion that no external host besides Open-Meteo is contacted.
 
 Time-dependent tests use controlled clocks rather than arbitrary sleeps. CI never needs the live weather provider.
 
