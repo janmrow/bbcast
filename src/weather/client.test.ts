@@ -198,10 +198,16 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter(retryAt, NOW_MS)).toBe(0);
   });
 
-  it.each([null, '', '   ', 'soon', '-5', '1.5', '999999999999999999999'])(
-    'returns null for an invalid value: %s',
-    (value) => {
-      expect(parseRetryAfter(value, NOW_MS)).toBeNull();
-    },
-  );
+  it.each([
+    null,
+    '',
+    '   ',
+    'soon',
+    '-5',
+    '1.5',
+    '999999999999999999999',
+    String(8_640_000_000_001),
+  ])('returns null for an invalid value: %s', (value) => {
+    expect(parseRetryAfter(value, NOW_MS)).toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 import { WEATHER_REFERENCE_LOCATION } from './location';
-import { parseWeatherResponse } from './parse';
+import { MAX_DATE_MS, parseWeatherResponse } from './parse';
 import type { WeatherFailure, WeatherReading } from './types';
 
 const WEATHER_REQUEST_PARAMS = new URLSearchParams({
@@ -35,7 +35,15 @@ export function parseRetryAfter(value: string | null, nowMs: number = Date.now()
   const trimmed = value.trim();
   if (/^\d+$/.test(trimmed)) {
     const seconds = Number(trimmed);
-    return Number.isSafeInteger(seconds) ? seconds : null;
+    const milliseconds = seconds * 1000;
+    if (
+      !Number.isSafeInteger(seconds) ||
+      !Number.isSafeInteger(milliseconds) ||
+      Math.abs(nowMs + milliseconds) > MAX_DATE_MS
+    ) {
+      return null;
+    }
+    return seconds;
   }
 
   const httpDatePattern =

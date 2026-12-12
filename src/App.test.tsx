@@ -677,6 +677,7 @@ describe('App', () => {
     ['zero', '0'],
     ['expired', new Date(NOW_MS - 60_000).toUTCString()],
     ['invalid', 'not-a-date'],
+    ['unrepresentable', String(8_640_000_000_001)],
   ])('allows immediate retry for a %s Retry-After value', async (_label, value) => {
     stubFetch(async () =>
       createResponse(null, {

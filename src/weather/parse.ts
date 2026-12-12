@@ -2,7 +2,7 @@ import { isPlausibleWeatherLocation } from './location';
 import type { WeatherReading } from './types';
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
-const MAX_DATE_MS = 8_640_000_000_000_000;
+export const MAX_DATE_MS = 8_640_000_000_000_000;
 
 export class InvalidWeatherDataError extends Error {
   constructor() {
