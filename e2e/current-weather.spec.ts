@@ -234,7 +234,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   const mock = await mockWeather(page, async (route, requestCount) => {
     if (requestCount === 1) {
       await fulfillWeather(route, { error: true }, 429, {
-        'retry-after': '60',
+        'retry-after': '45',
         'access-control-expose-headers': 'retry-after',
       });
       return;
@@ -263,7 +263,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   await expect(page.getByText(/Kolejna próba będzie możliwa po \d{2}:\d{2}:\d{2}\./)).toBeVisible();
   expect(mock.requests()).toBe(1);
 
-  await page.clock.runFor(30_001);
+  await page.clock.runFor(15_001);
   const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
   await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Kolejna próba będzie możliwa/)).toHaveCount(0);
