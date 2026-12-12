@@ -86,15 +86,23 @@ function App() {
       ? `Kolejna próba będzie możliwa po ${formatWarsawTime(retryAt)}.`
       : null;
 
-  let statusText = 'Brak aktualnego odczytu.';
-  let statusTone = 'error';
+  let statusText: string;
+  let statusTone: 'error' | 'loading' | 'fresh' | 'stale';
 
-  if (isBusy) {
-    statusText = reading === null ? 'Pobieram aktualną temperaturę…' : 'Aktualizuję dane…';
+  if (reading === null) {
+    statusText = isBusy ? 'Pobieram aktualną temperaturę…' : 'Brak aktualnego odczytu.';
+    statusTone = isBusy ? 'loading' : 'error';
+  } else if (stale) {
+    statusText = isBusy
+      ? 'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…'
+      : 'Dane nieaktualne — odczyt starszy niż 30 minut.';
+    statusTone = 'stale';
+  } else if (isBusy) {
+    statusText = 'Dane aktualne. Aktualizuję dane…';
     statusTone = 'loading';
-  } else if (reading !== null) {
-    statusText = stale ? 'Dane nieaktualne — odczyt starszy niż 30 minut.' : 'Dane aktualne.';
-    statusTone = stale ? 'stale' : 'fresh';
+  } else {
+    statusText = 'Dane aktualne.';
+    statusTone = 'fresh';
   }
 
   let buttonLabel = 'Odśwież dane';

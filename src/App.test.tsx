@@ -277,6 +277,107 @@ describe('App', () => {
     );
   });
 
+  it('keeps a stale reading clearly marked while a refresh is pending', async () => {
+    const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
+    let resolveRefresh!: (response: Response) => void;
+    let requestCount = 0;
+    stubFetch(() => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return Promise.resolve(createResponse(weatherPayload(2.4, staleSource)));
+      }
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…',
+    );
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveRefresh(createResponse(weatherPayload(3.2)));
+    });
+
+    expect(screen.getByText('3,2')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+  });
+
+  it('marks the displayed reading stale if it ages during an active refresh', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    const nearlyStale = Math.floor((NOW_MS - THIRTY_MINUTES_MS + 2_000) / 1000);
+    let resolveRefresh!: (response: Response) => void;
+    let requestCount = 0;
+    stubFetch(() => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return Promise.resolve(createResponse(weatherPayload(2.4, nearlyStale)));
+      }
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    });
+
+    render(<App />);
+    await flushMicrotasks();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…',
+    );
+
+    await act(async () => {
+      resolveRefresh(createResponse(weatherPayload(2.8)));
+    });
+
+    expect(screen.getByText('2,8')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+  });
+
+  it('preserves a stale reading and its original timestamp when a refresh fails', async () => {
+    const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
+    let requestCount = 0;
+    stubFetch(async () => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return createResponse(weatherPayload(2.4, staleSource));
+      }
+      throw new TypeError('Failed to fetch');
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nie udało się odświeżyć danych.',
+    );
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+  });
+
   it('times out a request that does not complete within 10 seconds', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW_MS);
