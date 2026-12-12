@@ -102,7 +102,7 @@ function describeFailure(failure: WeatherFailure): string {
     case 'timeout':
       return 'Serwer Open-Meteo nie odpowiedział w ciągu 10 sekund. Spróbuj ponownie.';
     case 'invalid-data':
-      return 'Odpowiedź Open-Meteo nie zawierała poprawnej temperatury. Nie wyświetlamy niepewnych danych.';
+      return 'Odpowiedź Open-Meteo nie zawierała poprawnych danych pogodowych. Nie wyświetlamy niepewnych danych.';
     case 'http':
       if (failure.status === 429) {
         return 'Serwer Open-Meteo ograniczył liczbę zapytań. Odczekaj przed kolejną próbą.';

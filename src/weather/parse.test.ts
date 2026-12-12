@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import {
+  MAX_LOCATION_OFFSET_DEGREES,
+  WEATHER_REFERENCE_LOCATION,
+} from './location';
 import { InvalidWeatherDataError, parseWeatherResponse } from './parse';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
 const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
+const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
 
 function makePayload(
   current: Record<string, unknown>,
   units: unknown = { temperature_2m: '°C' },
+  location: Record<string, unknown> = NEARBY_GRID_POINT,
 ): unknown {
-  return { current, current_units: units };
+  return { ...location, current, current_units: units };
 }
 
 function makeCurrent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -113,13 +119,59 @@ describe('parseWeatherResponse', () => {
     ['null payload', null],
     ['array payload', []],
     ['string payload', '{"current":{}}'],
-    ['missing current', { current_units: { temperature_2m: '°C' } }],
-    ['null current', { current: null, current_units: { temperature_2m: '°C' } }],
-    ['array current', { current: [], current_units: { temperature_2m: '°C' } }],
-    ['missing units', { current: makeCurrent() }],
-    ['null units', { current: makeCurrent(), current_units: null }],
+    [
+      'missing current',
+      { ...NEARBY_GRID_POINT, current_units: { temperature_2m: '°C' } },
+    ],
+    [
+      'null current',
+      { ...NEARBY_GRID_POINT, current: null, current_units: { temperature_2m: '°C' } },
+    ],
+    [
+      'array current',
+      { ...NEARBY_GRID_POINT, current: [], current_units: { temperature_2m: '°C' } },
+    ],
+    ['missing units', { ...NEARBY_GRID_POINT, current: makeCurrent() }],
+    [
+      'null units',
+      { ...NEARBY_GRID_POINT, current: makeCurrent(), current_units: null },
+    ],
   ])('rejects invalid response structure: %s', (_label, payload) => {
     expect(() => parseWeatherResponse(payload, NOW_MS)).toThrow(InvalidWeatherDataError);
+  });
+
+  it('accepts coordinates at the model-grid tolerance boundary', () => {
+    const result = parseWeatherResponse(
+      makePayload(makeCurrent(), undefined, {
+        latitude: WEATHER_REFERENCE_LOCATION.latitude + MAX_LOCATION_OFFSET_DEGREES,
+        longitude: WEATHER_REFERENCE_LOCATION.longitude - MAX_LOCATION_OFFSET_DEGREES,
+      }),
+      NOW_MS,
+    );
+
+    expect(result.temperatureCelsius).toBe(2.4);
+  });
+
+  it.each([
+    ['Warsaw', { latitude: 52.2297, longitude: 21.0122 }],
+    ['missing latitude', { longitude: 19.04 }],
+    ['missing longitude', { latitude: 49.82 }],
+    ['null coordinates', { latitude: null, longitude: null }],
+    ['string coordinates', { latitude: '49.82', longitude: '19.04' }],
+    ['NaN latitude', { latitude: Number.NaN, longitude: 19.04 }],
+    ['infinite longitude', { latitude: 49.82, longitude: Number.POSITIVE_INFINITY }],
+    ['out-of-range coordinates', { latitude: 95, longitude: 200 }],
+    [
+      'coordinates outside the tolerance',
+      {
+        latitude: WEATHER_REFERENCE_LOCATION.latitude + MAX_LOCATION_OFFSET_DEGREES + 0.0001,
+        longitude: WEATHER_REFERENCE_LOCATION.longitude,
+      },
+    ],
+  ])('rejects %s coordinates', (_label, location) => {
+    expect(() =>
+      parseWeatherResponse(makePayload(makeCurrent(), undefined, location), NOW_MS),
+    ).toThrow(InvalidWeatherDataError);
   });
 
   it('accepts a response from a model grid point that differs from the requested coordinates', () => {

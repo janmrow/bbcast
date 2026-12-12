@@ -1,12 +1,17 @@
+import { WEATHER_REFERENCE_LOCATION } from './location';
 import { parseWeatherResponse } from './parse';
 import type { WeatherFailure, WeatherReading } from './types';
 
-/**
- * Fixed reference point in central Bielsko-Biała. Open-Meteo may answer with
- * the nearest weather-model grid point, so its returned coordinates can differ.
- */
-export const WEATHER_REQUEST_URL =
-  'https://api.open-meteo.com/v1/forecast?latitude=49.82&longitude=19.04&current=temperature_2m&temperature_unit=celsius&timeformat=unixtime&timezone=Europe%2FWarsaw';
+const WEATHER_REQUEST_PARAMS = new URLSearchParams({
+  latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
+  longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
+  current: 'temperature_2m',
+  temperature_unit: 'celsius',
+  timeformat: 'unixtime',
+  timezone: 'Europe/Warsaw',
+});
+
+export const WEATHER_REQUEST_URL = `https://api.open-meteo.com/v1/forecast?${WEATHER_REQUEST_PARAMS.toString()}`;
 
 export class WeatherRequestError extends Error {
   readonly failure: WeatherFailure;

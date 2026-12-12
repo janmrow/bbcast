@@ -8,6 +8,8 @@ const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
+const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
+const WARSAW_LOCATION = { latitude: 52.2297, longitude: 21.0122 };
 
 interface ResponseOptions {
   status?: number;
@@ -37,8 +39,10 @@ function createResponse(body: unknown, options: ResponseOptions = {}): Response 
 function weatherPayload(
   temperature: unknown = 2.4,
   observedAtSeconds: number = OBSERVED_SECONDS,
+  location: { latitude: number; longitude: number } = NEARBY_GRID_POINT,
 ): unknown {
   return {
+    ...location,
     current_units: { temperature_2m: '°C' },
     current: { temperature_2m: temperature, time: observedAtSeconds },
   };
@@ -114,7 +118,7 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText('Dane są chwilowo niedostępne')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('nie zawierała poprawnej temperatury');
+    expect(screen.getByRole('alert')).toHaveTextContent('nie zawierała poprawnych danych pogodowych');
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnego odczytu.');
 
@@ -123,6 +127,47 @@ describe('App', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not present a reading for a clearly different location', async () => {
+    stubFetch(async () => createResponse(weatherPayload(9.9, OBSERVED_SECONDS, WARSAW_LOCATION)));
+
+    render(<App />);
+
+    expect(await screen.findByText('Dane są chwilowo niedostępne')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'nie zawierała poprawnych danych pogodowych',
+    );
+    expect(screen.queryByText('9,9')).not.toBeInTheDocument();
+    expect(screen.queryByText('°C')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnego odczytu.');
+  });
+
+  it('keeps the last valid reading when a refresh returns a different location', async () => {
+    let requestCount = 0;
+    stubFetch(async () => {
+      requestCount += 1;
+      return requestCount === 1
+        ? createResponse(weatherPayload())
+        : createResponse(weatherPayload(9.9, OBSERVED_SECONDS, WARSAW_LOCATION));
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nie udało się odświeżyć danych.',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'nie zawierała poprawnych danych pogodowych',
+    );
+    expectTemperature('2,4');
+    expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.queryByText('9,9')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
   });
 
   it('recovers from a server error on manual retry', async () => {

@@ -8,15 +8,19 @@ const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 interface WeatherPayloadOptions {
   temperature?: number | null;
   observedAtSeconds?: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 function weatherPayload({
   temperature = 2.4,
   observedAtSeconds = OBSERVED_SECONDS,
+  latitude = 49.81663,
+  longitude = 19.039642,
 }: WeatherPayloadOptions = {}): unknown {
   return {
-    latitude: 49.81663,
-    longitude: 19.039642,
+    latitude,
+    longitude,
     timezone: 'Europe/Warsaw',
     current_units: { temperature_2m: '°C' },
     current: { temperature_2m: temperature, time: observedAtSeconds, interval: 900 },
@@ -110,6 +114,22 @@ test('does not turn invalid data into a temperature', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Nie wyświetlamy niepewnych danych');
   await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Brak aktualnego odczytu.');
+});
+
+test('rejects a reading returned for a clearly different location', async ({ page }) => {
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({ temperature: 9.9, latitude: 52.2297, longitude: 21.0122 }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('Dane są chwilowo niedostępne')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Nie wyświetlamy niepewnych danych');
+  await expect(page.getByText('9,9', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
 });
 
 test('rejects a materially future weather timestamp', async ({ page }) => {

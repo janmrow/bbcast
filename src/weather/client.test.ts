@@ -5,12 +5,15 @@ import {
   WEATHER_REQUEST_URL,
   WeatherRequestError,
 } from './client';
+import { WEATHER_REFERENCE_LOCATION } from './location';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
 const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 
-function validPayload(): unknown {
+function validPayload() {
   return {
+    latitude: 49.81663,
+    longitude: 19.039642,
     current_units: { temperature_2m: '°C' },
     current: { temperature_2m: 2.4, time: OBSERVED_SECONDS },
   };
@@ -52,8 +55,8 @@ describe('WEATHER_REQUEST_URL', () => {
     expect(url.protocol).toBe('https:');
     expect(url.hostname).toBe('api.open-meteo.com');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      latitude: '49.82',
-      longitude: '19.04',
+      latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
+      longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
       current: 'temperature_2m',
       temperature_unit: 'celsius',
       timeformat: 'unixtime',
@@ -130,8 +133,24 @@ describe('fetchCurrentWeather', () => {
   it('rejects valid JSON that does not satisfy the weather contract', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({
+        latitude: 49.81663,
+        longitude: 19.039642,
         current_units: { temperature_2m: '°C' },
         current: { temperature_2m: null, time: OBSERVED_SECONDS },
+      }),
+    );
+
+    await expect(
+      fetchCurrentWeather(new AbortController().signal, fetchMock),
+    ).rejects.toMatchObject({ failure: { kind: 'invalid-data' } });
+  });
+
+  it('rejects a valid-looking response for a clearly different location', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({
+        ...validPayload(),
+        latitude: 52.2297,
+        longitude: 21.0122,
       }),
     );
 
