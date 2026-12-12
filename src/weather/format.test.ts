@@ -51,8 +51,8 @@ describe('formatObservedAt', () => {
 });
 
 describe('formatWarsawTime', () => {
-  it('formats an absolute instant in Europe/Warsaw', () => {
-    expect(formatWarsawTime(Date.UTC(2026, 0, 15, 12, 45))).toBe('13:45');
+  it('formats an absolute instant in Europe/Warsaw including seconds', () => {
+    expect(formatWarsawTime(Date.UTC(2026, 0, 15, 12, 45, 30))).toBe('13:45:30');
   });
 });
 

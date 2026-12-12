@@ -17,6 +17,14 @@ const timeFormatter = new Intl.DateTimeFormat('pl-PL', {
   hourCycle: 'h23',
 });
 
+const retryTimeFormatter = new Intl.DateTimeFormat('pl-PL', {
+  timeZone: 'Europe/Warsaw',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function formatTemperatureValue(temperatureCelsius: number): string {
   return temperatureFormatter.format(temperatureCelsius);
 }
@@ -31,7 +39,7 @@ export function formatObservedAt(observedAtUnixSeconds: number): string {
 }
 
 export function formatWarsawTime(epochMs: number): string {
-  return timeFormatter.format(new Date(epochMs));
+  return retryTimeFormatter.format(new Date(epochMs));
 }
 
 export function toIsoTimestamp(observedAtUnixSeconds: number): string {

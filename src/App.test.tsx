@@ -504,9 +504,95 @@ describe('App', () => {
 
     expect(await screen.findByText('Dane są chwilowo niedostępne')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('ograniczył liczbę zapytań');
-    expect(screen.getByText('Kolejna próba będzie możliwa po 12:36.')).toBeInTheDocument();
+    expect(screen.getByText('Kolejna próba będzie możliwa po 12:36:00.')).toBeInTheDocument();
 
     const button = screen.getByRole('button', { name: 'Odczekaj…' });
     expect(button).toBeDisabled();
+  });
+
+  it.each([
+    ['delta-seconds', '5'],
+    ['HTTP-date', new Date(NOW_MS + 5_000).toUTCString()],
+  ])('makes retry available exactly when the %s deadline expires', async (_label, value) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    let requestCount = 0;
+    const fetchMock = stubFetch(async () => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return createResponse(null, { status: 429, headers: { 'retry-after': value } });
+      }
+      return createResponse(weatherPayload(3.3));
+    });
+
+    render(<App />);
+    await flushMicrotasks();
+
+    expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_999);
+    });
+
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+    expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    const retryButton = screen.getByRole('button', { name: 'Spróbuj ponownie' });
+    expect(retryButton).toBeEnabled();
+    expect(screen.queryByText(/Kolejna próba będzie możliwa/)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retryButton);
+    await flushMicrotasks();
+
+    expect(screen.getByText('3,3')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles an expired retry deadline when the page becomes visible again', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    const fetchMock = stubFetch(async () =>
+      createResponse(null, { status: 429, headers: { 'retry-after': '60' } }),
+    );
+
+    render(<App />);
+    await flushMicrotasks();
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+
+    vi.setSystemTime(NOW_MS + 61_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.queryByText(/Kolejna próba będzie możliwa/)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['missing', null],
+    ['zero', '0'],
+    ['expired', new Date(NOW_MS - 60_000).toUTCString()],
+    ['invalid', 'not-a-date'],
+  ])('allows immediate retry for a %s Retry-After value', async (_label, value) => {
+    stubFetch(async () =>
+      createResponse(null, {
+        status: 429,
+        headers: value === null ? {} : { 'retry-after': value },
+      }),
+    );
+
+    render(<App />);
+    await flushMicrotasks();
+
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.queryByText(/Kolejna próba będzie możliwa/)).not.toBeInTheDocument();
   });
 });

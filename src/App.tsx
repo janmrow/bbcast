@@ -11,8 +11,9 @@ import type { WeatherFailure, WeatherReading } from './weather/types';
 import { useWeather } from './weather/useWeather';
 
 const CLOCK_TICK_MS = 30_000;
+const MAX_BROWSER_TIMEOUT_MS = 2_147_483_647;
 
-function useNow(reading: WeatherReading | null): number {
+function useNow(reading: WeatherReading | null, retryAt: number | null): number {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -42,6 +43,41 @@ function useNow(reading: WeatherReading | null): number {
     const timeoutId = window.setTimeout(() => setNow(Date.now()), delayMs);
     return () => window.clearTimeout(timeoutId);
   }, [reading]);
+
+  useEffect(() => {
+    if (retryAt === null) {
+      return;
+    }
+
+    setNow(Date.now());
+
+    let timeoutId: number | undefined;
+    const scheduleDeadlineUpdate = () => {
+      const remainingMs = retryAt - Date.now();
+      if (remainingMs <= 0) {
+        setNow(Date.now());
+        return;
+      }
+
+      timeoutId = window.setTimeout(
+        () => {
+          if (Date.now() < retryAt) {
+            scheduleDeadlineUpdate();
+            return;
+          }
+          setNow(Date.now());
+        },
+        Math.min(remainingMs, MAX_BROWSER_TIMEOUT_MS),
+      );
+    };
+
+    scheduleDeadlineUpdate();
+    return () => {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [retryAt]);
 
   return now;
 }
@@ -77,9 +113,9 @@ function describeFailure(failure: WeatherFailure): string {
 
 function App() {
   const { reading, phase, failure, failureAt, isBusy, refresh } = useWeather();
-  const now = useNow(reading);
-  const stale = reading !== null && isWeatherStale(reading, now);
   const retryAt = getRetryAt(failure, failureAt);
+  const now = useNow(reading, retryAt);
+  const stale = reading !== null && isWeatherStale(reading, now);
   const coolingDown = retryAt !== null && now < retryAt;
   const retryNote =
     retryAt !== null && now < retryAt
