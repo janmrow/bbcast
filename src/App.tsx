@@ -117,10 +117,18 @@ function App() {
   const now = useNow(reading, retryAt);
   const stale = reading !== null && isWeatherStale(reading, now);
   const coolingDown = retryAt !== null && now < retryAt;
+  const isUnavailable = isBusy || coolingDown;
   const retryNote =
     retryAt !== null && now < retryAt
       ? `Kolejna próba będzie możliwa po ${formatWarsawTime(retryAt)}.`
       : null;
+
+  const handleRefresh = () => {
+    if (isUnavailable) {
+      return;
+    }
+    refresh();
+  };
 
   let statusText: string;
   let statusTone: 'error' | 'loading' | 'fresh' | 'stale';
@@ -177,7 +185,11 @@ function App() {
                     <p className="unavailable-detail" role="alert">
                       {describeFailure(failure)}
                     </p>
-                    {retryNote !== null ? <p className="retry-note">{retryNote}</p> : null}
+                    {retryNote !== null ? (
+                      <p className="retry-note" id="retry-note">
+                        {retryNote}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -207,8 +219,9 @@ function App() {
             <button
               className="refresh"
               type="button"
-              onClick={refresh}
-              disabled={isBusy || coolingDown}
+              onClick={handleRefresh}
+              aria-disabled={isUnavailable}
+              aria-describedby={retryNote !== null ? 'retry-note' : undefined}
             >
               {buttonLabel}
             </button>
@@ -218,7 +231,11 @@ function App() {
         {failure !== null && reading !== null ? (
           <p className="notice" role="alert">
             <strong>Nie udało się odświeżyć danych.</strong> {describeFailure(failure)}
-            {retryNote !== null ? <span className="retry-note">{retryNote}</span> : null}
+            {retryNote !== null ? (
+              <span className="retry-note" id="retry-note">
+                {retryNote}
+              </span>
+            ) : null}
           </p>
         ) : null}
 

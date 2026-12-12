@@ -146,6 +146,44 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
   });
 
+  it('keeps focus on the refresh control and ignores duplicate activation while busy', async () => {
+    let resolveRefresh!: (response: Response) => void;
+    let requestCount = 0;
+    stubFetch(() => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return Promise.resolve(createResponse(weatherPayload()));
+      }
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: 'Odśwież dane' });
+    button.focus();
+    fireEvent.click(button);
+
+    const busyButton = screen.getByRole('button', { name: 'Aktualizuję…' });
+    expect(busyButton).toBeEnabled();
+    expect(busyButton).toHaveAttribute('aria-disabled', 'true');
+    expect(busyButton).toHaveFocus();
+
+    fireEvent.click(busyButton);
+    fireEvent.click(busyButton);
+    expect(requestCount).toBe(2);
+
+    await act(async () => {
+      resolveRefresh(createResponse(weatherPayload(3.1)));
+    });
+
+    expect(screen.getByText('3,1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveFocus();
+    expect(requestCount).toBe(2);
+  });
+
   it('keeps the last valid reading when a refresh fails', async () => {
     let requestCount = 0;
     stubFetch(async () => {
@@ -507,7 +545,8 @@ describe('App', () => {
     expect(screen.getByText('Kolejna próba będzie możliwa po 12:36:00.')).toBeInTheDocument();
 
     const button = screen.getByRole('button', { name: 'Odczekaj…' });
-    expect(button).toBeDisabled();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
   });
 
   it.each([
@@ -529,13 +568,22 @@ describe('App', () => {
     await flushMicrotasks();
 
     expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+    const coolingButton = screen.getByRole('button', { name: 'Odczekaj…' });
+    expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
+    expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
+
+    fireEvent.click(coolingButton);
+    fireEvent.click(coolingButton);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_999);
     });
 
-    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -564,7 +612,10 @@ describe('App', () => {
 
     render(<App />);
     await flushMicrotasks();
-    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
 
     vi.setSystemTime(NOW_MS + 61_000);
     act(() => {

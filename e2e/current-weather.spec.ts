@@ -244,7 +244,9 @@ test('fits the viewport without horizontal overflow', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('supports keyboard refresh through semantic controls', async ({ page }) => {
+test('keeps keyboard focus on the refresh control across successful refreshes', async ({
+  page,
+}) => {
   const mock = await mockWeather(page, async (route, requestCount) => {
     if (requestCount > 1) {
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -256,10 +258,86 @@ test('supports keyboard refresh through semantic controls', async ({ page }) => 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
+  await expect(refreshButton).toBeFocused();
 
   await page.keyboard.press('Enter');
 
+  const busyButton = page.getByRole('button', { name: 'Aktualizuję…' });
+  await expect(busyButton).toBeFocused();
+  await expect(busyButton).toHaveJSProperty('disabled', false);
+  await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(refreshButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+
+  await expect(busyButton).toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(refreshButton).toBeFocused();
+  expect(mock.requests()).toBe(3);
+});
+
+test('keeps keyboard focus on the refresh control after a failed refresh', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 2) {
+      await fulfillWeather(route, { error: true }, 500);
+      return;
+    }
+    await fulfillWeather(
+      route,
+      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+    );
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć danych.');
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByText('3,1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  expect(mock.requests()).toBe(3);
+});
+
+test('does not steal focus when the user moves away during a refresh', async ({ page }) => {
+  let releaseRequest: (() => void) | undefined;
+  const requestGate = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount > 1) {
+      await requestGate;
+    }
+    await fulfillWeather(route, weatherPayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const openMeteoLink = page.getByRole('link', { name: 'Open-Meteo' });
+  await page.keyboard.press('Tab');
+  await expect(openMeteoLink).toBeFocused();
+
+  releaseRequest?.();
+
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(openMeteoLink).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).not.toBeFocused();
   expect(mock.requests()).toBe(2);
 });
