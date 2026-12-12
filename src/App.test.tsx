@@ -129,6 +129,19 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('announces one status message next to the failure detail', async () => {
+    stubFetch(async () => createResponse(null, { status: 503 }));
+
+    render(<App />);
+
+    expect(await screen.findByText('Dane są chwilowo niedostępne')).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
+    expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnego odczytu.');
+    expect(screen.getByRole('status')).not.toHaveTextContent('Open-Meteo');
+  });
+
   it('does not present a reading for a clearly different location', async () => {
     stubFetch(async () => createResponse(weatherPayload(9.9, OBSERVED_SECONDS, WARSAW_LOCATION)));
 
@@ -213,6 +226,7 @@ describe('App', () => {
 
     const busyButton = screen.getByRole('button', { name: 'Aktualizuję…' });
     expect(busyButton).toBeEnabled();
+    expect(busyButton).not.toHaveAttribute('disabled');
     expect(busyButton).toHaveAttribute('aria-disabled', 'true');
     expect(busyButton).toHaveFocus();
 
@@ -390,6 +404,31 @@ describe('App', () => {
 
     expect(screen.getByText('3,2')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+  });
+
+  it('reports the freshness of the reading a successful refresh actually received', async () => {
+    const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
+    let requestCount = 0;
+    stubFetch(async () => {
+      requestCount += 1;
+      return createResponse(
+        requestCount === 1 ? weatherPayload(2.4) : weatherPayload(3.2, staleSource),
+      );
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    expect(await screen.findByText('3,2')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+    );
+    expect(screen.getByRole('status')).not.toHaveTextContent('Aktualizuję');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 
   it('marks the displayed reading stale if it ages during an active refresh', async () => {
@@ -646,6 +685,62 @@ describe('App', () => {
 
     expect(screen.getByText('3,3')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a long Retry-After cooldown in force until its deadline', async () => {
+    // Only Date and timeouts are faked: the 30-second freshness tick is not
+    // under test here and would flood the fake clock with timer callbacks.
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    const thirtyDaysInSeconds = 2_592_000;
+    const fetchMock = stubFetch(async () =>
+      createResponse(null, {
+        status: 429,
+        headers: { 'retry-after': String(thirtyDaysInSeconds) },
+      }),
+    );
+
+    render(<App />);
+    await flushMicrotasks();
+
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25 * 24 * 60 * 60 * 1000);
+    });
+
+    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 24 * 60 * 60 * 1000 + 1000);
+    });
+
+    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears its deadline timer when the view goes away', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    stubFetch(async () =>
+      createResponse(null, { status: 429, headers: { 'retry-after': '600' } }),
+    );
+
+    const { unmount } = render(<App />);
+    await flushMicrotasks();
+
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('reconciles an expired retry deadline when the page becomes visible again', async () => {

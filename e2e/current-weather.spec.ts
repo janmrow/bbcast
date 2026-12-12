@@ -31,12 +31,14 @@ async function fulfillWeather(
   route: Route,
   payload: unknown,
   status = 200,
+  headers: Record<string, string> = {},
 ): Promise<void> {
   await route.fulfill({
     status,
     contentType: 'application/json',
     headers: {
       'access-control-allow-origin': '*',
+      ...headers,
     },
     body: JSON.stringify(payload),
   });
@@ -223,6 +225,74 @@ test('serializes repeated refresh interactions into one active request', async (
   });
 
   await expect(page.getByText('3,1', { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(2);
+});
+
+test('blocks manual retry until a Retry-After deadline and releases it in the browser', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, { error: true }, 429, {
+        'retry-after': '60',
+        'access-control-expose-headers': 'retry-after',
+      });
+      return;
+    }
+    await fulfillWeather(route, weatherPayload({ temperature: 3.3 }));
+  });
+
+  await page.goto('/bbcast/');
+
+  const coolingButton = page.getByRole('button', { name: 'Odczekaj…' });
+  await expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa po \d{2}:\d{2}:\d{2}\./)).toBeVisible();
+
+  // A click during the cooldown must not start another request.
+  await coolingButton.click({ force: true });
+  expect(mock.requests()).toBe(1);
+
+  // Freeze the clock so the deadline is measured against a stable reference.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+
+  await page.clock.runFor(30_000);
+  await expect(page.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(page.getByText(/Kolejna próba będzie możliwa po \d{2}:\d{2}:\d{2}\./)).toBeVisible();
+  expect(mock.requests()).toBe(1);
+
+  await page.clock.runFor(30_001);
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa/)).toHaveCount(0);
+  expect(mock.requests()).toBe(1);
+
+  await retryButton.click();
+  await expect(page.getByText('3,3', { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(2);
+});
+
+test('allows an immediate retry when the browser cannot read Retry-After', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      // Retry-After is not a CORS-safelisted response header, so a cross-origin
+      // response hides it from JavaScript unless it is explicitly exposed.
+      await fulfillWeather(route, { error: true }, 429, { 'retry-after': '300' });
+      return;
+    }
+    await fulfillWeather(route, weatherPayload({ temperature: 4.1 }));
+  });
+
+  await page.goto('/bbcast/');
+
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa/)).toHaveCount(0);
+
+  await retryButton.click();
+  await expect(page.getByText('4,1', { exact: true })).toBeVisible();
   expect(mock.requests()).toBe(2);
 });
 
