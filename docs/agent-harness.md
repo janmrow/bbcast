@@ -1,6 +1,6 @@
 # Agent harness
 
-OpenCode agent roles are configured in `opencode.jsonc`.
+OpenCode agent roles are configured in `opencode.jsonc`; `AGENTS.md` is the operational workflow loaded into primary and child sessions.
 
 ## Permission model
 
@@ -11,13 +11,37 @@ OpenCode agent roles are configured in `opencode.jsonc`.
 
 Rules are evaluated in order and the last match wins. Global rules load before agent rules, so a broad agent allow such as `shell *` overrides an earlier global `ask`. Put the decisive `ask` rules at the end of the agent's permission list, and put safety rules that must survive overrides in `policies`.
 
+A shell pattern ending in ` *` also matches the command without arguments, so `git status *` permits both `git status` and `git status --short`.
+
 ## Roles
 
-- `developer` has broad shell and edit access for daily work. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied.
-- `reviewer` is read-only with respect to source, tests, tooling, dependencies and Git state. It can inspect files and Git history, run non-mutating verification commands and use the web, but cannot edit files or use Code Mode.
+- `developer` is the default primary agent, technical lead, orchestrator and sole owner of implementation and Git. It has broad shell and edit access. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied. It is the only role that may launch subagents.
+- `principal` is an optional, read-only architectural advisor. It can read and search project files, inspect Git history and the environment, use the web and load the Just Enough skill. It cannot edit files, run builds or tests, install dependencies, mutate Git, delegate or publish. Consult it selectively for significant architectural decisions; it is not a mandatory stage or approval gate.
+- `reviewer` is read-only with respect to source, tests, tooling, dependencies and Git state. It can inspect files and Git history, run the exact verification commands and use the web, but cannot edit files, run targeted test variants or use Code Mode. It reviews the complete change independently and may question decisions discussed with the principal.
 - `tester` may edit test files and run test plus verification commands, but cannot edit production code, tooling, dependencies or Git state, and cannot use Code Mode.
 
-Subagents may load the `just-enough` skill.
+Only the developer may delegate, and only to `principal`, `tester` and `reviewer`. The other roles cannot launch subagents. Subagents may load the `just-enough` skill.
+
+The role description is used to choose a subagent; the operational guidance in `AGENTS.md` is loaded into the child session. Delegations should still repeat the short operational reminder relevant to the task.
+
+## Local inspection
+
+The `principal`, `tester` and `reviewer` may run these commands from the repository root:
+
+- `pwd`
+- `ls` and common listing options
+- `node --version`
+- `npm --version`
+- `git status`
+- `git diff`
+- `git log`
+- `git show`
+- `git rev-parse`
+- `git merge-base`
+- `git branch --show-current`
+- `git ls-files`
+
+Use native read, glob and grep tools for file inspection. Inspect a change with commands such as `git diff <base>..<head>`, `git diff <base> <head> -- <path>` and `git show <sha>:<path>`. Option-before-subcommand forms such as `git -C <path> status`, pipelines and command chaining are not allowlisted; use the repository root instead. A rejected form does not mean the capability is unavailable: try an explicitly permitted simpler command or native tool, and report the precise limitation if none exists.
 
 ## Independent verification
 
@@ -27,14 +51,14 @@ The tester and reviewer may run the project's verification commands against the 
 - `npm run typecheck`
 - `npm run test:unit`
 - `npm run build`
+- `npm run build:app`
 - `npm run test:e2e`
+- `npm run test:e2e:built`
 - `npm audit`
 
-The tester can additionally run targeted test commands with arguments. Lint and build permissions are exact: options such as `npm run lint -- --fix` are not allowed. Neither role runs `npm ci`, installs browsers or dependencies, or invokes `npm run dev` or `npm run preview` directly; the preview server started internally by `npm run test:e2e` is part of that verification command. Environment and tooling failures are reported as blockers instead of repaired.
+The tester can additionally run targeted test commands with arguments. The reviewer runs the exact commands only; targeted test execution and test edits remain the tester's responsibility. Lint and build permissions are exact: options such as `npm run lint -- --fix` and `npm run build -- ...` are not allowed. Neither role runs `npm ci`, installs browsers or dependencies, or invokes `npm run dev` or `npm run preview` directly; the preview server started internally by `npm run test:e2e` and `npm run test:e2e:built` is part of those commands.
 
-`npm run build` and `npm run test:e2e` may write ignored artifacts such as `dist/`, `test-results/` and `playwright-report/`. They do not authorise changes to tracked files. CI remains the authoritative remote gate, and local results are evidence tied to the reviewed HEAD.
-
-Git inspection rules match bare commands from the repository root; option-before-subcommand forms such as `git -C <path> status` are not allowlisted.
+`npm run test:e2e` builds first and then runs Playwright; `npm run test:e2e:built` uses the existing `dist/` build. The build and E2E commands may write ignored artifacts such as `dist/`, `test-results/` and `playwright-report/`. They do not authorise changes to tracked files. Coordinate builds and Playwright runs to avoid concurrent writes to shared artifacts or the preview port; read-only work can proceed concurrently. CI remains the authoritative remote gate, and local results are evidence tied to the reviewed HEAD. `AGENTS.md` defines when earlier evidence can be reused.
 
 ## Push and pull requests
 
@@ -53,6 +77,6 @@ Force-push denies cover the common forms and intentionally catch `--force-with-l
 
 `ask` is an approval prompt, not a hard block. Choosing **Allow always** saves a project-scoped `allow` rule and may skip later prompts; choose **Allow once** when every push or PR must be confirmed. Indirection such as scripts, `sh -c` or variable expansion is not reliably recognized.
 
-Each session stores the agent it started with; changing `default_agent` affects new sessions only. Start a new session after changing agent roles.
+Each session stores the agent it started with; changing `default_agent` affects new sessions only. Start a new session after changing agent roles or permissions, and do not assume a freshly added subagent or permission is active in an existing session until the configuration has been reloaded and the role has been verified.
 
 Use a container, VM or separate user when running untrusted code. If pushes must be impossible by accident, a pre-push hook is stronger than a policy pattern.
