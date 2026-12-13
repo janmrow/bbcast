@@ -7,4 +7,4 @@ export type WeatherFailure =
   | { kind: 'network' }
   | { kind: 'timeout' }
   | { kind: 'invalid-data' }
-  | { kind: 'http'; status: number; retryAfterSeconds: number | null };
+  | { kind: 'http'; status: number; retryAtMs: number | null };

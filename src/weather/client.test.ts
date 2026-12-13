@@ -5,12 +5,15 @@ import {
   WEATHER_REQUEST_URL,
   WeatherRequestError,
 } from './client';
+import { WEATHER_REFERENCE_LOCATION } from './location';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
 const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 
-function validPayload(): unknown {
+function validPayload() {
   return {
+    latitude: 49.81663,
+    longitude: 19.039642,
     current_units: { temperature_2m: '°C' },
     current: { temperature_2m: 2.4, time: OBSERVED_SECONDS },
   };
@@ -52,8 +55,8 @@ describe('WEATHER_REQUEST_URL', () => {
     expect(url.protocol).toBe('https:');
     expect(url.hostname).toBe('api.open-meteo.com');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      latitude: '49.82',
-      longitude: '19.04',
+      latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
+      longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
       current: 'temperature_2m',
       temperature_unit: 'celsius',
       timeformat: 'unixtime',
@@ -101,20 +104,25 @@ describe('fetchCurrentWeather', () => {
     await expect(
       fetchCurrentWeather(new AbortController().signal, fetchMock),
     ).rejects.toMatchObject({
-      failure: { kind: 'http', status: 503, retryAfterSeconds: null },
+      failure: { kind: 'http', status: 503, retryAtMs: null },
     });
   });
 
-  it('preserves Retry-After seconds on HTTP 429', async () => {
+  it('preserves the Retry-After deadline on HTTP 429', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW_MS);
     const fetchMock = vi.fn<typeof fetch>(async () =>
       createResponse(null, { status: 429, headers: { 'retry-after': '120' } }),
     );
 
-    await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
-    ).rejects.toMatchObject({
-      failure: { kind: 'http', status: 429, retryAfterSeconds: 120 },
-    });
+    try {
+      await expect(
+        fetchCurrentWeather(new AbortController().signal, fetchMock),
+      ).rejects.toMatchObject({
+        failure: { kind: 'http', status: 429, retryAtMs: NOW_MS + 120_000 },
+      });
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('rejects a response with invalid JSON', async () => {
@@ -130,6 +138,8 @@ describe('fetchCurrentWeather', () => {
   it('rejects valid JSON that does not satisfy the weather contract', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({
+        latitude: 49.81663,
+        longitude: 19.039642,
         current_units: { temperature_2m: '°C' },
         current: { temperature_2m: null, time: OBSERVED_SECONDS },
       }),
@@ -161,28 +171,35 @@ describe('WeatherRequestError', () => {
 });
 
 describe('parseRetryAfter', () => {
-  it('parses delta-seconds, including surrounding whitespace', () => {
-    expect(parseRetryAfter('120', NOW_MS)).toBe(120);
-    expect(parseRetryAfter('  30  ', NOW_MS)).toBe(30);
-    expect(parseRetryAfter('0', NOW_MS)).toBe(0);
+  it('parses delta-seconds into an absolute deadline', () => {
+    expect(parseRetryAfter('120', NOW_MS)).toBe(NOW_MS + 120_000);
+    expect(parseRetryAfter('  30  ', NOW_MS)).toBe(NOW_MS + 30_000);
   });
 
-  it('parses an HTTP date into seconds from now', () => {
-    const retryAt = new Date(NOW_MS + 90_000).toUTCString();
+  it('preserves an HTTP-date deadline received between whole seconds', () => {
+    const receivedAtMs = NOW_MS + 900;
+    const retryAtMs = NOW_MS + 90_000;
 
-    expect(parseRetryAfter(retryAt, NOW_MS)).toBe(90);
+    expect(parseRetryAfter(new Date(retryAtMs).toUTCString(), receivedAtMs)).toBe(retryAtMs);
   });
 
-  it('treats a past HTTP date as immediately retryable', () => {
-    const retryAt = new Date(NOW_MS - 60_000).toUTCString();
-
-    expect(parseRetryAfter(retryAt, NOW_MS)).toBe(0);
+  it.each([
+    ['zero delta-seconds', '0'],
+    ['a past HTTP date', new Date(NOW_MS - 60_000).toUTCString()],
+  ])('treats %s as immediately retryable', (_label, value) => {
+    expect(parseRetryAfter(value, NOW_MS)).toBeNull();
   });
 
-  it.each([null, '', '   ', 'soon', '-5', '1.5', '999999999999999999999'])(
-    'returns null for an invalid value: %s',
-    (value) => {
-      expect(parseRetryAfter(value, NOW_MS)).toBeNull();
-    },
-  );
+  it.each([
+    null,
+    '',
+    '   ',
+    'soon',
+    '-5',
+    '1.5',
+    '999999999999999999999',
+    String(8_640_000_000_001),
+  ])('returns null for an invalid value: %s', (value) => {
+    expect(parseRetryAfter(value, NOW_MS)).toBeNull();
+  });
 });

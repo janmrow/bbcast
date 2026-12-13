@@ -252,12 +252,13 @@ main {
     color 140ms ease;
 }
 
-.refresh:hover:not(:disabled) {
+.refresh:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: #3b352a;
   background: #3b352a;
 }
 
-.refresh:disabled {
+.refresh:disabled,
+.refresh[aria-disabled="true"] {
   border-color: var(--line-strong);
   background: transparent;
   color: var(--muted);

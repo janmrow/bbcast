@@ -44,13 +44,13 @@ jobs:
         run: npm run test:unit
 
       - name: Build production bundle
-        run: npm run build
+        run: npm run build:app
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e:built
 
       - name: Upload tested Pages artifact
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

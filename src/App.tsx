@@ -11,8 +11,9 @@ import type { WeatherFailure, WeatherReading } from './weather/types';
 import { useWeather } from './weather/useWeather';
 
 const CLOCK_TICK_MS = 30_000;
+const MAX_BROWSER_TIMEOUT_MS = 2_147_483_647;
 
-function useNow(reading: WeatherReading | null): number {
+function useNow(reading: WeatherReading | null, retryAt: number | null): number {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -43,20 +44,42 @@ function useNow(reading: WeatherReading | null): number {
     return () => window.clearTimeout(timeoutId);
   }, [reading]);
 
+  useEffect(() => {
+    if (retryAt === null) {
+      return;
+    }
+
+    setNow(Date.now());
+
+    let timeoutId: number | undefined;
+    const scheduleDeadlineUpdate = () => {
+      const remainingMs = retryAt - Date.now();
+      if (remainingMs <= 0) {
+        setNow(Date.now());
+        return;
+      }
+
+      timeoutId = window.setTimeout(
+        () => {
+          if (Date.now() < retryAt) {
+            scheduleDeadlineUpdate();
+            return;
+          }
+          setNow(Date.now());
+        },
+        Math.min(remainingMs, MAX_BROWSER_TIMEOUT_MS),
+      );
+    };
+
+    scheduleDeadlineUpdate();
+    return () => {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [retryAt]);
+
   return now;
-}
-
-function getRetryAt(failure: WeatherFailure | null, failureAt: number | null): number | null {
-  if (
-    failure?.kind !== 'http' ||
-    failure.retryAfterSeconds === null ||
-    failure.retryAfterSeconds <= 0 ||
-    failureAt === null
-  ) {
-    return null;
-  }
-
-  return failureAt + failure.retryAfterSeconds * 1000;
 }
 
 function describeFailure(failure: WeatherFailure): string {
@@ -66,7 +89,7 @@ function describeFailure(failure: WeatherFailure): string {
     case 'timeout':
       return 'Serwer Open-Meteo nie odpowiedział w ciągu 10 sekund. Spróbuj ponownie.';
     case 'invalid-data':
-      return 'Odpowiedź Open-Meteo nie zawierała poprawnej temperatury. Nie wyświetlamy niepewnych danych.';
+      return 'Odpowiedź Open-Meteo nie zawierała poprawnych danych pogodowych. Nie wyświetlamy niepewnych danych.';
     case 'http':
       if (failure.status === 429) {
         return 'Serwer Open-Meteo ograniczył liczbę zapytań. Odczekaj przed kolejną próbą.';
@@ -76,25 +99,41 @@ function describeFailure(failure: WeatherFailure): string {
 }
 
 function App() {
-  const { reading, phase, failure, failureAt, isBusy, refresh } = useWeather();
-  const now = useNow(reading);
+  const { reading, phase, failure, isBusy, refresh } = useWeather();
+  const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
+  const now = useNow(reading, retryAt);
   const stale = reading !== null && isWeatherStale(reading, now);
-  const retryAt = getRetryAt(failure, failureAt);
   const coolingDown = retryAt !== null && now < retryAt;
+  const isUnavailable = isBusy || coolingDown;
   const retryNote =
     retryAt !== null && now < retryAt
       ? `Kolejna próba będzie możliwa po ${formatWarsawTime(retryAt)}.`
       : null;
 
-  let statusText = 'Brak aktualnego odczytu.';
-  let statusTone = 'error';
+  const handleRefresh = () => {
+    if (isUnavailable) {
+      return;
+    }
+    refresh();
+  };
 
-  if (isBusy) {
-    statusText = reading === null ? 'Pobieram aktualną temperaturę…' : 'Aktualizuję dane…';
+  let statusText: string;
+  let statusTone: 'error' | 'loading' | 'fresh' | 'stale';
+
+  if (reading === null) {
+    statusText = isBusy ? 'Pobieram aktualną temperaturę…' : 'Brak aktualnego odczytu.';
+    statusTone = isBusy ? 'loading' : 'error';
+  } else if (stale) {
+    statusText = isBusy
+      ? 'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…'
+      : 'Dane nieaktualne — odczyt starszy niż 30 minut.';
+    statusTone = 'stale';
+  } else if (isBusy) {
+    statusText = 'Dane aktualne. Aktualizuję dane…';
     statusTone = 'loading';
-  } else if (reading !== null) {
-    statusText = stale ? 'Dane nieaktualne — odczyt starszy niż 30 minut.' : 'Dane aktualne.';
-    statusTone = stale ? 'stale' : 'fresh';
+  } else {
+    statusText = 'Dane aktualne.';
+    statusTone = 'fresh';
   }
 
   let buttonLabel = 'Odśwież dane';
@@ -133,7 +172,11 @@ function App() {
                     <p className="unavailable-detail" role="alert">
                       {describeFailure(failure)}
                     </p>
-                    {retryNote !== null ? <p className="retry-note">{retryNote}</p> : null}
+                    {retryNote !== null ? (
+                      <p className="retry-note" id="retry-note">
+                        {retryNote}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -163,8 +206,9 @@ function App() {
             <button
               className="refresh"
               type="button"
-              onClick={refresh}
-              disabled={isBusy || coolingDown}
+              onClick={handleRefresh}
+              aria-disabled={isUnavailable}
+              aria-describedby={retryNote !== null ? 'retry-note' : undefined}
             >
               {buttonLabel}
             </button>
@@ -174,7 +218,11 @@ function App() {
         {failure !== null && reading !== null ? (
           <p className="notice" role="alert">
             <strong>Nie udało się odświeżyć danych.</strong> {describeFailure(failure)}
-            {retryNote !== null ? <span className="retry-note">{retryNote}</span> : null}
+            {retryNote !== null ? (
+              <span className="retry-note" id="retry-note">
+                {retryNote}
+              </span>
+            ) : null}
           </p>
         ) : null}
 

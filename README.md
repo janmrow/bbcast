@@ -13,10 +13,10 @@ The scope is deliberately narrow: one fixed location, one current temperature an
 - Current 2 m air temperature in Celsius.
 - The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone.
 - Loading, unavailable-data, failure, retained-data and stale-data states.
-- Manual refresh and retry, with one active request at a time and a 10-second timeout.
-- A visible distinction between fresh data and data older than 30 minutes.
+- Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.
+- A visible distinction between fresh data and data older than 30 minutes, kept visible while a refresh is in progress.
 - Clear attribution to Open-Meteo and the CC BY 4.0 data licence.
-- Responsive, semantic markup for mobile and desktop, keyboard access and accessible status messages.
+- Responsive, semantic markup for mobile and desktop, keyboard access, focus-preserving refresh and accessible status messages.
 
 There is no polling, persistent cache, service worker, account, analytics or backend.
 
@@ -45,11 +45,13 @@ npm run dev
 | `npm run typecheck` | Strict TypeScript checking without emitting files. |
 | `npm run test:unit` | Vitest unit and integration tests, non-watch mode. |
 | `npm run test:e2e` | Build the production bundle and run Playwright against it. |
+| `npm run test:e2e:built` | Run Playwright against an existing `dist/` build. |
 | `npm run build` | Type-check and build to `dist/`. |
+| `npm run build:app` | Build the production bundle only; CI uses this after its separate type check. |
 | `npm run preview` | Serve the built production bundle locally. |
 | `npm run smoke -- <url>` | Check a deployed page and its static assets. |
 
-`test:e2e` builds the same production output used in CI and serves it through Vite preview at the `/bbcast/` base path. The desktop and mobile Chromium projects intercept weather requests, so tests never call the live API.
+`test:e2e` builds the production output and serves it through Vite preview at the `/bbcast/` base path. CI builds once with `build:app` and runs `test:e2e:built` against that same `dist/`. The desktop and mobile Chromium projects intercept weather requests, so tests never call the live API.
 
 ## Weather data
 
@@ -65,7 +67,7 @@ https://api.open-meteo.com/v1/forecast
   &timezone=Europe%2FWarsaw
 ```
 
-The fixed reference point, 49.82 N / 19.04 E, is central Bielsko-Biała. Open-Meteo may answer with the nearest weather-model grid point, so its returned coordinates can differ slightly; that is expected and is not treated as an error.
+The fixed reference point, 49.82 N / 19.04 E, is central Bielsko-Biała. Open-Meteo may answer with the nearest weather-model grid point, so its returned coordinates can differ slightly. BBcast accepts coordinates within 0.25° of the reference point, roughly 28 km north-south and 18 km east-west here. That covers typical model-grid selection and nearby places while rejecting clearly unrelated locations such as Warsaw. It is a plausibility check, not proof of the data's exact geographic origin or accuracy.
 
 Source documentation: <https://open-meteo.com/en/docs>. Terms and privacy: <https://open-meteo.com/en/terms>.
 
@@ -82,6 +84,7 @@ Open-Meteo JSON
 The external response is untrusted input. Before any value reaches the interface, the application verifies that:
 
 - the required response structure exists;
+- `latitude` and `longitude` are finite, geographically valid and within 0.25° of the fixed reference point;
 - `current.temperature_2m` is a finite number, not a string or null;
 - `current_units.temperature_2m` is exactly `°C`;
 - `current.time` is integer Unix seconds, not milliseconds;
@@ -89,9 +92,11 @@ The external response is untrusted input. Before any value reaches the interface
 
 Missing, invalid or unexpected values are rejected, never coerced or defaulted. Formatting preserves the source numeric value and its precision.
 
-The source timestamp is kept separate from fetch time. It is formatted explicitly in `Europe/Warsaw`, including summer and winter offsets and daylight-saving transitions. Freshness is calculated from the source timestamp, not from when the response arrived. Data older than 30 minutes is marked stale; the indication updates while the page stays open without another request.
+The source timestamp is kept separate from fetch time. It is formatted explicitly in `Europe/Warsaw`, including summer and winter offsets and daylight-saving transitions. Freshness is calculated from the source timestamp, not from when the response arrived. Data older than 30 minutes is marked stale; the indication updates while the page stays open without another request. A stale warning remains visible during a manual refresh, alongside the refresh-in-progress message.
 
-After a failed refresh, the last successfully validated reading remains visible with its original timestamp and a clear failure notice. If no valid reading exists, the app reports that data is unavailable instead of inventing a value.
+After a failed refresh, the last successfully validated reading remains visible with its original timestamp and its actual freshness. If no valid reading exists, the app reports that data is unavailable instead of inventing a value.
+
+A valid `Retry-After` delay disables manual retry until its absolute deadline. A dedicated timer re-enables the control promptly, and visibility changes reconcile the deadline after backgrounding. There are no automatic retries or additional weather requests. `Retry-After` is not a CORS-safelisted response header, so a cross-origin response may not expose it to JavaScript; when the value is missing, inaccessible or unusable, BBcast does not invent a delay.
 
 ### Architecture note: direct browser fetch
 
@@ -101,10 +106,10 @@ Fetching directly from the browser is the smallest viable design for this milest
 
 Data integrity is the highest testing priority. Automated tests show that BBcast represents the source contract correctly; they cannot establish the accuracy of the meteorological model itself.
 
-- **Vitest** covers response validation, numeric edge cases, units, Unix seconds versus milliseconds, future timestamps, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, Retry-After parsing, request construction, network/HTTP/invalid-JSON failures, timeouts and retained data.
-- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, success, invalid and future data, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, responsive width, keyboard access and an assertion that no external host besides Open-Meteo is contacted.
+- **Vitest** covers response validation, numeric edge cases, units, Unix seconds versus milliseconds, future timestamps, location plausibility, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, Retry-After parsing and deadline expiry, request construction, network/HTTP/invalid-JSON failures, timeouts and retained data.
+- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, success, invalid and future data, unrelated locations, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, browser-enforced Retry-After cooldowns, a Retry-After header the browser cannot read, responsive width, keyboard refresh with focus retention after success and failure, intentional focus movement during a request, and an assertion that no external host besides Open-Meteo is contacted.
 
-Time-dependent tests use controlled clocks rather than arbitrary sleeps. CI never needs the live weather provider.
+Time-dependent tests use controlled clocks and explicit request gates instead of sleeps. CI never needs the live weather provider.
 
 The test-only additions are React Testing Library for component integration, `user-event` for realistic interactions, `jest-dom` matchers, jsdom as the DOM environment and the React Hooks ESLint plugin. All are development dependencies; the shipped application has only React and React DOM at runtime.
 
@@ -115,9 +120,9 @@ The test-only additions are React Testing Library for component integration, `us
 The **Quality checks** job:
 
 1. Installs dependencies reproducibly with `npm ci`.
-2. Runs ESLint, TypeScript checking and Vitest.
-3. Builds the production bundle.
-4. Installs Chromium and runs Playwright against that production build.
+2. Runs ESLint, TypeScript checking and Vitest once each.
+3. Builds the production bundle once with `npm run build:app`.
+4. Installs Chromium and runs Playwright once against that existing `dist/` build, without rebuilding.
 5. On `main`, uploads the tested `dist/` output as the Pages artifact.
 
 After a successful quality job on `main` from a push or a manual dispatch, a separate deployment job deploys that artifact with the official GitHub Pages actions, using the `github-pages` environment. Pages and OIDC write permissions are granted only to that job. A bounded smoke check then requests the published page, its JavaScript and CSS bundles and the favicon; it does not call the weather API. Pull requests never deploy.
@@ -157,7 +162,8 @@ Current limitations:
 - Forecast accuracy and availability belong to Open-Meteo; BBcast only validates and presents the response.
 - No automatic refresh, offline mode, persistent cache or request sharing across tabs.
 - The 30-minute freshness threshold describes the age of the displayed value, not the age or accuracy of the underlying model.
-- The free API is for non-commercial use and is rate-limited. BBcast handles HTTP 429 and honours a valid `Retry-After` value, but cannot guarantee provider availability.
+- The coordinate check is a plausibility boundary around one fixed point, not a geolocation or meteorological accuracy guarantee.
+- The free API is for non-commercial use and is rate-limited. BBcast handles HTTP 429 and enforces a valid `Retry-After` deadline when the browser exposes it, but cannot guarantee provider availability and never retries automatically.
 - Browser testing uses Chromium only.
 
 ## Keep it simple
@@ -176,9 +182,9 @@ The project uses [OpenCode](https://opencode.ai/) with three specialized agents.
 | Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
 | Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. |
 
-This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives.
+This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
 
-Separating responsibilities reduces the risk of an agent validating its own mistakes.
+Detailed role permissions and their limits are in [docs/agent-harness.md](docs/agent-harness.md). Permissions follow the **principle of least privilege** where practical; restricted roles, independent review and approval prompts reduce risk but do not guarantee correctness or provide full system isolation.
 
 ## How it works
 
@@ -207,19 +213,7 @@ Passing tests are useful evidence, but they are not proof of correctness.
 
 Imagine a weather API returning an error. A meaningful test would check whether the application handles the failure honestly, rather than displaying invented data. A green test that misses this behavior provides little confidence.
 
-## When is a change ready?
-
-A milestone is ready for a pull request when:
-
-- Acceptance criteria are met.
-- Required checks pass.
-- Independent testing and review cover the final commit.
-- No blocking findings remain.
-- Changes are committed and the working tree is clean.
-- Documentation reflects actual behavior, and the README has been assessed for reader value.
-- A PR title and description summarize the change and its evidence.
-
-Missing evidence is a reason to report a blocker, not to assume success.
+A change is ready only when acceptance criteria, required checks, independent testing and review all pass on the final commit. Missing evidence is a blocker, not an assumption of success. [AGENTS.md](AGENTS.md) defines the full workflow.
 
 ## Try the workflow
 
@@ -235,23 +229,17 @@ The configuration requires access to OpenCode Go. The developer is the default a
 
 Describe a small milestone, for example:
 
-> Display the current temperature for Bielsko-Biała.
+> Show when the weather data was last checked.
 >
-> - Show the temperature in Celsius.
-> - Handle unavailable weather data without inventing values.
-> - Keep the interface simple.
+> - Keep the model timestamp and the last successful check time visibly distinct.
+> - Show the check time in Europe/Warsaw and update it only after a successful manual refresh.
+> - Do not update it after a failed refresh, and do not imply the reading is newer than its source timestamp.
+> - Keep the existing stale, retained-data and failure behavior intact.
+> - Cover successful, failed and retained-data refreshes with deterministic tests.
 
-The agent workflow is defined in [AGENTS.md](AGENTS.md).
+The example is illustrative and is not implemented in the app. The agent workflow is defined in [AGENTS.md](AGENTS.md).
 
 Pushing the branch and opening a pull request require an explicit request. Choose **Allow once** when approving these operations to retain confirmation for future actions. Merging remains a human responsibility.
-
-## Guardrails, not guarantees
-
-Agent permissions follow the **principle of least privilege** where practical.
-
-Restricted roles, independent review and approval prompts reduce risk, but they do not guarantee correctness or provide full system isolation.
-
-The workflow defines quality expectations. Its effectiveness must be demonstrated through actual development work.
 
 ## Under the hood
 
@@ -259,7 +247,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 
 | Path | Purpose |
 | --- | --- |
-| [`src/weather/`](src/weather) | Data boundary, formatting, freshness and request lifecycle. |
+| [`src/weather/`](src/weather) | Data boundary, location plausibility, formatting, freshness and request lifecycle. |
 | [`src/App.tsx`](src/App.tsx) | User interface and Polish copy. |
 | [`e2e/`](e2e) | Playwright production-build scenarios. |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Quality checks and GitHub Pages deployment. |

@@ -8,15 +8,19 @@ const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 interface WeatherPayloadOptions {
   temperature?: number | null;
   observedAtSeconds?: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 function weatherPayload({
   temperature = 2.4,
   observedAtSeconds = OBSERVED_SECONDS,
+  latitude = 49.81663,
+  longitude = 19.039642,
 }: WeatherPayloadOptions = {}): unknown {
   return {
-    latitude: 49.81663,
-    longitude: 19.039642,
+    latitude,
+    longitude,
     timezone: 'Europe/Warsaw',
     current_units: { temperature_2m: '°C' },
     current: { temperature_2m: temperature, time: observedAtSeconds, interval: 900 },
@@ -27,12 +31,14 @@ async function fulfillWeather(
   route: Route,
   payload: unknown,
   status = 200,
+  headers: Record<string, string> = {},
 ): Promise<void> {
   await route.fulfill({
     status,
     contentType: 'application/json',
     headers: {
       'access-control-allow-origin': '*',
+      ...headers,
     },
     body: JSON.stringify(payload),
   });
@@ -112,6 +118,22 @@ test('does not turn invalid data into a temperature', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Brak aktualnego odczytu.');
 });
 
+test('rejects a reading returned for a clearly different location', async ({ page }) => {
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({ temperature: 9.9, latitude: 52.2297, longitude: 21.0122 }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('Dane są chwilowo niedostępne')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Nie wyświetlamy niepewnych danych');
+  await expect(page.getByText('9,9', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
+});
+
 test('rejects a materially future weather timestamp', async ({ page }) => {
   const futureSeconds = Math.floor(FIXED_NOW.getTime() / 1000) + 2 * 60 * 60;
   await mockWeather(page, (route) =>
@@ -183,14 +205,12 @@ test('marks data stale as time passes and never polls the provider', async ({ pa
 });
 
 test('serializes repeated refresh interactions into one active request', async ({ page }) => {
-  const mock = await mockWeather(page, async (route, requestCount) => {
-    if (requestCount === 1) {
-      await fulfillWeather(route, weatherPayload());
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await fulfillWeather(route, weatherPayload({ temperature: 3.1 }));
-  });
+  const mock = await mockWeather(page, (route, requestCount) =>
+    fulfillWeather(
+      route,
+      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+    ),
+  );
 
   await page.goto('/bbcast/');
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
@@ -203,6 +223,74 @@ test('serializes repeated refresh interactions into one active request', async (
   });
 
   await expect(page.getByText('3,1', { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(2);
+});
+
+test('blocks manual retry until a Retry-After deadline and releases it in the browser', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, { error: true }, 429, {
+        'retry-after': '45',
+        'access-control-expose-headers': 'retry-after',
+      });
+      return;
+    }
+    await fulfillWeather(route, weatherPayload({ temperature: 3.3 }));
+  });
+
+  await page.goto('/bbcast/');
+
+  const coolingButton = page.getByRole('button', { name: 'Odczekaj…' });
+  await expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa po \d{2}:\d{2}:\d{2}\./)).toBeVisible();
+
+  // A click during the cooldown must not start another request.
+  await coolingButton.click({ force: true });
+  expect(mock.requests()).toBe(1);
+
+  // Freeze the clock so the deadline is measured against a stable reference.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+
+  await page.clock.runFor(30_000);
+  await expect(page.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(page.getByText(/Kolejna próba będzie możliwa po \d{2}:\d{2}:\d{2}\./)).toBeVisible();
+  expect(mock.requests()).toBe(1);
+
+  await page.clock.runFor(15_001);
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa/)).toHaveCount(0);
+  expect(mock.requests()).toBe(1);
+
+  await retryButton.click();
+  await expect(page.getByText('3,3', { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(2);
+});
+
+test('allows an immediate retry when the browser cannot read Retry-After', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      // Retry-After is not a CORS-safelisted response header, so a cross-origin
+      // response hides it from JavaScript unless it is explicitly exposed.
+      await fulfillWeather(route, { error: true }, 429, { 'retry-after': '300' });
+      return;
+    }
+    await fulfillWeather(route, weatherPayload({ temperature: 4.1 }));
+  });
+
+  await page.goto('/bbcast/');
+
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText(/Kolejna próba będzie możliwa/)).toHaveCount(0);
+
+  await retryButton.click();
+  await expect(page.getByText('4,1', { exact: true })).toBeVisible();
   expect(mock.requests()).toBe(2);
 });
 
@@ -244,10 +332,99 @@ test('fits the viewport without horizontal overflow', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('supports keyboard refresh through semantic controls', async ({ page }) => {
+test('keeps keyboard focus on the refresh control across successful refreshes', async ({
+  page,
+}) => {
+  const releaseRequests: Array<() => void> = [];
   const mock = await mockWeather(page, async (route, requestCount) => {
     if (requestCount > 1) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise<void>((resolve) => releaseRequests.push(resolve));
+    }
+    await fulfillWeather(route, weatherPayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
+  await expect(refreshButton).toBeFocused();
+
+  await page.keyboard.press('Enter');
+
+  const busyButton = page.getByRole('button', { name: 'Aktualizuję…' });
+  await expect(busyButton).toBeFocused();
+  await expect(busyButton).toHaveJSProperty('disabled', false);
+  await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne. Aktualizuję dane…');
+  await expect.poll(() => mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+  await expect(busyButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  releaseRequests.shift()?.();
+
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(refreshButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+
+  await expect(busyButton).toBeFocused();
+  await expect.poll(() => mock.requests()).toBe(3);
+
+  await page.keyboard.press('Enter');
+  await expect(busyButton).toBeFocused();
+  expect(mock.requests()).toBe(3);
+
+  releaseRequests.shift()?.();
+
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(refreshButton).toBeFocused();
+  expect(mock.requests()).toBe(3);
+});
+
+test('keeps keyboard focus on the refresh control after a failed refresh', async ({ page }) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 2) {
+      await fulfillWeather(route, { error: true }, 500);
+      return;
+    }
+    await fulfillWeather(
+      route,
+      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+    );
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć danych.');
+  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  await expect(retryButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByText('3,1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  expect(mock.requests()).toBe(3);
+});
+
+test('does not steal focus when the user moves away during a refresh', async ({ page }) => {
+  let releaseRequest: (() => void) | undefined;
+  const requestGate = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount > 1) {
+      await requestGate;
     }
     await fulfillWeather(route, weatherPayload());
   });
@@ -257,9 +434,16 @@ test('supports keyboard refresh through semantic controls', async ({ page }) => 
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
-
   await page.keyboard.press('Enter');
 
+  const openMeteoLink = page.getByRole('link', { name: 'Open-Meteo' });
+  await page.keyboard.press('Tab');
+  await expect(openMeteoLink).toBeFocused();
+
+  releaseRequest?.();
+
   await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(openMeteoLink).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).not.toBeFocused();
   expect(mock.requests()).toBe(2);
 });

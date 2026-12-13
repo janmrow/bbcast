@@ -1,12 +1,17 @@
-import { parseWeatherResponse } from './parse';
+import { WEATHER_REFERENCE_LOCATION } from './location';
+import { MAX_DATE_MS, parseWeatherResponse } from './parse';
 import type { WeatherFailure, WeatherReading } from './types';
 
-/**
- * Fixed reference point in central Bielsko-Biała. Open-Meteo may answer with
- * the nearest weather-model grid point, so its returned coordinates can differ.
- */
-export const WEATHER_REQUEST_URL =
-  'https://api.open-meteo.com/v1/forecast?latitude=49.82&longitude=19.04&current=temperature_2m&temperature_unit=celsius&timeformat=unixtime&timezone=Europe%2FWarsaw';
+const WEATHER_REQUEST_PARAMS = new URLSearchParams({
+  latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
+  longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
+  current: 'temperature_2m',
+  temperature_unit: 'celsius',
+  timeformat: 'unixtime',
+  timezone: 'Europe/Warsaw',
+});
+
+export const WEATHER_REQUEST_URL = `https://api.open-meteo.com/v1/forecast?${WEATHER_REQUEST_PARAMS.toString()}`;
 
 export class WeatherRequestError extends Error {
   readonly failure: WeatherFailure;
@@ -20,7 +25,8 @@ export class WeatherRequestError extends Error {
 
 /**
  * Parses Retry-After as either delta-seconds or an HTTP date.
- * Returns whole seconds to wait, or null when the value is unusable.
+ * Returns the absolute retry deadline in epoch milliseconds, or null when the
+ * value is unusable or has already expired.
  */
 export function parseRetryAfter(value: string | null, nowMs: number = Date.now()): number | null {
   if (value === null) {
@@ -28,23 +34,36 @@ export function parseRetryAfter(value: string | null, nowMs: number = Date.now()
   }
 
   const trimmed = value.trim();
+  let retryAtMs: number;
+
   if (/^\d+$/.test(trimmed)) {
     const seconds = Number(trimmed);
-    return Number.isSafeInteger(seconds) ? seconds : null;
+    if (!Number.isSafeInteger(seconds)) {
+      return null;
+    }
+    retryAtMs = nowMs + seconds * 1000;
+  } else {
+    const httpDatePattern =
+      /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/i;
+    if (!httpDatePattern.test(trimmed)) {
+      return null;
+    }
+
+    retryAtMs = Date.parse(trimmed);
+    if (Number.isNaN(retryAtMs)) {
+      return null;
+    }
   }
 
-  const httpDatePattern =
-    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/i;
-  if (!httpDatePattern.test(trimmed)) {
+  if (
+    !Number.isSafeInteger(retryAtMs) ||
+    Math.abs(retryAtMs) > MAX_DATE_MS ||
+    retryAtMs <= nowMs
+  ) {
     return null;
   }
 
-  const retryAtMs = Date.parse(trimmed);
-  if (Number.isNaN(retryAtMs)) {
-    return null;
-  }
-
-  return Math.max(0, Math.ceil((retryAtMs - nowMs) / 1000));
+  return retryAtMs;
 }
 
 export function getWeatherFailure(error: unknown): WeatherFailure {
@@ -75,7 +94,7 @@ export async function fetchCurrentWeather(
     throw new WeatherRequestError({
       kind: 'http',
       status: response.status,
-      retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')),
+      retryAtMs: parseRetryAfter(response.headers.get('Retry-After')),
     });
   }
 

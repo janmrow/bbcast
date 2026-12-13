@@ -1,7 +1,8 @@
+import { isPlausibleWeatherLocation } from './location';
 import type { WeatherReading } from './types';
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
-const MAX_DATE_MS = 8_640_000_000_000_000;
+export const MAX_DATE_MS = 8_640_000_000_000_000;
 
 export class InvalidWeatherDataError extends Error {
   constructor() {
@@ -16,8 +17,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Validates the untrusted Open-Meteo payload before it reaches the UI.
- * A response is accepted only when it carries a finite Celsius temperature
- * and a plausible Unix-seconds timestamp.
+ * A response is accepted only when it carries a finite Celsius temperature,
+ * a plausible Unix-seconds timestamp and coordinates close to the fixed
+ * Bielsko-Biała reference point.
  */
 export function parseWeatherResponse(
   payload: unknown,
@@ -27,9 +29,15 @@ export function parseWeatherResponse(
     throw new InvalidWeatherDataError();
   }
 
+  const latitude = payload.latitude;
+  const longitude = payload.longitude;
   const temperature = payload.current.temperature_2m;
   const unit = payload.current_units.temperature_2m;
   const timestamp = payload.current.time;
+
+  if (!isPlausibleWeatherLocation(latitude, longitude)) {
+    throw new InvalidWeatherDataError();
+  }
 
   if (typeof temperature !== 'number' || !Number.isFinite(temperature)) {
     throw new InvalidWeatherDataError();

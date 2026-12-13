@@ -10,7 +10,6 @@ interface WeatherState {
   reading: WeatherReading | null;
   phase: WeatherPhase;
   failure: WeatherFailure | null;
-  failureAt: number | null;
 }
 
 export interface WeatherStateView extends WeatherState {
@@ -22,7 +21,6 @@ const initialState: WeatherState = {
   reading: null,
   phase: 'loading',
   failure: null,
-  failureAt: null,
 };
 
 export function useWeather(): WeatherStateView {
@@ -44,7 +42,6 @@ export function useWeather(): WeatherStateView {
       ...previous,
       phase: previous.reading === null ? 'loading' : 'refreshing',
       failure: null,
-      failureAt: null,
     }));
 
     const timeoutId = window.setTimeout(() => {
@@ -64,7 +61,6 @@ export function useWeather(): WeatherStateView {
             reading: previous.reading,
             phase: 'error',
             failure: { kind: 'timeout' },
-            failureAt: Date.now(),
           }));
           return;
         }
@@ -73,7 +69,6 @@ export function useWeather(): WeatherStateView {
           reading,
           phase: 'ready',
           failure: null,
-          failureAt: null,
         });
       } catch (error) {
         if (requestId !== requestSequence.current) {
@@ -88,7 +83,6 @@ export function useWeather(): WeatherStateView {
           reading: previous.reading,
           phase: 'error',
           failure: didTimeout ? { kind: 'timeout' } : getWeatherFailure(error),
-          failureAt: Date.now(),
         }));
       } finally {
         window.clearTimeout(timeoutId);
