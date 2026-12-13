@@ -6,9 +6,31 @@ Deliver small, useful vertical slices. Keep code, tests, documentation and tooli
 
 | Agent | Responsibility |
 | --- | --- |
-| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Own tooling, fixes, branches, staging, commits, documentation and handoff. Push and open PRs only on explicit request. |
+| **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Consult the principal when architectural value justifies it. Own tooling, fixes, branches, staging, commits, documentation and handoff. Push and open PRs only on explicit request. |
+| **principal** | Optional independent architectural advisor, read-only within the harness configuration. Assess the actual need, trade-offs, complexity and cumulative maintenance cost before significant implementation decisions. Suggest simpler viable alternatives. Advisory only: does not implement, approve changes, replace the tester or perform routine final review. |
 | **tester** | Independent quality engineer. Advise on testability, derive expected behavior from original requirements and source contracts, write and run risk-based tests in permitted paths, and report evidence and defects. Leave test edits unstaged; never edit production code, tooling or Git state, or weaken valid tests to make them pass. |
-| **reviewer** | Read-only technical advisor and independent reviewer. Assess design when consulted; review the complete milestone diff, including tests, CI and documentation. Report blocking findings separately from suggestions. |
+| **reviewer** | Independent final reviewer and read-only technical advisor. Review the complete milestone diff, including tests, CI and documentation. Question architectural decisions when warranted, including those discussed with the principal, and may disagree with both principal and developer. Report blocking findings separately from suggestions. |
+
+## Principal consultation
+
+The principal is optional and advisory. Consult it before substantial implementation when a decision is significant:
+
+- application architecture or data contracts;
+- new infrastructure, services or major dependencies;
+- persistence, caching, concurrency or external integrations;
+- the agent permission or coordination model;
+- growing complexity that may warrant a different design;
+- high-impact choices with multiple credible alternatives.
+
+Provide the requirements, constraints, context, open questions and relevant local files. Request a proportionate response covering the recommendation, important trade-offs, key risks and any simpler viable alternative. Prefer one focused consultation per significant decision; repeat only when new evidence materially changes the decision. Do not consult it for routine fixes, small product changes, ordinary test additions, documentation updates or straightforward implementation choices.
+
+The principal does not own implementation, approve changes, replace the tester or perform routine final review. The developer remains accountable for the final technical decision. Do not routinely involve both the principal and reviewer in the same pre-implementation design discussion; the reviewer remains independent and may disagree.
+
+## Subagent delegation and operations
+
+The developer includes a short operational reminder in each delegation: work from the repository root; use bare permitted Git commands; use the native read, glob and grep tools for file inspection; run verification commands directly without pipelines or command chaining; prefer local repository inspection over remote retrieval; use the supplied fixed base and candidate HEAD; and respect the role's permitted paths and verification scope. Keep delegations concise, self-contained and relevant to the task.
+
+Subagents use the narrowest permitted command and prefer native tools. Configured permissions are guardrails, not a sandbox: do not use shell redirection, command substitution, temporary scripts, alternative interpreters or other indirection to write files or execute code outside the role's permitted scope. A rejected command means that command form was not permitted, not that the capability is unavailable. Identify the specific rejected form, try an explicitly permitted simpler command or native tool that performs the same operation, and report the precise limitation if no supported route exists. Do not repeatedly retry equivalent forms or substitute remote retrieval for available local inspection. Do not generalize one rejection into a claim that all shell, npm or Git operations are unavailable; the developer reconciles conflicting capability reports before presenting an environment-wide limitation.
 
 ## Git conventions
 
@@ -49,7 +71,7 @@ Before implementation, present a concise plan in the session, proportionate to t
 
 Run relevant existing checks on the unchanged baseline when available. On resume, reuse reliable baseline evidence or state what is unknown. Distinguish pre-existing failures from regressions.
 
-Consult the reviewer for significant design decisions, complex integrations or high-risk changes. Consult the tester early when testability is uncertain or behavior is complex. These consultations are advisory and read-only; they do not replace independent testing or final review.
+Consult the principal selectively for significant architectural decisions, complex integrations or high-risk changes where the architectural value justifies it (see Principal consultation). Consult the tester early when testability is uncertain or behavior is complex. The reviewer is normally engaged for independent final review; do not routinely involve both principal and reviewer in the same pre-implementation design discussion. Consultations are advisory and read-only; they do not replace independent testing or final review.
 
 State reasonable, reversible assumptions and proceed. Ask the user only when a missing decision prevents safe, correct or in-scope progress. Adapt the plan when evidence changes. No separate plan file or approval gate for routine changes; document enduring design decisions only when useful.
 
@@ -59,7 +81,7 @@ Implement the smallest complete slice using existing conventions. Prepare depend
 
 ### 4. Test and integrate
 
-- Delegate to tester with the original requirements, fixed base SHA, clean committed candidate HEAD, permitted test paths and run commands. Tester derives expectations independently, not merely from current behavior.
+- Delegate to tester with the original requirements, fixed base SHA, clean committed candidate HEAD, permitted test paths and run commands. Include the operational reminder from Subagent delegation and operations. Tester derives expectations independently, not merely from current behavior.
 - Wait for tester to finish before editing shared files. Tester reports test changes, commands run, results, defects and blockers.
 - Inspect all test changes, including untracked files. Fix production or tooling defects, stage only accepted changes and commit. Do not bypass permissions; the developer handles any missing tooling.
 - After material fixes or changes to test expectations, obtain independent re-verification. Once changes are committed, have tester verify the final candidate without editing files. Tie verification evidence to its HEAD SHA.
@@ -67,15 +89,23 @@ Implement the smallest complete slice using existing conventions. Prepare depend
 - Prefer behavioral assertions over implementation details. For important validation rules with independent conditions, verify that each condition can independently cause rejection. For time-sensitive behavior, include representative non-aligned timestamps and boundary transitions. Prefer a few representative counterexamples over many similar scenarios.
 - When a critical test's effectiveness is uncertain, consider a small, plausible implementation defect and whether the tests would detect it. Use lightweight counterexamples or temporary local mutations when they provide meaningful evidence. The developer owns any temporary production-code mutation; isolate it, remove it fully and never commit it. Do not require mutation testing or introduce mutation infrastructure.
 
+### Verification scope and evidence reuse
+
+Match verification to the risk and scope of the change. Documentation-only changes primarily need accuracy and consistency checks; harness configuration changes need configuration validation, permission checks and role-behaviour verification; CI changes need workflow and command-path verification; test-only changes need the affected tests and an effectiveness assessment; runtime changes need appropriate regression testing and relevant full quality checks. For small changes, prefer the simplest technique that provides sufficient confidence; avoid elaborate temporary infrastructure when direct inspection or existing tools are adequate.
+
+Distinguish checks run against the current HEAD, checks from an earlier candidate whose results remain applicable after a verified non-impacting change, checks that must be repeated because relevant inputs changed, and checks that could not be performed. When a new commit changes only documentation or another demonstrably non-impacting area, inspect the delta and reuse earlier evidence where justified; record the original verified SHA, the final HEAD and why the evidence remains applicable. Never claim that a reused check was executed on a later SHA. Source, tests, dependencies, configuration, build inputs, tooling and environment changes normally invalidate affected evidence.
+
+Coordinate operations that write shared artifacts or use the same local server resources. Do not run builds, Playwright suites or other operations that can interfere through `dist/`, test results, reports or preview ports concurrently; independent read-only work may proceed in parallel. Reuse an existing production build for E2E verification only when its provenance and applicability are established.
+
 ### 5. Review and resolve
 
-Use a fresh reviewer session with the original requirements, fixed base SHA and clean candidate HEAD. Request an independent review of the full diff, not endorsement of the plan or implementation.
+Use a fresh reviewer session with the original requirements, fixed base SHA and clean candidate HEAD. Request an independent review of the full diff, not endorsement of the plan or implementation. The reviewer remains independent and may disagree with the principal or developer. A focused delta review may build on an earlier full review when the complete reviewed change remains accounted for.
 
 Review test quality as critically as production code, challenging both insufficient and unnecessary testing. Verify that tests derive meaningful expectations from requirements and source contracts, exercise real behavior, cover material risks and edge cases, and would fail for relevant defects. Look for weak assertions, tautological tests, excessive mocking, implementation coupling, unrepresentative fixtures, nondeterminism and CI checks that do not actually execute the intended tests. Consider plausible defects that could survive the suite and independently significant conditions that are never isolated. Passing tests alone are not sufficient evidence of correctness.
 
 For each finding, request severity, file/line, impact and suggested fix. Identify unnecessary complexity in production code, tests, tooling and documentation, and distinguish concrete findings from optional preferences. Reviewer concludes `PASS` if no blocking findings remain, otherwise `CHANGES REQUESTED`, and identifies the reviewed HEAD SHA.
 
-Resolve blockers; treat non-blocking suggestions as optional and keep scope intact. After any new commit, obtain review of the new HEAD and repeat affected independent tests; ensure tester verification covers the final candidate. No self-approval or fabricated reports. Stop and report blockers if further attempts do not make meaningful progress.
+Resolve blockers; treat non-blocking suggestions as optional and keep scope intact. After any new commit, obtain review of the new HEAD and repeat affected independent tests; ensure tester verification covers the final candidate. No self-approval or fabricated reports. Do not relax mandatory remote CI checks or accept unverified material changes. Stop and report blockers if further attempts do not make meaningful progress.
 
 ### 6. Verify and hand off
 
@@ -85,7 +115,7 @@ Fetch the latest remote references and check whether `origin/main` has advanced 
 
 Leave the committed feature branch ready for PR. Do not push, open a PR, merge or change remote settings unless the user explicitly asks for push or PR creation in the current session. Production deploys after human merge, not from feature branches.
 
-Report status, branch, base/HEAD SHA, commits, checks actually run and outcomes, tester/reviewer conclusions and verified SHA, residual risks, and any manual setup or unverified deployment. Include the PR title and description following the pull request conventions, or the PR URL if one was created. If blocked, identify the next required action.
+Report status, branch, base/HEAD SHA, commits, checks actually run on the final HEAD, reused evidence with its original SHA and justification, checks that could not be performed, tester/reviewer conclusions and verified SHA, residual risks, and any manual setup or unverified deployment. Include the PR title and description following the pull request conventions, or the PR URL if one was created. If blocked, identify the next required action.
 
 ## Definition of Done
 
@@ -94,6 +124,7 @@ Report `READY FOR PR` only when:
 - All acceptance criteria are satisfied and required checks pass on the final candidate.
 - Independent testing is complete and verified for the final HEAD.
 - Independent review reports `PASS` for that HEAD; no blocking findings remain.
+- Verification evidence identifies the final HEAD; reused evidence records its original SHA and justification.
 - All milestone changes are committed, the working tree is clean, and documentation reflects actual behavior.
 - README has been assessed and updated where warranted, following the Living README guidance below.
 - The PR title and description are prepared and accurately reflect the delivered changes and verification evidence.
