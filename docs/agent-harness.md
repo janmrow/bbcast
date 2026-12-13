@@ -16,9 +16,11 @@ A shell pattern ending in ` *` also matches the command without arguments, so `g
 ## Roles
 
 - `developer` is the default primary agent, technical lead, orchestrator and sole owner of implementation and Git. It has broad shell and edit access. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied. It is the only role that may launch subagents.
-- `principal` is an optional, read-only architectural advisor. It can read and search project files, inspect Git history and the environment, use the web and load the Just Enough skill. It cannot edit files, run builds or tests, install dependencies, mutate Git, delegate or publish. Consult it selectively for significant architectural decisions; it is not a mandatory stage or approval gate.
+- `principal` is an optional, read-only architectural advisor. It can read and search project files, inspect Git history and the environment, use the web and load the Just Enough skill. It has no edit, build, test, install, Git-write, delegation or publication permissions. Consult it selectively for significant architectural decisions; it is not a mandatory stage or approval gate.
 - `reviewer` is read-only with respect to source, tests, tooling, dependencies and Git state. It can inspect files and Git history, run the exact verification commands and use the web, but cannot edit files, run targeted test variants or use Code Mode. It reviews the complete change independently and may question decisions discussed with the principal.
 - `tester` may edit test files and run test plus verification commands, but cannot edit production code, tooling, dependencies or Git state, and cannot use Code Mode.
+
+Read-only means the role has no configured edit or Git-write permissions. Shell commands still run with host authority, and allowlists are guardrails rather than a sandbox; see Limitations.
 
 Only the developer may delegate, and only to `principal`, `tester` and `reviewer`. The other roles cannot launch subagents. Subagents may load the `just-enough` skill.
 
@@ -41,7 +43,7 @@ The `principal`, `tester` and `reviewer` may run these commands from the reposit
 - `git branch --show-current`
 - `git ls-files`
 
-Use native read, glob and grep tools for file inspection. Inspect a change with commands such as `git diff <base>..<head>`, `git diff <base> <head> -- <path>` and `git show <sha>:<path>`. Option-before-subcommand forms such as `git -C <path> status`, pipelines and command chaining are not allowlisted; use the repository root instead. A rejected form does not mean the capability is unavailable: try an explicitly permitted simpler command or native tool, and report the precise limitation if none exists.
+Use native read, glob and grep tools for file inspection. Inspect a change with commands such as `git diff <base>..<head>`, `git diff <base> <head> -- <path>` and `git show <sha>:<path>`. Pipelines and option-before-subcommand forms such as `git -C <path> status` are rejected; use the repository root instead. A chained command is evaluated segment by segment, so every segment must be individually allowlisted; chaining does not grant extra capability, and one command per call is preferred. A rejected form does not mean the capability is unavailable: try an explicitly permitted simpler command or native tool, and report the precise limitation if none exists.
 
 ## Independent verification
 
@@ -71,7 +73,7 @@ Push and PR creation are approval-gated, not routine:
 
 ## Limitations
 
-Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation.
+Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation. Shell redirection and command substitution are not reliably recognized, so an allowlisted command can still write a file with `>` or execute a substitution. Prefer native tools and narrow commands.
 
 Force-push denies cover the common forms and intentionally catch `--force-with-lease`, but miss combined short flags (`-uf`), force refspecs (`+branch`) and option-before-subcommand forms such as `git -C <path> push --force`. The `gh pr merge` and REST `gh api .../pulls/*/merge*` routes are denied; the latter also catches synchronous and asynchronous merges and read-only merge-state checks. GraphQL mutations and `gh api` ref-update routes are not covered.
 

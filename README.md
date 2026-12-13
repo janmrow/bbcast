@@ -179,7 +179,7 @@ The project uses [OpenCode](https://opencode.ai/) with four specialized agents.
 | Agent | Responsibility |
 | --- | --- |
 | Developer | Plans, implements, coordinates and integrates changes. Owns technical decisions, Git operations, documentation and the final handoff. |
-| Principal | Optional read-only architectural advisor. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
+| Principal | Optional architectural advisor, read-only within the harness configuration. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
 | Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
 | Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal or developer. |
 
