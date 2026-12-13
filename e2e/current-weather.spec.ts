@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { overflowingElements } from './geometry';
 
 const API_URL = 'https://api.open-meteo.com/**';
@@ -86,6 +86,14 @@ async function mockWeather(
   return { requests: () => requestCount };
 }
 
+function measurement(page: Page, label: string): Locator {
+  return page
+    .getByRole('term')
+    .filter({ hasText: label })
+    .locator('xpath=..')
+    .getByRole('definition');
+}
+
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: FIXED_NOW });
   // Safety net: an unmocked weather request fails instead of reaching the live API.
@@ -104,11 +112,9 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  await expect(page.getByText('Odczuwalna', { exact: true })).toBeVisible();
-  await expect(page.getByText('-1,2', { exact: true })).toBeVisible();
-  await expect(page.getByText('0,2', { exact: true })).toBeVisible();
-  await expect(page.getByText('12,6', { exact: true })).toBeVisible();
-  await expect(page.getByText('w ciągu 15 min', { exact: true })).toBeVisible();
+  await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
+  await expect(measurement(page, 'Opad')).toHaveText(/^0,2\s*mm\s*w ciągu 15 min$/);
+  await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
   await expect(page.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute(
