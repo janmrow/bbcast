@@ -150,20 +150,6 @@ describe('fetchCurrentWeather', () => {
     ).rejects.toMatchObject({ failure: { kind: 'invalid-data' } });
   });
 
-  it('rejects a valid-looking response for a clearly different location', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse({
-        ...validPayload(),
-        latitude: 52.2297,
-        longitude: 21.0122,
-      }),
-    );
-
-    await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
-    ).rejects.toMatchObject({ failure: { kind: 'invalid-data' } });
-  });
-
   it('passes an abort through instead of reporting it as a network failure', async () => {
     const controller = new AbortController();
     controller.abort();

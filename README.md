@@ -67,7 +67,7 @@ https://api.open-meteo.com/v1/forecast
   &timezone=Europe%2FWarsaw
 ```
 
-The fixed reference point, 49.82 N / 19.04 E, is central Bielsko-Biała. Open-Meteo may answer with the nearest weather-model grid point, so its returned coordinates can differ slightly. BBcast accepts coordinates within 0.25° of the reference point, roughly 28 km north-south and 18 km east-west here. That covers typical model-grid selection while rejecting clearly unrelated locations such as Warsaw. It is a plausibility check, not proof of the data's exact geographic origin or accuracy.
+The fixed reference point, 49.82 N / 19.04 E, is central Bielsko-Biała. Open-Meteo may answer with the nearest weather-model grid point, so its returned coordinates can differ slightly. BBcast accepts coordinates within 0.25° of the reference point, roughly 28 km north-south and 18 km east-west here. That covers typical model-grid selection and nearby places while rejecting clearly unrelated locations such as Warsaw. It is a plausibility check, not proof of the data's exact geographic origin or accuracy.
 
 Source documentation: <https://open-meteo.com/en/docs>. Terms and privacy: <https://open-meteo.com/en/terms>.
 

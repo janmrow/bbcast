@@ -9,9 +9,10 @@ export const WEATHER_REFERENCE_LOCATION = {
 
 /**
  * Open-Meteo may answer with the nearest weather-model grid point. A 0.25°
- * box is roughly 28 km north-south and 18 km east-west here: enough to cover
- * model-grid selection, but not enough to accept another city. This is a
- * plausibility check, not proof of the data's exact origin or accuracy.
+ * box is roughly 28 km north-south and 18 km east-west here. It allows for
+ * model-grid selection and other nearby locations, but rejects clearly
+ * unrelated coordinates such as Warsaw. This is a plausibility check, not
+ * proof of the data's exact origin or accuracy.
  */
 export const MAX_LOCATION_OFFSET_DEGREES = 0.25;
 

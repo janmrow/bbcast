@@ -162,10 +162,17 @@ describe('parseWeatherResponse', () => {
     ['infinite longitude', { latitude: 49.82, longitude: Number.POSITIVE_INFINITY }],
     ['out-of-range coordinates', { latitude: 95, longitude: 200 }],
     [
-      'coordinates outside the tolerance',
+      'latitude outside the tolerance',
       {
         latitude: WEATHER_REFERENCE_LOCATION.latitude + MAX_LOCATION_OFFSET_DEGREES + 0.0001,
         longitude: WEATHER_REFERENCE_LOCATION.longitude,
+      },
+    ],
+    [
+      'longitude outside the tolerance',
+      {
+        latitude: WEATHER_REFERENCE_LOCATION.latitude,
+        longitude: WEATHER_REFERENCE_LOCATION.longitude + MAX_LOCATION_OFFSET_DEGREES + 0.0001,
       },
     ],
   ])('rejects %s coordinates', (_label, location) => {
