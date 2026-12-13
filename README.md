@@ -13,7 +13,7 @@ The scope is deliberately narrow: one fixed location, one coherent current weath
 - Current 2 m air temperature in Celsius as the primary value.
 - A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with small day/night-aware icon families.
 - Apparent temperature, accumulated precipitation in millimetres with the reporting interval supplied by the response, and wind speed in kilometres per hour.
-- Honest partial availability: a valid core reading stays visible when a supplementary value is missing or invalid, with an explicit unavailable state instead of zero or a guess.
+- Honest partial availability: a valid core reading stays visible when a supplementary value is missing or invalid, with an explicit unavailable state instead of zero or a guess, and a status that distinguishes a complete reading from a partially available one.
 - The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone.
 - Loading, unavailable-data, failure, retained-data and stale-data states.
 - Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.

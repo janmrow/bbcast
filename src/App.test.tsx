@@ -163,7 +163,7 @@ describe('App', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
   });
@@ -432,7 +432,7 @@ describe('App', () => {
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
   });
 
   it('marks data stale from its source timestamp as time passes, without another request', async () => {

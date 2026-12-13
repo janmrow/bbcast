@@ -128,7 +128,7 @@ export function WeatherIcon({ family, isDay }: WeatherIconProps) {
       {family === 'thunderstorm' ? (
         <>
           <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
-          <path d="M34 46l-7 11h6l-3 7 10-12h-6l4-6Z" fill="currentColor" />
+          <path d="M34 45l-6 10h5l-2 6 8-10h-5l3-6Z" fill="currentColor" />
         </>
       ) : null}
     </svg>

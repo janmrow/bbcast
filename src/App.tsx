@@ -103,7 +103,7 @@ function describeFailure(failure: WeatherFailure): string {
 }
 
 function App() {
-  const { reading, phase, failure, isBusy, refresh } = useWeather();
+  const { reading, failure, isBusy, refresh } = useWeather();
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
   const now = useNow(reading, retryAt);
   const stale = reading !== null && isWeatherStale(reading, now);
@@ -121,8 +121,15 @@ function App() {
     refresh();
   };
 
+  const hasUnavailableSupplementary =
+    reading !== null &&
+    (reading.apparentTemperatureCelsius === null ||
+      reading.precipitation === null ||
+      reading.windSpeedKmh === null ||
+      reading.weatherCode === null);
+
   let statusText: string;
-  let statusTone: 'error' | 'loading' | 'fresh' | 'stale';
+  let statusTone: 'error' | 'loading' | 'fresh' | 'partial' | 'stale';
 
   if (reading === null) {
     statusText = isBusy ? 'Pobieram aktualną pogodę…' : 'Brak aktualnego odczytu.';
@@ -133,8 +140,13 @@ function App() {
       : 'Dane nieaktualne: odczyt starszy niż 30 minut.';
     statusTone = 'stale';
   } else if (isBusy) {
-    statusText = 'Dane aktualne. Aktualizuję dane…';
+    statusText = hasUnavailableSupplementary
+      ? 'Dane częściowo dostępne. Aktualizuję dane…'
+      : 'Dane aktualne. Aktualizuję dane…';
     statusTone = 'loading';
+  } else if (hasUnavailableSupplementary) {
+    statusText = 'Dane częściowo dostępne.';
+    statusTone = 'partial';
   } else {
     statusText = 'Dane aktualne.';
     statusTone = 'fresh';
@@ -149,7 +161,6 @@ function App() {
     buttonLabel = 'Spróbuj ponownie';
   }
 
-  const emptyMark = phase === 'loading' ? '…' : '—';
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
 
   return (
@@ -169,7 +180,7 @@ function App() {
             {reading === null ? (
               <>
                 <p className="temperature temperature--empty" aria-hidden="true">
-                  {emptyMark}
+                  —
                 </p>
                 {failure !== null ? (
                   <div className="unavailable">

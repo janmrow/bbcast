@@ -286,8 +286,10 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   await coolingButton.click({ force: true });
   expect(mock.requests()).toBe(1);
 
-  // Freeze the clock so the deadline is measured against a stable reference.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+  // Freeze the clock slightly ahead of the current page time so the deadline
+  // is measured against a stable reference without racing the running clock.
+  const pauseAt = await page.evaluate(() => Date.now() + 1_000);
+  await page.clock.pauseAt(pauseAt);
 
   await page.clock.runFor(30_000);
   await expect(page.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
@@ -425,7 +427,7 @@ test('keeps a valid core visible when supplementary values are unavailable', asy
   await expect(page.getByText('Brak danych o warunkach', { exact: true })).toBeVisible();
   await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(3);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
+  await expect(page.getByRole('status')).toHaveText('Dane częściowo dostępne.');
 });
 
 test('keeps keyboard focus on the refresh control across successful refreshes', async ({
