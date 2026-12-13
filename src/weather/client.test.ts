@@ -104,20 +104,25 @@ describe('fetchCurrentWeather', () => {
     await expect(
       fetchCurrentWeather(new AbortController().signal, fetchMock),
     ).rejects.toMatchObject({
-      failure: { kind: 'http', status: 503, retryAfterSeconds: null },
+      failure: { kind: 'http', status: 503, retryAtMs: null },
     });
   });
 
-  it('preserves Retry-After seconds on HTTP 429', async () => {
+  it('preserves the Retry-After deadline on HTTP 429', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW_MS);
     const fetchMock = vi.fn<typeof fetch>(async () =>
       createResponse(null, { status: 429, headers: { 'retry-after': '120' } }),
     );
 
-    await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
-    ).rejects.toMatchObject({
-      failure: { kind: 'http', status: 429, retryAfterSeconds: 120 },
-    });
+    try {
+      await expect(
+        fetchCurrentWeather(new AbortController().signal, fetchMock),
+      ).rejects.toMatchObject({
+        failure: { kind: 'http', status: 429, retryAtMs: NOW_MS + 120_000 },
+      });
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('rejects a response with invalid JSON', async () => {
@@ -180,22 +185,23 @@ describe('WeatherRequestError', () => {
 });
 
 describe('parseRetryAfter', () => {
-  it('parses delta-seconds, including surrounding whitespace', () => {
-    expect(parseRetryAfter('120', NOW_MS)).toBe(120);
-    expect(parseRetryAfter('  30  ', NOW_MS)).toBe(30);
-    expect(parseRetryAfter('0', NOW_MS)).toBe(0);
+  it('parses delta-seconds into an absolute deadline', () => {
+    expect(parseRetryAfter('120', NOW_MS)).toBe(NOW_MS + 120_000);
+    expect(parseRetryAfter('  30  ', NOW_MS)).toBe(NOW_MS + 30_000);
   });
 
-  it('parses an HTTP date into seconds from now', () => {
-    const retryAt = new Date(NOW_MS + 90_000).toUTCString();
+  it('preserves an HTTP-date deadline received between whole seconds', () => {
+    const receivedAtMs = NOW_MS + 900;
+    const retryAtMs = NOW_MS + 90_000;
 
-    expect(parseRetryAfter(retryAt, NOW_MS)).toBe(90);
+    expect(parseRetryAfter(new Date(retryAtMs).toUTCString(), receivedAtMs)).toBe(retryAtMs);
   });
 
-  it('treats a past HTTP date as immediately retryable', () => {
-    const retryAt = new Date(NOW_MS - 60_000).toUTCString();
-
-    expect(parseRetryAfter(retryAt, NOW_MS)).toBe(0);
+  it.each([
+    ['zero delta-seconds', '0'],
+    ['a past HTTP date', new Date(NOW_MS - 60_000).toUTCString()],
+  ])('treats %s as immediately retryable', (_label, value) => {
+    expect(parseRetryAfter(value, NOW_MS)).toBeNull();
   });
 
   it.each([

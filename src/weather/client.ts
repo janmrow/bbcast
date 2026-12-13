@@ -25,7 +25,8 @@ export class WeatherRequestError extends Error {
 
 /**
  * Parses Retry-After as either delta-seconds or an HTTP date.
- * Returns whole seconds to wait, or null when the value is unusable.
+ * Returns the absolute retry deadline in epoch milliseconds, or null when the
+ * value is unusable or has already expired.
  */
 export function parseRetryAfter(value: string | null, nowMs: number = Date.now()): number | null {
   if (value === null) {
@@ -33,31 +34,36 @@ export function parseRetryAfter(value: string | null, nowMs: number = Date.now()
   }
 
   const trimmed = value.trim();
+  let retryAtMs: number;
+
   if (/^\d+$/.test(trimmed)) {
     const seconds = Number(trimmed);
-    const milliseconds = seconds * 1000;
-    if (
-      !Number.isSafeInteger(seconds) ||
-      !Number.isSafeInteger(milliseconds) ||
-      Math.abs(nowMs + milliseconds) > MAX_DATE_MS
-    ) {
+    if (!Number.isSafeInteger(seconds)) {
       return null;
     }
-    return seconds;
+    retryAtMs = nowMs + seconds * 1000;
+  } else {
+    const httpDatePattern =
+      /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/i;
+    if (!httpDatePattern.test(trimmed)) {
+      return null;
+    }
+
+    retryAtMs = Date.parse(trimmed);
+    if (Number.isNaN(retryAtMs)) {
+      return null;
+    }
   }
 
-  const httpDatePattern =
-    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/i;
-  if (!httpDatePattern.test(trimmed)) {
+  if (
+    !Number.isSafeInteger(retryAtMs) ||
+    Math.abs(retryAtMs) > MAX_DATE_MS ||
+    retryAtMs <= nowMs
+  ) {
     return null;
   }
 
-  const retryAtMs = Date.parse(trimmed);
-  if (Number.isNaN(retryAtMs)) {
-    return null;
-  }
-
-  return Math.max(0, Math.ceil((retryAtMs - nowMs) / 1000));
+  return retryAtMs;
 }
 
 export function getWeatherFailure(error: unknown): WeatherFailure {
@@ -88,7 +94,7 @@ export async function fetchCurrentWeather(
     throw new WeatherRequestError({
       kind: 'http',
       status: response.status,
-      retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')),
+      retryAtMs: parseRetryAfter(response.headers.get('Retry-After')),
     });
   }
 

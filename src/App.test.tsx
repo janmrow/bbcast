@@ -634,58 +634,67 @@ describe('App', () => {
   });
 
   it.each([
-    ['delta-seconds', '5'],
-    ['HTTP-date', new Date(NOW_MS + 5_000).toUTCString()],
-  ])('makes retry available exactly when the %s deadline expires', async (_label, value) => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW_MS);
-    let requestCount = 0;
-    const fetchMock = stubFetch(async () => {
-      requestCount += 1;
-      if (requestCount === 1) {
-        return createResponse(null, { status: 429, headers: { 'retry-after': value } });
-      }
-      return createResponse(weatherPayload(3.3));
-    });
+    ['delta-seconds', NOW_MS, '5', 5_000],
+    ['HTTP-date', NOW_MS, new Date(NOW_MS + 5_000).toUTCString(), 5_000],
+    [
+      'HTTP-date received between whole seconds',
+      NOW_MS + 900,
+      new Date(NOW_MS + 5_000).toUTCString(),
+      4_100,
+    ],
+  ])(
+    'keeps retry unavailable until the %s deadline and releases it exactly',
+    async (_label, nowMs, value, delayMs) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(nowMs);
+      let requestCount = 0;
+      const fetchMock = stubFetch(async () => {
+        requestCount += 1;
+        if (requestCount === 1) {
+          return createResponse(null, { status: 429, headers: { 'retry-after': value } });
+        }
+        return createResponse(weatherPayload(3.3));
+      });
 
-    render(<App />);
-    await flushMicrotasks();
+      render(<App />);
+      await flushMicrotasks();
 
-    expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
-    const coolingButton = screen.getByRole('button', { name: 'Odczekaj…' });
-    expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
-    expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
+      expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
+      const coolingButton = screen.getByRole('button', { name: 'Odczekaj…' });
+      expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
+      expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
 
-    fireEvent.click(coolingButton);
-    fireEvent.click(coolingButton);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+      fireEvent.click(coolingButton);
+      fireEvent.click(coolingButton);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_999);
-    });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delayMs - 1);
+      });
 
-    expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Odczekaj…' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.getByText('Kolejna próba będzie możliwa po 12:35:05.')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
 
-    const retryButton = screen.getByRole('button', { name: 'Spróbuj ponownie' });
-    expect(retryButton).toBeEnabled();
-    expect(screen.queryByText(/Kolejna próba będzie możliwa/)).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+      const retryButton = screen.getByRole('button', { name: 'Spróbuj ponownie' });
+      expect(retryButton).toBeEnabled();
+      expect(screen.queryByText(/Kolejna próba będzie możliwa/)).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(retryButton);
-    await flushMicrotasks();
+      fireEvent.click(retryButton);
+      await flushMicrotasks();
 
-    expect(screen.getByText('3,3')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
+      expect(screen.getByText('3,3')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('keeps a long Retry-After cooldown in force until its deadline', async () => {
     // Only Date and timeouts are faked: the 30-second freshness tick is not

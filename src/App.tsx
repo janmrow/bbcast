@@ -82,19 +82,6 @@ function useNow(reading: WeatherReading | null, retryAt: number | null): number 
   return now;
 }
 
-function getRetryAt(failure: WeatherFailure | null, failureAt: number | null): number | null {
-  if (
-    failure?.kind !== 'http' ||
-    failure.retryAfterSeconds === null ||
-    failure.retryAfterSeconds <= 0 ||
-    failureAt === null
-  ) {
-    return null;
-  }
-
-  return failureAt + failure.retryAfterSeconds * 1000;
-}
-
 function describeFailure(failure: WeatherFailure): string {
   switch (failure.kind) {
     case 'network':
@@ -112,8 +99,8 @@ function describeFailure(failure: WeatherFailure): string {
 }
 
 function App() {
-  const { reading, phase, failure, failureAt, isBusy, refresh } = useWeather();
-  const retryAt = getRetryAt(failure, failureAt);
+  const { reading, phase, failure, isBusy, refresh } = useWeather();
+  const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
   const now = useNow(reading, retryAt);
   const stale = reading !== null && isWeatherStale(reading, now);
   const coolingDown = retryAt !== null && now < retryAt;
