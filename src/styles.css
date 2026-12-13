@@ -166,8 +166,18 @@ main {
 }
 
 .temperature--empty {
+  align-items: center;
+  min-height: 0.82em;
   color: var(--line-strong);
   letter-spacing: -0.04em;
+}
+
+.temperature-placeholder {
+  display: block;
+  width: min(10rem, 42vw);
+  height: 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
 }
 
 .condition {

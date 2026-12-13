@@ -180,7 +180,7 @@ function App() {
             {reading === null ? (
               <>
                 <p className="temperature temperature--empty" aria-hidden="true">
-                  —
+                  <span className="temperature-placeholder" />
                 </p>
                 {failure !== null ? (
                   <div className="unavailable">
