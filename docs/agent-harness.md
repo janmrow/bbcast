@@ -73,11 +73,11 @@ Push and PR creation are approval-gated, not routine:
 
 ## Limitations
 
-Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation. Shell redirection and command substitution are not reliably recognized, so an allowlisted command can still write a file with `>` or execute a substitution. Prefer native tools and narrow commands.
+Allowlists are not a security boundary. For example, `git diff` has options with side effects; blocking common `--output` forms is defense in depth, not isolation. Shell redirection, command substitution, scripts, `sh -c` and variable expansion are not reliably recognized, so an allowlisted command can still write a file or execute other code. Prefer native tools and narrow commands.
 
 Force-push denies cover the common forms and intentionally catch `--force-with-lease`, but miss combined short flags (`-uf`), force refspecs (`+branch`) and option-before-subcommand forms such as `git -C <path> push --force`. The `gh pr merge` and REST `gh api .../pulls/*/merge*` routes are denied; the latter also catches synchronous and asynchronous merges and read-only merge-state checks. GraphQL mutations and `gh api` ref-update routes are not covered.
 
-`ask` is an approval prompt, not a hard block. Choosing **Allow always** saves a project-scoped `allow` rule and may skip later prompts; choose **Allow once** when every push or PR must be confirmed. Indirection such as scripts, `sh -c` or variable expansion is not reliably recognized.
+`ask` is an approval prompt, not a hard block. Choosing **Allow always** saves a project-scoped `allow` rule and may skip later prompts; choose **Allow once** when every push or PR must be confirmed.
 
 Each session stores the agent it started with; changing `default_agent` affects new sessions only. Start a new session after changing agent roles or permissions, and do not assume a freshly added subagent or permission is active in an existing session until the configuration has been reloaded and the role has been verified.
 

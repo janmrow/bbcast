@@ -26,13 +26,11 @@ Provide the requirements, constraints, context, open questions and relevant loca
 
 The principal does not own implementation, approve changes, replace the tester or perform routine final review. The developer remains accountable for the final technical decision. Do not routinely involve both the principal and reviewer in the same pre-implementation design discussion; the reviewer remains independent and may disagree.
 
-The principal's read-only boundary comes from its configured permissions. It must not use shell redirection, command substitution or other indirection to write files or execute code; allowlists are guardrails, not a sandbox.
-
 ## Subagent delegation and operations
 
 The developer includes a short operational reminder in each delegation: work from the repository root; use bare permitted Git commands; use the native read, glob and grep tools for file inspection; run verification commands directly without pipelines or command chaining; prefer local repository inspection over remote retrieval; use the supplied fixed base and candidate HEAD; and respect the role's permitted paths and verification scope. Keep delegations concise, self-contained and relevant to the task.
 
-Subagents use the narrowest permitted command and prefer native tools. A rejected command means that command form was not permitted, not that the capability is unavailable. Identify the specific rejected form, try an explicitly permitted simpler command or native tool that performs the same operation, and report the precise limitation if no supported route exists. Do not repeatedly retry equivalent forms, bypass permissions through indirection, temporary scripts or alternative interpreters, or substitute remote retrieval for available local inspection. Do not generalize one rejection into a claim that all shell, npm or Git operations are unavailable; the developer reconciles conflicting capability reports before presenting an environment-wide limitation.
+Subagents use the narrowest permitted command and prefer native tools. Configured permissions are guardrails, not a sandbox: do not use shell redirection, command substitution, temporary scripts, alternative interpreters or other indirection to write files or execute code outside the role's permitted scope. A rejected command means that command form was not permitted, not that the capability is unavailable. Identify the specific rejected form, try an explicitly permitted simpler command or native tool that performs the same operation, and report the precise limitation if no supported route exists. Do not repeatedly retry equivalent forms or substitute remote retrieval for available local inspection. Do not generalize one rejection into a claim that all shell, npm or Git operations are unavailable; the developer reconciles conflicting capability reports before presenting an environment-wide limitation.
 
 ## Git conventions
 
