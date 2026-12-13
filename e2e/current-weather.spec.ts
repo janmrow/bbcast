@@ -205,14 +205,12 @@ test('marks data stale as time passes and never polls the provider', async ({ pa
 });
 
 test('serializes repeated refresh interactions into one active request', async ({ page }) => {
-  const mock = await mockWeather(page, async (route, requestCount) => {
-    if (requestCount === 1) {
-      await fulfillWeather(route, weatherPayload());
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await fulfillWeather(route, weatherPayload({ temperature: 3.1 }));
-  });
+  const mock = await mockWeather(page, (route, requestCount) =>
+    fulfillWeather(
+      route,
+      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+    ),
+  );
 
   await page.goto('/bbcast/');
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
@@ -337,9 +335,10 @@ test('fits the viewport without horizontal overflow', async ({ page }) => {
 test('keeps keyboard focus on the refresh control across successful refreshes', async ({
   page,
 }) => {
+  const releaseRequests: Array<() => void> = [];
   const mock = await mockWeather(page, async (route, requestCount) => {
     if (requestCount > 1) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise<void>((resolve) => releaseRequests.push(resolve));
     }
     await fulfillWeather(route, weatherPayload());
   });
@@ -357,6 +356,15 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await expect(busyButton).toBeFocused();
   await expect(busyButton).toHaveJSProperty('disabled', false);
   await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne. Aktualizuję dane…');
+  await expect.poll(() => mock.requests()).toBe(2);
+
+  await page.keyboard.press('Enter');
+  await expect(busyButton).toBeFocused();
+  expect(mock.requests()).toBe(2);
+
+  releaseRequests.shift()?.();
+
   await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
   await expect(refreshButton).toBeFocused();
   expect(mock.requests()).toBe(2);
@@ -364,6 +372,14 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await page.keyboard.press('Enter');
 
   await expect(busyButton).toBeFocused();
+  await expect.poll(() => mock.requests()).toBe(3);
+
+  await page.keyboard.press('Enter');
+  await expect(busyButton).toBeFocused();
+  expect(mock.requests()).toBe(3);
+
+  releaseRequests.shift()?.();
+
   await expect(page.getByRole('status')).toHaveText('Dane aktualne.');
   await expect(refreshButton).toBeFocused();
   expect(mock.requests()).toBe(3);
