@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { overflowingElements } from './geometry';
 
 const API_URL = 'https://api.open-meteo.com/**';
 const FIXED_NOW = new Date('2026-01-15T11:35:00Z');
@@ -132,6 +133,9 @@ test('transitions from loading to a valid result', async ({ page }) => {
 
   await page.goto('/bbcast/');
   await expect(page.getByRole('status')).toHaveText('Pobieram aktualną pogodę…');
+  await expect(page.locator('.temperature-placeholder')).toBeVisible();
+  await expect(page.locator('.temperature--empty')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.temperature-placeholder')).toHaveText('');
 
   releaseRequest?.();
 
@@ -390,12 +394,7 @@ for (const viewport of [
     await expect(page.getByText('-12,4', { exact: true })).toBeVisible();
     await expect(page.getByText('24,3', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeInViewport();
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-
-    expect(overflow).toBeLessThanOrEqual(0);
+    expect(await overflowingElements(page)).toEqual([]);
   });
 }
 

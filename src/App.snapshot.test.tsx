@@ -165,12 +165,14 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane częściowo dostępne. Aktualizuję dane…',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'loading');
 
     await act(async () => {
       releaseRefresh?.();
@@ -178,6 +180,7 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
   });
 
   it('never mixes values of two different source readings', async () => {
@@ -307,6 +310,7 @@ describe('a failed refresh retains the previous snapshot', () => {
     expect(screen.queryByText(/w ciągu/)).not.toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
   });
 
   it('retains a stale and partially unavailable snapshot with its original timestamp', async () => {

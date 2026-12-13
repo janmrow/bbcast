@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { overflowingElements } from './geometry';
 
 /**
  * Focused responsive checks for the expanded current-weather overview:
@@ -61,12 +62,6 @@ async function mockWeather(page: Page, payload: unknown): Promise<void> {
   });
 }
 
-async function horizontalOverflow(page: Page): Promise<number> {
-  return page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-}
-
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: FIXED_NOW });
   await page.route(API_URL, (route) => route.abort('failed'));
@@ -114,7 +109,7 @@ for (const viewport of VIEWPORTS) {
     expect(conditionBox!.x).toBeGreaterThanOrEqual(0);
     expect(conditionBox!.x + conditionBox!.width).toBeLessThanOrEqual(viewport.width + 1);
 
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    expect(await overflowingElements(page)).toEqual([]);
   });
 
   test(`keeps a partially unavailable reading readable at ${viewport.width}px without horizontal overflow`, async ({
@@ -149,7 +144,7 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('status')).toHaveText('Dane częściowo dostępne.');
 
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    expect(await overflowingElements(page)).toEqual([]);
   });
 }
 

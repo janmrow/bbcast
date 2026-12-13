@@ -98,9 +98,15 @@ describe('App', () => {
   it('shows loading and then a validated current-weather overview with attribution', async () => {
     const fetchMock = stubFetch(async () => createResponse(weatherPayload()));
 
-    render(<App />);
+    const { container } = render(<App />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną pogodę…');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'loading');
+
+    const placeholder = container.querySelector('.temperature-placeholder');
+    expect(placeholder).not.toBeNull();
+    expect(placeholder?.textContent).toBe('');
+    expect(placeholder?.closest('[aria-hidden="true"]')).not.toBeNull();
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByText('°C')).toHaveLength(2);
@@ -114,6 +120,7 @@ describe('App', () => {
     expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('heading', { level: 1, name: 'BBcast' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute(
       'href',
@@ -164,6 +171,7 @@ describe('App', () => {
     expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
     expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
   });
@@ -237,6 +245,7 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('nie zawierała poprawnych danych pogodowych');
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnego odczytu.');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'error');
 
     await userEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
 
@@ -346,6 +355,8 @@ describe('App', () => {
     expect(busyButton).toHaveAttribute('aria-disabled', 'true');
     expect(busyButton).toHaveFocus();
 
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'loading');
+
     fireEvent.click(busyButton);
     fireEvent.click(busyButton);
     expect(requestCount).toBe(2);
@@ -454,6 +465,7 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
