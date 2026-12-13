@@ -174,15 +174,18 @@ The project follows **KISS**, **YAGNI** and the [Just Enough](https://github.com
 
 ## Working with agents
 
-The project uses [OpenCode](https://opencode.ai/) with three specialized agents.
+The project uses [OpenCode](https://opencode.ai/) with four specialized agents.
 
 | Agent | Responsibility |
 | --- | --- |
-| Developer | Plans, implements, coordinates and integrates changes. Owns Git operations, documentation and the final handoff. |
+| Developer | Plans, implements, coordinates and integrates changes. Owns technical decisions, Git operations, documentation and the final handoff. |
+| Principal | Optional read-only architectural advisor. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
 | Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
-| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. |
+| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal or developer. |
 
 This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
+
+The principal is optional. The developer consults it selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives. There is no mandatory architecture stage: routine fixes, small product changes, tests and documentation proceed directly.
 
 Detailed role permissions and their limits are in [docs/agent-harness.md](docs/agent-harness.md). Permissions follow the **principle of least privilege** where practical; restricted roles, independent review and approval prompts reduce risk but do not guarantee correctness or provide full system isolation.
 
@@ -190,7 +193,7 @@ Detailed role permissions and their limits are in [docs/agent-harness.md](docs/a
 
 **Requirements → Plan → Build → Test → Review → Verify → Human approval**
 
-When testing or review reveals a problem, the developer fixes it and the affected checks are repeated.
+Significant architectural decisions may include an optional principal consultation before implementation; it is advisory and does not replace testing or final review. When testing or review reveals a problem, the developer fixes it and the affected checks are repeated.
 
 The input is a small product milestone with clear acceptance criteria. The output is a committed, verified change with test results, review findings, current documentation and a pull request description.
 
@@ -225,7 +228,7 @@ cd bbcast
 opencode
 ```
 
-The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the other roles.
+The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the tester, reviewer and optional principal.
 
 Describe a small milestone, for example:
 
