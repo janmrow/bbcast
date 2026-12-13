@@ -64,15 +64,16 @@ Implement the smallest complete slice using existing conventions. Prepare depend
 - Inspect all test changes, including untracked files. Fix production or tooling defects, stage only accepted changes and commit. Do not bypass permissions; the developer handles any missing tooling.
 - After material fixes or changes to test expectations, obtain independent re-verification. Once changes are committed, have tester verify the final candidate without editing files. Tie verification evidence to its HEAD SHA.
 - Reuse reliable verification evidence for the same HEAD when relevant conditions have not changed. Avoid redundant checks without compromising confidence in the final candidate.
-- Prefer behavioral assertions over implementation details. For critical behavior, demonstrate that relevant tests detect representative defects when practical. Use the simplest verification technique that provides meaningful confidence; do not introduce mutation testing infrastructure without a concrete need.
+- Prefer behavioral assertions over implementation details. For important validation rules with independent conditions, verify that each condition can independently cause rejection. For time-sensitive behavior, include representative non-aligned timestamps and boundary transitions. Prefer a few representative counterexamples over many similar scenarios.
+- When a critical test's effectiveness is uncertain, consider a small, plausible implementation defect and whether the tests would detect it. Use lightweight counterexamples or temporary local mutations when they provide meaningful evidence. The developer owns any temporary production-code mutation; isolate it, remove it fully and never commit it. Do not require mutation testing or introduce mutation infrastructure.
 
 ### 5. Review and resolve
 
 Use a fresh reviewer session with the original requirements, fixed base SHA and clean candidate HEAD. Request an independent review of the full diff, not endorsement of the plan or implementation.
 
-Review test quality as critically as production code. Verify that tests derive meaningful expectations from requirements and source contracts, exercise real behavior, cover material risks and edge cases, and would fail for relevant defects. Look for weak assertions, tautological tests, excessive mocking, implementation coupling, nondeterminism and CI checks that do not actually execute the intended tests. Passing tests alone are not sufficient evidence of correctness.
+Review test quality as critically as production code, challenging both insufficient and unnecessary testing. Verify that tests derive meaningful expectations from requirements and source contracts, exercise real behavior, cover material risks and edge cases, and would fail for relevant defects. Look for weak assertions, tautological tests, excessive mocking, implementation coupling, unrepresentative fixtures, nondeterminism and CI checks that do not actually execute the intended tests. Consider plausible defects that could survive the suite and independently significant conditions that are never isolated. Passing tests alone are not sufficient evidence of correctness.
 
-For each finding, request severity, file/line, impact and suggested fix. Reviewer concludes `PASS` if no blocking findings remain, otherwise `CHANGES REQUESTED`, and identifies the reviewed HEAD SHA.
+For each finding, request severity, file/line, impact and suggested fix. Identify unnecessary complexity in production code, tests, tooling and documentation, and distinguish concrete findings from optional preferences. Reviewer concludes `PASS` if no blocking findings remain, otherwise `CHANGES REQUESTED`, and identifies the reviewed HEAD SHA.
 
 Resolve blockers; treat non-blocking suggestions as optional and keep scope intact. After any new commit, obtain review of the new HEAD and repeat affected independent tests; ensure tester verification covers the final candidate. No self-approval or fabricated reports. Stop and report blockers if further attempts do not make meaningful progress.
 
@@ -102,6 +103,7 @@ Otherwise report `NOT READY` with concrete blockers. Disclose residual risks and
 ## Engineering standards
 
 - Use the `just-enough` skill (`.agents/skills/just-enough/SKILL.md`) when evaluating significant design decisions, new dependencies, abstractions, refactoring or growing complexity. Keep complexity that earns its place through user value, correctness, reliability or risk reduction. If the skill is unavailable, continue using the engineering standards defined here.
+- Treat significant file growth as a design signal. When a change substantially expands an existing file, reassess its responsibilities, cohesion, duplication, readability and future maintenance cost, and consider cumulative codebase complexity rather than only local simplicity. Prefer extending or simplifying existing solutions where they remain appropriate. File length is a review signal, not a mandatory limit; avoid mechanical splitting and speculative abstractions.
 - Favor clear functions, semantic accessible HTML, responsive CSS and minimal dependencies. Avoid speculative abstractions, unnecessary services, broad refactors and arbitrary coverage targets.
 - Validate external data at its boundary. Handle network failures, malformed data and missing fields. Preserve source values, units, timestamps and provenance; never invent weather data or silently present stale data as live.
 - Use deterministic fixtures and risk-based tests. Keep real API calls bounded and separate from CI.
