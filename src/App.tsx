@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import './styles.css';
+import { WeatherIcon } from './WeatherIcon';
+import { getWeatherCondition } from './weather/conditions';
 import {
+  formatMeasurementValue,
   formatObservedAt,
+  formatReportingInterval,
   formatTemperatureValue,
   formatWarsawTime,
   toIsoTimestamp,
@@ -121,12 +125,12 @@ function App() {
   let statusTone: 'error' | 'loading' | 'fresh' | 'stale';
 
   if (reading === null) {
-    statusText = isBusy ? 'Pobieram aktualną temperaturę…' : 'Brak aktualnego odczytu.';
+    statusText = isBusy ? 'Pobieram aktualną pogodę…' : 'Brak aktualnego odczytu.';
     statusTone = isBusy ? 'loading' : 'error';
   } else if (stale) {
     statusText = isBusy
-      ? 'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…'
-      : 'Dane nieaktualne — odczyt starszy niż 30 minut.';
+      ? 'Dane nieaktualne: odczyt starszy niż 30 minut. Aktualizuję dane…'
+      : 'Dane nieaktualne: odczyt starszy niż 30 minut.';
     statusTone = 'stale';
   } else if (isBusy) {
     statusText = 'Dane aktualne. Aktualizuję dane…';
@@ -146,6 +150,7 @@ function App() {
   }
 
   const emptyMark = phase === 'loading' ? '…' : '—';
+  const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
 
   return (
     <div className="page">
@@ -155,12 +160,12 @@ function App() {
       </header>
 
       <main>
-        <section className="hero" aria-labelledby="temperature-heading">
-          <div className="hero-main">
-            <h2 className="eyebrow" id="temperature-heading">
-              Aktualna temperatura
-            </h2>
+        <section className="hero" aria-labelledby="current-weather-heading">
+          <h2 className="visually-hidden" id="current-weather-heading">
+            Aktualna pogoda
+          </h2>
 
+          <div className="hero-primary">
             {reading === null ? (
               <>
                 <p className="temperature temperature--empty" aria-hidden="true">
@@ -188,21 +193,88 @@ function App() {
                   </span>
                   <span className="temperature-unit">°C</span>
                 </p>
-                <p className="observed">
-                  <span>Dane modelu na</span>{' '}
-                  <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
-                    {formatObservedAt(reading.observedAtUnixSeconds)}
-                  </time>
-                </p>
+
+                {condition === null ? (
+                  <p className="condition condition--unavailable">Brak danych o warunkach</p>
+                ) : (
+                  <p className="condition">
+                    <WeatherIcon family={condition.family} isDay={reading.isDay} />
+                    <span>{condition.label}</span>
+                  </p>
+                )}
               </>
             )}
+          </div>
 
+          {reading !== null ? (
+            <dl className="measurements" aria-label="Szczegóły aktualnej pogody">
+              <div className="measurement">
+                <dt>Odczuwalna</dt>
+                <dd>
+                  {reading.apparentTemperatureCelsius === null ? (
+                    <span className="measurement-unavailable">Brak danych</span>
+                  ) : (
+                    <>
+                      <span className="measurement-value">
+                        {formatMeasurementValue(reading.apparentTemperatureCelsius)}
+                      </span>{' '}
+                      <span className="measurement-unit">°C</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+
+              <div className="measurement">
+                <dt>Opad</dt>
+                <dd>
+                  {reading.precipitation === null ? (
+                    <span className="measurement-unavailable">Brak danych</span>
+                  ) : (
+                    <>
+                      <span className="measurement-value">
+                        {formatMeasurementValue(reading.precipitation.millimetres)}
+                      </span>{' '}
+                      <span className="measurement-unit">mm</span>
+                      <span className="measurement-note">
+                        w ciągu {formatReportingInterval(reading.precipitation.intervalSeconds)}
+                      </span>
+                    </>
+                  )}
+                </dd>
+              </div>
+
+              <div className="measurement">
+                <dt>Wiatr</dt>
+                <dd>
+                  {reading.windSpeedKmh === null ? (
+                    <span className="measurement-unavailable">Brak danych</span>
+                  ) : (
+                    <>
+                      <span className="measurement-value">
+                        {formatMeasurementValue(reading.windSpeedKmh)}
+                      </span>{' '}
+                      <span className="measurement-unit">km/h</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+
+          <div className="hero-meta">
             <p className="status" data-tone={statusTone} role="status" aria-live="polite">
               {statusText}
             </p>
-          </div>
 
-          <div className="hero-aside">
+            {reading !== null ? (
+              <p className="observed">
+                <span>Dane modelu na</span>{' '}
+                <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
+                  {formatObservedAt(reading.observedAtUnixSeconds)}
+                </time>
+              </p>
+            ) : null}
+
             <button
               className="refresh"
               type="button"
@@ -226,18 +298,25 @@ function App() {
           </p>
         ) : null}
 
-        <section className="context" aria-labelledby="about-data">
-          <h2 id="about-data">O danych</h2>
-          <p>
-            To modelowa temperatura powietrza dla Bielska-Białej, nie pomiar z lokalnej stacji
-            ani ocena bezpieczeństwa w górach.
-          </p>
-          <p>
-            Stały punkt odniesienia to centrum miasta (49,82, 19,04). Open-Meteo może użyć
-            najbliższego punktu siatki modelu.
-          </p>
-          <p>Odczyty starsze niż 30 minut oznaczamy jako nieaktualne. Dane odświeżasz ręcznie.</p>
-        </section>
+        <details className="about">
+          <summary>O danych</summary>
+          <div className="about-body">
+            <p>
+              To modelowe warunki dla stałego punktu w centrum Bielska-Białej (49,82, 19,04), nie
+              pomiar z lokalnej stacji ani ocena bezpieczeństwa w górach. Open-Meteo może użyć
+              najbliższego punktu siatki modelu.
+            </p>
+            <p>
+              Temperatura, odczuwalna, wiatr i opis warunków dotyczą chwili podanej przez
+              Open-Meteo. Opad to suma z podanego przedziału, liczona wstecz od tej chwili; nie
+              jest prognozą ani natężeniem.
+            </p>
+            <p>
+              Odczyty starsze niż 30 minut oznaczamy jako nieaktualne. Dane odświeżasz ręcznie, a
+              po nieudanej próbie pozostaje ostatni poprawny odczyt.
+            </p>
+          </div>
+        </details>
       </main>
 
       <footer className="footer">
@@ -245,11 +324,12 @@ function App() {
           Dane:{' '}
           <a href="https://open-meteo.com/" rel="noopener">
             Open-Meteo
-          </a>{' '}
-          ·{' '}
+          </a>
+          . Licencja:{' '}
           <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">
             CC BY 4.0
           </a>
+          .
         </p>
         <p>
           Bez kont, reklam i analityki. Zapytanie o pogodę trafia bezpośrednio do Open-Meteo,

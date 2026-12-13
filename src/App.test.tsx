@@ -40,11 +40,32 @@ function weatherPayload(
   temperature: unknown = 2.4,
   observedAtSeconds: number = OBSERVED_SECONDS,
   location: { latitude: number; longitude: number } = NEARBY_GRID_POINT,
+  currentOverrides: Record<string, unknown> = {},
+  unitsOverrides: Record<string, unknown> = {},
 ): unknown {
   return {
     ...location,
-    current_units: { temperature_2m: '°C' },
-    current: { temperature_2m: temperature, time: observedAtSeconds },
+    current_units: {
+      temperature_2m: '°C',
+      apparent_temperature: '°C',
+      weather_code: 'wmo code',
+      precipitation: 'mm',
+      wind_speed_10m: 'km/h',
+      interval: 'seconds',
+      is_day: '',
+      ...unitsOverrides,
+    },
+    current: {
+      temperature_2m: temperature,
+      apparent_temperature: -1.2,
+      weather_code: 61,
+      precipitation: 0.2,
+      wind_speed_10m: 12.6,
+      is_day: 1,
+      time: observedAtSeconds,
+      interval: 900,
+      ...currentOverrides,
+    },
   };
 }
 
@@ -58,7 +79,7 @@ function stubFetch(
 
 function expectTemperature(value: string): void {
   expect(screen.getByText(value)).toBeInTheDocument();
-  expect(screen.getByText('°C')).toBeInTheDocument();
+  expect(screen.getAllByText('°C').length).toBeGreaterThanOrEqual(1);
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -74,15 +95,23 @@ beforeEach(() => {
 });
 
 describe('App', () => {
-  it('shows loading and then a validated temperature, local timestamp and attribution', async () => {
+  it('shows loading and then a validated current-weather overview with attribution', async () => {
     const fetchMock = stubFetch(async () => createResponse(weatherPayload()));
 
     render(<App />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną temperaturę…');
+    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną pogodę…');
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('°C')).toBeInTheDocument();
+    expect(screen.getAllByText('°C')).toHaveLength(2);
+    expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
+    expect(screen.getByText('Odczuwalna')).toBeInTheDocument();
+    expect(screen.getByText('Opad')).toBeInTheDocument();
+    expect(screen.getByText('Wiatr')).toBeInTheDocument();
+    expect(screen.getByText('-1,2')).toBeInTheDocument();
+    expect(screen.getByText('0,2')).toBeInTheDocument();
+    expect(screen.getByText('12,6')).toBeInTheDocument();
+    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
     expect(screen.getByRole('heading', { level: 1, name: 'BBcast' })).toBeInTheDocument();
@@ -91,6 +120,93 @@ describe('App', () => {
       'https://open-meteo.com/',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the weather icon as decoration and keeps the condition as text', async () => {
+    stubFetch(async () => createResponse(weatherPayload()));
+
+    const { container } = render(<App />);
+
+    expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
+
+    const icon = container.querySelector('svg.weather-icon');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).toHaveAttribute('focusable', 'false');
+  });
+
+  it('keeps a valid core visible when every supplementary value is unavailable', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload(
+          2.4,
+          OBSERVED_SECONDS,
+          NEARBY_GRID_POINT,
+          {
+            apparent_temperature: null,
+            precipitation: null,
+            wind_speed_10m: -1,
+            weather_code: 4,
+            is_day: 3,
+          },
+          {
+            apparent_temperature: '°F',
+            precipitation: 'inch',
+            wind_speed_10m: 'm/s',
+            weather_code: '',
+          },
+        ),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(screen.getAllByText('Brak danych')).toHaveLength(3);
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
+  });
+
+  it('renders valid zero measurements and clear sky as values, not absence', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload(
+          2.4,
+          OBSERVED_SECONDS,
+          NEARBY_GRID_POINT,
+          {
+            apparent_temperature: 0,
+            precipitation: 0,
+            wind_speed_10m: 0,
+            weather_code: 0,
+            is_day: 0,
+          },
+        ),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
+    expect(screen.getAllByText('0')).toHaveLength(3);
+    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
+    expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1800, 'w ciągu 30 min'],
+    [3600, 'w ciągu 1 godz.'],
+  ])('uses the interval %s from the response in the precipitation note', async (interval, note) => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload(2.4, OBSERVED_SECONDS, NEARBY_GRID_POINT, { interval }),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText(note)).toBeInTheDocument();
   });
 
   it.each([
@@ -103,7 +219,7 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText(expected)).toBeInTheDocument();
-    expect(screen.getByText('°C')).toBeInTheDocument();
+    expect(screen.getAllByText('°C').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows an honest unavailable state for invalid data and recovers on retry', async () => {
@@ -200,7 +316,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
 
     expect(await screen.findByText('-5,2')).toBeInTheDocument();
-    expect(screen.getByText('°C')).toBeInTheDocument();
+    expect(screen.getAllByText('°C').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
   });
 
@@ -264,8 +380,59 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się połączyć z Open-Meteo.');
     expectTemperature('2,4');
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
+    expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
+    expect(screen.getByText('-1,2')).toBeInTheDocument();
+    expect(screen.getByText('0,2')).toBeInTheDocument();
+    expect(screen.getByText('12,6')).toBeInTheDocument();
+    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+  });
+
+  it('replaces the whole snapshot when a newer reading has unavailable supplementaries', async () => {
+    let requestCount = 0;
+    stubFetch(async () => {
+      requestCount += 1;
+      if (requestCount === 1) {
+        return createResponse(
+          weatherPayload(2.4, OBSERVED_SECONDS, NEARBY_GRID_POINT, {
+            apparent_temperature: -4.5,
+            weather_code: 95,
+            precipitation: 2.7,
+            wind_speed_10m: 17.3,
+            is_day: 0,
+          }),
+        );
+      }
+      return createResponse(
+        weatherPayload(3.1, OBSERVED_SECONDS + 900, NEARBY_GRID_POINT, {
+          apparent_temperature: null,
+          weather_code: null,
+          precipitation: null,
+          wind_speed_10m: null,
+          is_day: null,
+        }),
+      );
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('Burza')).toBeInTheDocument();
+    expect(screen.getByText('-4,5')).toBeInTheDocument();
+    expect(screen.getByText('2,7')).toBeInTheDocument();
+    expect(screen.getByText('17,3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+
+    expect(await screen.findByText('3,1')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 12:45')).toBeInTheDocument();
+    expect(screen.queryByText('Burza')).not.toBeInTheDocument();
+    expect(screen.queryByText('-4,5')).not.toBeInTheDocument();
+    expect(screen.queryByText('2,7')).not.toBeInTheDocument();
+    expect(screen.queryByText('17,3')).not.toBeInTheDocument();
+    expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(screen.getAllByText('Brak danych')).toHaveLength(3);
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
   });
 
   it('marks data stale from its source timestamp as time passes, without another request', async () => {
@@ -285,7 +452,7 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -309,7 +476,7 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -338,7 +505,7 @@ describe('App', () => {
 
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
   });
 
@@ -357,7 +524,7 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -370,7 +537,7 @@ describe('App', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
   });
 
@@ -394,7 +561,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…',
+      'Dane nieaktualne: odczyt starszy niż 30 minut. Aktualizuję dane…',
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
 
@@ -425,7 +592,7 @@ describe('App', () => {
     expect(await screen.findByText('3,2')).toBeInTheDocument();
     expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
     expect(screen.getByRole('status')).not.toHaveTextContent('Aktualizuję');
     expect(screen.getAllByRole('status')).toHaveLength(1);
@@ -459,7 +626,7 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut. Aktualizuję dane…',
+      'Dane nieaktualne: odczyt starszy niż 30 minut. Aktualizuję dane…',
     );
 
     await act(async () => {
@@ -484,7 +651,7 @@ describe('App', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
@@ -495,7 +662,7 @@ describe('App', () => {
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne — odczyt starszy niż 30 minut.',
+      'Dane nieaktualne: odczyt starszy niż 30 minut.',
     );
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
   });
@@ -515,7 +682,7 @@ describe('App', () => {
     );
 
     render(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną temperaturę…');
+    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną pogodę…');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
@@ -574,7 +741,7 @@ describe('App', () => {
     );
 
     render(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną temperaturę…');
+    expect(screen.getByRole('status')).toHaveTextContent('Pobieram aktualną pogodę…');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
