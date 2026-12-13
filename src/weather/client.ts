@@ -5,8 +5,17 @@ import type { WeatherFailure, WeatherReading } from './types';
 const WEATHER_REQUEST_PARAMS = new URLSearchParams({
   latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
   longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
-  current: 'temperature_2m',
+  current: [
+    'temperature_2m',
+    'apparent_temperature',
+    'weather_code',
+    'precipitation',
+    'wind_speed_10m',
+    'is_day',
+  ].join(','),
   temperature_unit: 'celsius',
+  wind_speed_unit: 'kmh',
+  precipitation_unit: 'mm',
   timeformat: 'unixtime',
   timezone: 'Europe/Warsaw',
 });
