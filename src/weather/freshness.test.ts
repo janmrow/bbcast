@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { isWeatherStale, STALE_AFTER_MS } from './freshness';
+import type { WeatherReading } from './types';
 
 const OBSERVED_SECONDS = Date.UTC(2026, 0, 15, 11, 30) / 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
-const reading = {
+const reading: WeatherReading = {
   temperatureCelsius: 2.4,
   observedAtUnixSeconds: OBSERVED_SECONDS,
+  apparentTemperatureCelsius: null,
+  precipitation: null,
+  windSpeedKmh: null,
+  weatherCode: null,
+  isDay: null,
 };
 
 describe('isWeatherStale', () => {

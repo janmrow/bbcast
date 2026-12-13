@@ -14,8 +14,25 @@ function validPayload() {
   return {
     latitude: 49.81663,
     longitude: 19.039642,
-    current_units: { temperature_2m: '°C' },
-    current: { temperature_2m: 2.4, time: OBSERVED_SECONDS },
+    current_units: {
+      temperature_2m: '°C',
+      apparent_temperature: '°C',
+      weather_code: 'wmo code',
+      precipitation: 'mm',
+      wind_speed_10m: 'km/h',
+      interval: 'seconds',
+      is_day: '',
+    },
+    current: {
+      temperature_2m: 2.4,
+      apparent_temperature: -1.2,
+      weather_code: 61,
+      precipitation: 0.2,
+      wind_speed_10m: 12.6,
+      is_day: 1,
+      time: OBSERVED_SECONDS,
+      interval: 900,
+    },
   };
 }
 
@@ -49,7 +66,7 @@ function jsonResponse(body: unknown, options: ResponseOptions = {}): Response {
 }
 
 describe('WEATHER_REQUEST_URL', () => {
-  it('requests only the documented current-temperature parameters', () => {
+  it('requests only the documented current-weather parameters', () => {
     const url = new URL(WEATHER_REQUEST_URL);
 
     expect(url.protocol).toBe('https:');
@@ -57,8 +74,11 @@ describe('WEATHER_REQUEST_URL', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
       longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
-      current: 'temperature_2m',
+      current:
+        'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day',
       temperature_unit: 'celsius',
+      wind_speed_unit: 'kmh',
+      precipitation_unit: 'mm',
       timeformat: 'unixtime',
       timezone: 'Europe/Warsaw',
     });
@@ -82,6 +102,11 @@ describe('fetchCurrentWeather', () => {
     expect(result).toEqual({
       temperatureCelsius: 2.4,
       observedAtUnixSeconds: OBSERVED_SECONDS,
+      apparentTemperatureCelsius: -1.2,
+      precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+      windSpeedKmh: 12.6,
+      weatherCode: 61,
+      isDay: true,
     });
   });
 

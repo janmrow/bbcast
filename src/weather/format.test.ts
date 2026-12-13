@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatMeasurementValue,
   formatObservedAt,
+  formatReportingInterval,
   formatTemperature,
   formatTemperatureValue,
   formatWarsawTime,
@@ -27,6 +29,32 @@ describe('formatTemperature', () => {
 
   it('exposes the value and unit separately for the interface', () => {
     expect(formatTemperatureValue(21.4)).toBe('21,4');
+  });
+});
+
+describe('formatMeasurementValue', () => {
+  it.each([
+    [0, '0'],
+    [0.2, '0,2'],
+    [12.6, '12,6'],
+    [-1.2, '-1,2'],
+    [12.345, '12,345'],
+  ])('formats %s as %s without rounding away source precision', (source, expected) => {
+    expect(formatMeasurementValue(source)).toBe(expected);
+  });
+});
+
+describe('formatReportingInterval', () => {
+  it.each([
+    [900, '15 min'],
+    [1800, '30 min'],
+    [3600, '1 godz.'],
+    [7200, '2 godz.'],
+    [45, '45 s'],
+    [90, '90 s'],
+    [86_400, '24 godz.'],
+  ])('formats a %s-second window as %s', (seconds, expected) => {
+    expect(formatReportingInterval(seconds)).toBe(expected);
   });
 });
 
