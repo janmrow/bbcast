@@ -307,9 +307,10 @@ function App() {
               najbliższego punktu siatki modelu.
             </p>
             <p>
-              Temperatura, odczuwalna, wiatr i opis warunków dotyczą chwili podanej przez
-              Open-Meteo. Opad to suma z podanego przedziału, liczona wstecz od tej chwili; nie
-              jest prognozą ani natężeniem.
+              Temperatura, odczuwalna i wiatr dotyczą chwili podanej przez Open-Meteo. Opis
+              warunków pochodzi z kodu WMO: dla opadów obejmuje zjawisko z poprzedniego okresu,
+              a nie tylko samą chwilę. Opad to suma z podanego przedziału, liczona wstecz od tej
+              chwili; nie jest prognozą ani natężeniem.
             </p>
             <p>
               Odczyty starsze niż 30 minut oznaczamy jako nieaktualne. Dane odświeżasz ręcznie, a
