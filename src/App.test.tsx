@@ -129,6 +129,24 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('labels the current-weather region and its measurements for assistive technology', async () => {
+    stubFetch(async () => createResponse(weatherPayload()));
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    expect(screen.getByRole('region', { name: 'Aktualna pogoda' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Aktualna pogoda' }),
+    ).toBeInTheDocument();
+
+    const opady = screen.getByText('Opady');
+    expect(opady.parentElement?.querySelector('dd')).toHaveTextContent(
+      /0,2\s*mm\s*Suma z 15 min przed odczytem/,
+    );
+  });
+
   it('renders the weather icon as decoration and keeps the condition as text', async () => {
     stubFetch(async () => createResponse(weatherPayload()));
 
@@ -397,6 +415,9 @@ describe('App', () => {
     expect(screen.getByText('12,6')).toBeInTheDocument();
     expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    // A retained reading after a failed refresh must not read like a success.
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
   });
 
@@ -576,6 +597,8 @@ describe('App', () => {
       'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
+    // A stale reading keeps the reporting window of its own source reading.
+    expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
 
     await act(async () => {
       resolveRefresh(createResponse(weatherPayload(3.2)));
@@ -676,6 +699,8 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane są nieaktualne. Mają ponad 30 minut.',
     );
+    // The reporting window still describes the source reading, not the clock.
+    expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
   });
 
