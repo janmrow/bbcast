@@ -165,6 +165,7 @@ function App() {
   }
 
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
+  const isUnavailableState = reading === null && failure !== null;
 
   return (
     <div className="page">
@@ -177,18 +178,25 @@ function App() {
       </header>
 
       <main>
-        <section className="hero" aria-labelledby="current-weather-heading">
+        <section
+          className={`reading${isUnavailableState ? ' reading--unavailable' : ''}`}
+          aria-labelledby="current-weather-heading"
+        >
           <h2 className="visually-hidden" id="current-weather-heading">
             Aktualna pogoda
           </h2>
 
-          <div className="hero-primary">
-            {reading === null ? (
-              <>
-                <p className="temperature temperature--empty" aria-hidden="true">
-                  <span className="temperature-placeholder" />
-                </p>
-                {failure !== null ? (
+          <div className="reading-top">
+            <div className="reading-primary">
+              {reading === null ? (
+                failure === null ? (
+                  <div className="reading-placeholder" aria-hidden="true">
+                    <p className="temperature temperature--empty" aria-hidden="true">
+                      <span className="temperature-placeholder" />
+                    </p>
+                    <span className="apparent-placeholder" />
+                  </div>
+                ) : (
                   <div className="unavailable">
                     <p className="unavailable-title">Dane są chwilowo niedostępne</p>
                     <p className="unavailable-detail" role="alert">
@@ -200,47 +208,55 @@ function App() {
                       </p>
                     ) : null}
                   </div>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <p className="temperature">
-                  <span className="temperature-value">
-                    {formatTemperatureValue(reading.temperatureCelsius)}
-                  </span>
-                  <span className="temperature-unit">°C</span>
-                </p>
-
-                {condition === null ? (
-                  <p className="condition condition--unavailable">Brak danych o warunkach</p>
-                ) : (
-                  <p className="condition">
-                    <WeatherIcon family={condition.family} isDay={reading.isDay} />
-                    <span>{condition.label}</span>
+                )
+              ) : (
+                <>
+                  <p className="temperature">
+                    <span className="temperature-value">
+                      {formatTemperatureValue(reading.temperatureCelsius)}
+                    </span>
+                    <span className="temperature-unit">°C</span>
                   </p>
-                )}
-              </>
-            )}
+
+                  <dl className="apparent">
+                    <div className="apparent-row">
+                      <dt className="apparent-label">Odczuwalna</dt>
+                      <dd className="apparent-value">
+                        {reading.apparentTemperatureCelsius === null ? (
+                          <span className="measurement-unavailable">Brak danych</span>
+                        ) : (
+                          <>
+                            <span>
+                              {formatMeasurementValue(reading.apparentTemperatureCelsius)}
+                            </span>{' '}
+                            <span className="apparent-unit">°C</span>
+                          </>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            </div>
+
+            <div className="reading-condition">
+              {reading === null ? (
+                failure === null ? (
+                  <span className="condition-placeholder" aria-hidden="true" />
+                ) : null
+              ) : condition === null ? (
+                <p className="condition condition--unavailable">Brak danych o warunkach</p>
+              ) : (
+                <p className="condition">
+                  <WeatherIcon family={condition.family} isDay={reading.isDay} />
+                  <span>{condition.label}</span>
+                </p>
+              )}
+            </div>
           </div>
 
           {reading !== null ? (
             <dl className="measurements" aria-label="Szczegóły aktualnej pogody">
-              <div className="measurement">
-                <dt>Odczuwalna</dt>
-                <dd>
-                  {reading.apparentTemperatureCelsius === null ? (
-                    <span className="measurement-unavailable">Brak danych</span>
-                  ) : (
-                    <>
-                      <span className="measurement-value">
-                        {formatMeasurementValue(reading.apparentTemperatureCelsius)}
-                      </span>{' '}
-                      <span className="measurement-unit">°C</span>
-                    </>
-                  )}
-                </dd>
-              </div>
-
               <div className="measurement">
                 <dt>Opad</dt>
                 <dd>
@@ -276,21 +292,28 @@ function App() {
                 </dd>
               </div>
             </dl>
+          ) : failure === null ? (
+            <div className="measurements-placeholder" aria-hidden="true">
+              <span className="measurement-placeholder" />
+              <span className="measurement-placeholder" />
+            </div>
           ) : null}
 
-          <div className="hero-meta">
-            <p className="status" data-tone={statusTone} role="status" aria-live="polite">
-              {statusText}
-            </p>
-
-            {reading !== null ? (
-              <p className="observed">
-                <span>Dane modelu na</span>{' '}
-                <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
-                  {formatObservedAt(reading.observedAtUnixSeconds)}
-                </time>
+          <div className="provenance">
+            <div className="provenance-info">
+              <p className="status" data-tone={statusTone} role="status" aria-live="polite">
+                {statusText}
               </p>
-            ) : null}
+
+              {reading !== null ? (
+                <p className="observed">
+                  <span>Dane modelu na</span>{' '}
+                  <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
+                    {formatObservedAt(reading.observedAtUnixSeconds)}
+                  </time>
+                </p>
+              ) : null}
+            </div>
 
             <button
               className="refresh"

@@ -11,7 +11,10 @@ interface AppearanceControlProps {
 export function AppearanceControl({ preference, onChange }: AppearanceControlProps) {
   return (
     <fieldset className="appearance">
-      <legend className="appearance-label">Motyw</legend>
+      <legend className="visually-hidden">Motyw</legend>
+      <span className="appearance-label" aria-hidden="true">
+        Motyw
+      </span>
       <div className="appearance-options">
         {APPEARANCE_OPTIONS.map((option) => (
           <label className="appearance-option" key={option.value}>
