@@ -10,9 +10,8 @@ interface AppearanceControlProps {
 
 export function AppearanceControl({ preference, onChange }: AppearanceControlProps) {
   return (
-    <fieldset className="appearance">
-      <legend className="visually-hidden">Motyw</legend>
-      <span className="appearance-label" aria-hidden="true">
+    <fieldset className="appearance" aria-labelledby="appearance-label">
+      <span className="appearance-label" id="appearance-label">
         Motyw
       </span>
       <div className="appearance-options">
