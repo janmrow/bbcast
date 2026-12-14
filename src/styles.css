@@ -451,6 +451,15 @@ main {
 }
 
 @media (max-width: 27.99rem) {
+  .masthead {
+    padding-bottom: 0.75rem;
+  }
+
+  .hero {
+    gap: 1.25rem;
+    padding-block: 1.5rem 1.25rem;
+  }
+
   .measurements {
     grid-template-columns: 1fr;
   }
@@ -513,6 +522,67 @@ main {
     padding-left: 2rem;
     border-left: 1px solid var(--line);
   }
+}
+
+.masthead-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: baseline;
+}
+
+.appearance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.appearance-label {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: var(--weight-medium);
+}
+
+.appearance-options {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.appearance-option {
+  position: relative;
+  display: inline-flex;
+}
+
+.appearance-option-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.appearance-option input:checked + .appearance-option-label {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.appearance-option input:focus-visible + .appearance-option-label {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

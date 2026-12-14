@@ -450,6 +450,8 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
 
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeFocused();
+  await page.keyboard.press('Tab');
   const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(refreshButton).toBeFocused();
 
@@ -504,6 +506,8 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
 
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
   await page.keyboard.press('Enter');
 
@@ -535,6 +539,8 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
   await page.goto('/bbcast/');
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
 
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
   await page.keyboard.press('Enter');

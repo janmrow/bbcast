@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import './styles.css';
+import { AppearanceControl } from './AppearanceControl';
+import { useAppearance } from './appearance';
 import { WeatherIcon } from './WeatherIcon';
 import { getWeatherCondition } from './weather/conditions';
 import {
@@ -103,6 +105,7 @@ function describeFailure(failure: WeatherFailure): string {
 }
 
 function App() {
+  const { preference, setPreference } = useAppearance();
   const { reading, failure, isBusy, refresh } = useWeather();
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
   const now = useNow(reading, retryAt);
@@ -166,8 +169,11 @@ function App() {
   return (
     <div className="page">
       <header className="masthead">
-        <h1 className="brand">BBcast</h1>
-        <p className="location">Bielsko-Biała</p>
+        <div className="masthead-identity">
+          <h1 className="brand">BBcast</h1>
+          <p className="location">Bielsko-Biała</p>
+        </div>
+        <AppearanceControl preference={preference} onChange={setPreference} />
       </header>
 
       <main>
