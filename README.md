@@ -195,18 +195,19 @@ The project follows **KISS**, **YAGNI** and the [Just Enough](https://github.com
 
 ## Working with agents
 
-The project uses [OpenCode](https://opencode.ai/) with four specialized agents.
+The project uses [OpenCode](https://opencode.ai/) with five specialized agents.
 
 | Agent | Responsibility |
 | --- | --- |
 | Developer | Plans, implements, coordinates and integrates changes. Owns technical decisions, Git operations, documentation and the final handoff. |
 | Principal | Optional architectural advisor, read-only within the harness configuration. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
+| Designer | Optional visual and UX advisor, read-only within the harness configuration. Inspects rendered screenshots, develops a coherent visual direction, assesses hierarchy, typography, responsiveness, accessibility and interface copy, and reviews implemented designs. Does not implement changes or replace testing and review. |
 | Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
-| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal or developer. |
+| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal, designer or developer. |
 
 This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
 
-The principal is optional. The developer consults it selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives. There is no mandatory architecture stage: routine fixes, small product changes, tests and documentation proceed directly.
+The principal and designer are optional. The developer consults the principal selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives, and the designer selectively for substantial UI work, redesigns, new screens, important interaction changes and meaningful hierarchy changes. There is no mandatory architecture or design approval stage: routine fixes, small product changes, tests and documentation proceed directly. The designer uses the repository-local [Hallmark](.agents/skills/hallmark/SKILL.md) design skill when relevant.
 
 Detailed role permissions and their limits are in [docs/agent-harness.md](docs/agent-harness.md). Permissions follow the **principle of least privilege** where practical; restricted roles, independent review and approval prompts reduce risk but do not guarantee correctness or provide full system isolation.
 
@@ -249,7 +250,7 @@ cd bbcast
 opencode
 ```
 
-The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the tester, reviewer and optional principal.
+The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the tester, reviewer and optional principal and designer.
 
 Describe a small milestone, for example:
 
@@ -280,7 +281,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
 | [AGENTS.md](AGENTS.md) | Development workflow, engineering standards and README guidance. |
 | [Just Enough](.agents/skills/just-enough/SKILL.md) | Evaluating whether complexity is justified. |
-| [Hallmark](.agents/skills/hallmark/SKILL.md) | Vendored upstream design skill for deliberate UI design and audits. |
+| [Hallmark](.agents/skills/hallmark/SKILL.md) | Vendored upstream design skill for deliberate UI design, redesigns and audits. |
 | [Agent harness](docs/agent-harness.md) | Permission model and its limitations. |
 | [PR template](.github/pull_request_template.md) | Reporting changes, evidence and risks. |
 

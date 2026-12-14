@@ -17,12 +17,13 @@ A shell pattern ending in ` *` also matches the command without arguments, so `g
 
 - `developer` is the default primary agent, technical lead, orchestrator and sole owner of implementation and Git. It has broad shell and edit access. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied. It is the only role that may launch subagents.
 - `principal` is an optional, read-only architectural advisor. It can read and search project files, inspect Git history and the environment, use the web and load the Just Enough skill. It has no edit, build, test, install, Git-write, delegation or publication permissions. Consult it selectively for significant architectural decisions; it is not a mandatory stage or approval gate.
+- `designer` is an optional, read-only visual and UX advisor configured with `opencode-go/hy4#high`. It can read and search project files, inspect actual screenshots and images through the read tool, inspect local Git history, use the web, and load the repository-local Hallmark and Just Enough skills. It has no edit, build, test, install, Git-write, arbitrary shell, Code Mode or delegation permissions. Consult it selectively for substantial UI work, redesigns, important interaction changes, data visualizations and meaningful hierarchy changes, or reviews of implemented visual work; it is not a mandatory approval gate.
 - `reviewer` is read-only with respect to source, tests, tooling, dependencies and Git state. It can inspect files and Git history, run the exact verification commands and use the web, but cannot edit files, run targeted test variants or use Code Mode. It reviews the complete change independently and may question decisions discussed with the principal.
 - `tester` may edit test files and run test plus verification commands, but cannot edit production code, tooling, dependencies or Git state, and cannot use Code Mode.
 
 Read-only means the role has no configured edit or Git-write permissions. Shell commands still run with host authority, and allowlists are guardrails rather than a sandbox; see Limitations.
 
-Only the developer may delegate, and only to `principal`, `tester` and `reviewer`. The other roles cannot launch subagents. Subagents may load the `just-enough` skill.
+Only the developer may delegate, and only to `principal`, `designer`, `tester` and `reviewer`. The other roles cannot launch subagents. The principal, tester and reviewer may load the `just-enough` skill; the designer may load both the repository-local `hallmark` and `just-enough` skills. Design tooling remains separate from the deployed application.
 
 The role description is used to choose a subagent; the operational guidance in `AGENTS.md` is loaded into the child session. Delegations should still repeat the short operational reminder relevant to the task.
 
@@ -41,7 +42,7 @@ To update Hallmark manually:
 
 ## Local inspection
 
-The `principal`, `tester` and `reviewer` may run these commands from the repository root:
+The `principal`, `designer`, `tester` and `reviewer` may run these commands from the repository root:
 
 - `pwd`
 - `ls` and common listing options
