@@ -10,18 +10,19 @@ The scope is deliberately narrow: one fixed location, one coherent current weath
 
 ## What it delivers
 
-- Current 2 m air temperature in Celsius as the primary value.
-- A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with small day/night-aware icon families.
-- Apparent temperature, accumulated precipitation in millimetres with the reporting interval supplied by the response, and wind speed in kilometres per hour.
+- Current 2 m air temperature in Celsius as the primary value, paired with apparent temperature as a first-class companion.
+- A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with original day/night-aware iconography.
+- Accumulated precipitation in millimetres with the reporting interval supplied by the response, shown as a backward-looking sum anchored to the reading, and wind speed in kilometres per hour.
 - Honest partial availability: a valid core reading stays visible when a supplementary value is missing or invalid, with an explicit unavailable state instead of zero or a guess, and a status that distinguishes a complete reading from a partially available one.
 - The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone.
 - Loading, unavailable-data, failure, retained-data and stale-data states.
 - Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.
 - A visible distinction between fresh data and data older than 30 minutes, kept visible while a refresh is in progress.
 - Clear attribution to Open-Meteo and the CC BY 4.0 data licence.
+- A light, dark and system appearance preference with a warm paper/charcoal palette, persisted locally only as an explicit preference and applied before first paint without a wrong-theme flash. The interface theme is independent from the provider's day/night value.
 - Responsive, semantic markup for mobile and desktop, keyboard access, focus-preserving refresh and accessible status messages.
 
-There is no polling, persistent cache, service worker, account, analytics or backend.
+There is no polling, persistent weather cache, service worker, account, analytics or backend.
 
 ## Local development
 
@@ -172,6 +173,8 @@ Deployment happens only after changes reach `main`. Before the first successful 
 
 BBcast has no accounts, cookies, advertising, analytics or browser geolocation. The only application-initiated external request is the weather request to Open-Meteo. It is sent without credentials, and the response is not rendered as HTML.
 
+The only value BBcast stores in the browser is the optional appearance preference (`system`, `light` or `dark`) under the namespaced `localStorage` key `bbcast:appearance`. It is used only to render the interface theme, is never sent over the network, and the application remains usable with the chosen theme in memory when storage is unavailable, blocked or full. Following the system preference reads `prefers-color-scheme` without storing a resolved theme. Weather readings stay in memory only and are never persisted.
+
 Direct browser requests expose ordinary connection metadata to Open-Meteo, including the user's IP address, browser information and requested coordinates. Open-Meteo acts as an independent data controller and its privacy notice states that webserver logs are retained for up to 90 days. This design does not provide anonymity, and no absolute privacy or security guarantee is claimed.
 
 Current limitations:
@@ -274,7 +277,8 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | --- | --- |
 | [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness and request lifecycle. |
 | [`src/App.tsx`](src/App.tsx) | User interface and Polish copy. |
-| [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Small inline SVG weather-icon families. |
+| [`src/appearance.ts`](src/appearance.ts) | Appearance preference, safe local storage and system colour-scheme handling. |
+| [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Original inline SVG weather-icon families. |
 | [`e2e/`](e2e) | Playwright production-build scenarios. |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Quality checks and GitHub Pages deployment. |
 | [`scripts/smoke-check.mjs`](scripts/smoke-check.mjs) | Bounded post-deployment static-asset check. |

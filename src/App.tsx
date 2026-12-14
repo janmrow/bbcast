@@ -93,12 +93,12 @@ function describeFailure(failure: WeatherFailure): string {
     case 'network':
       return 'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.';
     case 'timeout':
-      return 'Serwer Open-Meteo nie odpowiedział w ciągu 10 sekund. Spróbuj ponownie.';
+      return 'Pobieranie danych trwało zbyt długo. Spróbuj ponownie.';
     case 'invalid-data':
-      return 'Odpowiedź Open-Meteo nie zawierała poprawnych danych pogodowych. Nie wyświetlamy niepewnych danych.';
+      return 'Nie udało się potwierdzić poprawności danych z Open-Meteo.';
     case 'http':
       if (failure.status === 429) {
-        return 'Serwer Open-Meteo ograniczył liczbę zapytań. Odczekaj przed kolejną próbą.';
+        return 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.';
       }
       return `Serwer Open-Meteo zwrócił błąd HTTP ${failure.status}. Spróbuj ponownie później.`;
   }
@@ -114,7 +114,7 @@ function App() {
   const isUnavailable = isBusy || coolingDown;
   const retryNote =
     retryAt !== null && now < retryAt
-      ? `Kolejna próba będzie możliwa po ${formatWarsawTime(retryAt)}.`
+      ? `Możesz spróbować ponownie po godz. ${formatWarsawTime(retryAt)}.`
       : null;
 
   const handleRefresh = () => {
@@ -135,31 +135,31 @@ function App() {
   let statusTone: 'error' | 'loading' | 'fresh' | 'partial' | 'stale';
 
   if (reading === null) {
-    statusText = isBusy ? 'Pobieram aktualną pogodę…' : 'Brak aktualnego odczytu.';
+    statusText = isBusy ? 'Pobieranie danych…' : 'Brak aktualnych danych';
     statusTone = isBusy ? 'loading' : 'error';
   } else if (stale) {
     statusText = isBusy
-      ? 'Dane nieaktualne: odczyt starszy niż 30 minut. Aktualizuję dane…'
-      : 'Dane nieaktualne: odczyt starszy niż 30 minut.';
+      ? 'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…'
+      : 'Dane są nieaktualne. Mają ponad 30 minut.';
     statusTone = 'stale';
   } else if (isBusy) {
     statusText = hasUnavailableSupplementary
-      ? 'Dane częściowo dostępne. Aktualizuję dane…'
-      : 'Dane aktualne. Aktualizuję dane…';
+      ? 'Część danych jest niedostępna. Odświeżanie danych…'
+      : 'Dane aktualne. Odświeżanie danych…';
     statusTone = 'loading';
   } else if (hasUnavailableSupplementary) {
-    statusText = 'Dane częściowo dostępne.';
+    statusText = 'Część danych jest niedostępna';
     statusTone = 'partial';
   } else {
-    statusText = 'Dane aktualne.';
+    statusText = 'Dane aktualne';
     statusTone = 'fresh';
   }
 
-  let buttonLabel = 'Odśwież dane';
+  let buttonLabel = 'Odśwież';
   if (coolingDown) {
-    buttonLabel = 'Odczekaj…';
+    buttonLabel = 'Poczekaj chwilę…';
   } else if (isBusy) {
-    buttonLabel = reading === null ? 'Pobieram…' : 'Aktualizuję…';
+    buttonLabel = reading === null ? 'Pobieranie…' : 'Odświeżanie…';
   } else if (failure !== null) {
     buttonLabel = 'Spróbuj ponownie';
   }
@@ -198,7 +198,7 @@ function App() {
                   </div>
                 ) : (
                   <div className="unavailable">
-                    <p className="unavailable-title">Dane są chwilowo niedostępne</p>
+                    <p className="unavailable-title">Nie udało się pobrać danych</p>
                     <p className="unavailable-detail" role="alert">
                       {describeFailure(failure)}
                     </p>
@@ -245,7 +245,7 @@ function App() {
                   <span className="condition-placeholder" aria-hidden="true" />
                 ) : null
               ) : condition === null ? (
-                <p className="condition condition--unavailable">Brak danych o warunkach</p>
+                <p className="condition condition--unavailable">Brak opisu pogody</p>
               ) : (
                 <p className="condition">
                   <WeatherIcon family={condition.family} isDay={reading.isDay} />
@@ -258,7 +258,7 @@ function App() {
           {reading !== null ? (
             <dl className="measurements" aria-label="Szczegóły aktualnej pogody">
               <div className="measurement">
-                <dt>Opad</dt>
+                <dt>Opady</dt>
                 <dd>
                   {reading.precipitation === null ? (
                     <span className="measurement-unavailable">Brak danych</span>
@@ -269,7 +269,8 @@ function App() {
                       </span>{' '}
                       <span className="measurement-unit">mm</span>
                       <span className="measurement-note">
-                        w ciągu {formatReportingInterval(reading.precipitation.intervalSeconds)}
+                        Suma z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
+                        przed odczytem
                       </span>
                     </>
                   )}
@@ -307,7 +308,7 @@ function App() {
 
               {reading !== null ? (
                 <p className="observed">
-                  <span>Dane modelu na</span>{' '}
+                  <span>Dane z</span>{' '}
                   <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
                     {formatObservedAt(reading.observedAtUnixSeconds)}
                   </time>
@@ -329,7 +330,8 @@ function App() {
 
         {failure !== null && reading !== null ? (
           <p className="notice" role="alert">
-            <strong>Nie udało się odświeżyć danych.</strong> {describeFailure(failure)}
+            <strong>Nie udało się odświeżyć danych.</strong> Nadal widzisz ostatnie dostępne dane.{' '}
+            {describeFailure(failure)}
             {retryNote !== null ? (
               <span className="retry-note" id="retry-note">
                 {retryNote}
@@ -342,19 +344,22 @@ function App() {
           <summary>O danych</summary>
           <div className="about-body">
             <p>
-              To modelowe warunki dla stałego punktu w centrum Bielska-Białej (49,82, 19,04), nie
-              pomiar z lokalnej stacji ani ocena bezpieczeństwa w górach. Open-Meteo może użyć
-              najbliższego punktu siatki modelu.
+              Pogoda w BBcast pochodzi z modelu meteorologicznego Open-Meteo dla centrum
+              Bielska-Białej (49,82° N, 19,04° E). Open-Meteo może użyć najbliższego punktu
+              siatki modelu, więc warunki w poszczególnych dzielnicach i w górach mogą się
+              różnić. To dane modelowe, a nie pomiar z lokalnej stacji, i nie służą do oceny
+              bezpieczeństwa w górach.
             </p>
             <p>
-              Temperatura, odczuwalna i wiatr dotyczą chwili podanej przez Open-Meteo. Opis
-              warunków pochodzi z kodu WMO: dla opadów obejmuje zjawisko z poprzedniego okresu,
-              a nie tylko samą chwilę. Opad to suma z podanego przedziału, liczona wstecz od tej
-              chwili; nie jest prognozą ani natężeniem.
+              Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą chwili podanej przez
+              Open-Meteo. Opady to suma z okresu podanego przy wartości, liczona wstecz od tej
+              chwili. Nie są prognozą ani natężeniem; deszcz lub śnieg mogły już ustać. Opis
+              warunków pochodzi z kodu WMO i przy opadach obejmuje zjawisko z poprzedniego
+              okresu. Godziny podajemy w czasie warszawskim.
             </p>
             <p>
-              Odczyty starsze niż 30 minut oznaczamy jako nieaktualne. Dane odświeżasz ręcznie, a
-              po nieudanej próbie pozostaje ostatni poprawny odczyt.
+              Dane starsze niż 30 minut oznaczamy jako nieaktualne. Możesz je odświeżyć ręcznie.
+              Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne dane.
             </p>
           </div>
         </details>
@@ -373,8 +378,9 @@ function App() {
           .
         </p>
         <p>
-          Bez kont, reklam i analityki. Zapytanie o pogodę trafia bezpośrednio do Open-Meteo,
-          które widzi adres IP.
+          Bez kont, reklam i narzędzi analitycznych. Przeglądarka pobiera dane bezpośrednio z
+          Open-Meteo, które otrzymuje Twój adres IP. Wybrany motyw zapisujemy tylko w Twojej
+          przeglądarce.
         </p>
       </footer>
     </div>
