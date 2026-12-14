@@ -17,28 +17,30 @@ A shell pattern ending in ` *` also matches the command without arguments, so `g
 
 - `developer` is the default primary agent, technical lead, orchestrator and sole owner of implementation and Git. It has broad shell and edit access. `git push` and `gh pr create` ask for approval, as do `rm -rf`/`rm -fr`, `git reset --hard` and `git clean`. `sudo`, `doas`, `su`, Git `--output` writes, force-push and PR merges are hard-denied. It is the only role that may launch subagents.
 - `principal` is an optional, read-only architectural advisor. It can read and search project files, inspect Git history and the environment, use the web and load the Just Enough skill. It has no edit, build, test, install, Git-write, delegation or publication permissions. Consult it selectively for significant architectural decisions; it is not a mandatory stage or approval gate.
-- `designer` is an optional, read-only visual and UX advisor configured with `opencode-go/hy4#high`. It can read and search project files, inspect actual screenshots and images through the read tool, inspect local Git history, use the web, and load the repository-local Hallmark and Just Enough skills. It has no edit, build, test, install, Git-write, arbitrary shell, Code Mode or delegation permissions. Consult it selectively for substantial UI work, redesigns, important interaction changes, data visualizations and meaningful hierarchy changes, or reviews of implemented visual work; it is not a mandatory approval gate.
+- `designer` is an optional, read-only visual and UX advisor configured with `opencode-go/hy4#high`. It can read and search project files, inspect actual screenshots and images through the read tool, inspect local Git history, use the web, and load the Just Enough skill plus the repository-local Hallmark skill when it is installed. It has no edit, build, test, install, Git-write, arbitrary shell, Code Mode or delegation permissions. Consult it selectively for substantial UI work, redesigns, important interaction changes, data visualizations and meaningful hierarchy changes, or reviews of implemented visual work; it is not a mandatory approval gate. Without Hallmark installed it can still review visual work; if a requested operation specifically requires Hallmark, it must report that limitation honestly.
 - `reviewer` is read-only with respect to source, tests, tooling, dependencies and Git state. It can inspect files and Git history, run the exact verification commands and use the web, but cannot edit files, run targeted test variants or use Code Mode. It reviews the complete change independently and may question decisions discussed with the principal.
 - `tester` may edit test files and run test plus verification commands, but cannot edit production code, tooling, dependencies or Git state, and cannot use Code Mode.
 
 Read-only means the role has no configured edit or Git-write permissions. Shell commands still run with host authority, and allowlists are guardrails rather than a sandbox; see Limitations.
 
-Only the developer may delegate, and only to `principal`, `designer`, `tester` and `reviewer`. The other roles cannot launch subagents. The principal, tester and reviewer may load the `just-enough` skill; the designer may load both the repository-local `hallmark` and `just-enough` skills. Design tooling remains separate from the deployed application.
+Only the developer may delegate, and only to `principal`, `designer`, `tester` and `reviewer`. The other roles cannot launch subagents. The principal, tester and reviewer may load the `just-enough` skill; the designer may load `just-enough` and, when installed, the repository-local `hallmark` skill. Design tooling remains separate from the deployed application.
 
 The role description is used to choose a subagent; the operational guidance in `AGENTS.md` is loaded into the child session. Delegations should still repeat the short operational reminder relevant to the task.
 
 ## Skills
 
-The repository-local [Just Enough](.agents/skills/just-enough/SKILL.md) skill and the vendored [Hallmark](.agents/skills/hallmark/SKILL.md) design skill are discovered by OpenCode from `.agents/skills/`; no global skill installation is required.
+The repository-local [Just Enough](../.agents/skills/just-enough/SKILL.md) skill is tracked in the repository and discovered by OpenCode from `.agents/skills/`; no global skill installation is required.
 
-Hallmark is vendored from <https://github.com/nutlope/hallmark> at commit `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` (Hallmark 2.0.0), under the MIT license included in [`.agents/skills/hallmark/LICENSE`](../.agents/skills/hallmark/LICENSE). The `skills/hallmark` directory is copied unchanged, including its references, scripts, fixtures and agents metadata; its scripts are design tooling only and never part of the application bundle. `sloplint.mjs` and `theme.mjs` have no dependencies; `capture.mjs` and the render tier require Puppeteer and Chrome/Chromium, and `imagegen.mjs` uses a paid external service and is not used here.
+[Hallmark](https://github.com/nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark) 2.0.0 is an optional design skill for substantial visual work. It is not tracked in this repository. Install it into the ignored repository-local directory `.agents/skills/hallmark/` with `npm run setup:hallmark`. The setup script uses Git partial and sparse checkout at the pinned full commit `04977e15f3dfd6ee4b74c887dac3eb52665d6c92`, verifies the complete upstream tree digest, and atomically moves the verified directory into place. It does not run upstream scripts, modify global configuration or install anything globally. The upstream MIT license is preserved at `.agents/skills/hallmark/LICENSE` inside the installed directory. Repeated setup is a no-op when the pinned tree is already installed and aborts without changing anything if the target exists with local modifications or a different tree. It is never run by `npm ci`, normal builds, tests, CI or deployment, and the application works normally without Hallmark installed. If Hallmark is absent, the designer remains usable for visual work that does not require it and reports any missing Hallmark capability honestly.
 
-To update Hallmark manually:
+Hallmark's installed scripts are design tooling only and never part of the application bundle. `sloplint.mjs` and `theme.mjs` have no dependencies; `capture.mjs` and the render tier require Puppeteer and Chrome/Chromium, and `imagegen.mjs` uses a paid external service and is not used here. Upstream's own `install.mjs` is not used because it targets global harness directories rather than this repository.
 
-1. Fetch upstream and inspect the desired commit, its changelog and its scripts before running anything.
-2. Confirm the version in `skills/hallmark/SKILL.md`, the license, and that no local modifications exist in `.agents/skills/hallmark/`.
-3. Replace `.agents/skills/hallmark/` with upstream `skills/hallmark/` at that exact commit, keeping the directory unchanged.
-4. Update the commit and version in this section, then run the application lint, typecheck, unit tests, build and end-to-end tests.
+To update Hallmark:
+
+1. Inspect the desired upstream commit, its changelog, license and scripts before running anything.
+2. Move or remove the existing `.agents/skills/hallmark/` directory so setup will not risk local changes, and update the revision and version in `scripts/setup-hallmark.mjs`.
+3. Run `npm run setup:hallmark`. If the extracted tree digest differs from the pinned digest, the command reports both digests and installs nothing; confirm the new upstream tree, update the digest in the script, and run the command again.
+4. Update this section and any README references, then run `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build` and `npm run test:e2e`.
 
 ## Local inspection
 

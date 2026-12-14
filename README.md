@@ -19,7 +19,7 @@ The scope is deliberately narrow: one fixed location, one coherent current weath
 - Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.
 - A visible distinction between fresh data and data older than 30 minutes, kept visible while a refresh is in progress.
 - Clear attribution to Open-Meteo and the CC BY 4.0 data licence.
-- A light, dark and system appearance preference with a warm paper/charcoal palette, persisted locally only as an explicit preference and applied before first paint without a wrong-theme flash. The interface theme is independent from the provider's day/night value.
+- A light, dark and system appearance preference with a warm paper/charcoal palette, persisted locally only as an explicit preference and applied by an early inline script before the application renders, rather than waiting for the application bundle. The interface theme is independent from the provider's day/night value.
 - Responsive, semantic markup for mobile and desktop, keyboard access, focus-preserving refresh and accessible status messages.
 
 There is no polling, persistent weather cache, service worker, account, analytics or backend.
@@ -42,6 +42,8 @@ Start the development server:
 npm run dev
 ```
 
+The application and all normal development, test, build and CI commands work without Hallmark. For substantial visual design work, optionally install the pinned repository-local Hallmark skill (kept out of Git) with `npm run setup:hallmark`; see [Agent harness](docs/agent-harness.md#skills) for the pinned upstream source, verification and update procedure. It is never installed automatically by `npm ci`, builds, tests, CI or deployment.
+
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Vite development server. |
@@ -54,6 +56,7 @@ npm run dev
 | `npm run build:app` | Build the production bundle only; CI uses this after its separate type check. |
 | `npm run preview` | Serve the built production bundle locally. |
 | `npm run smoke -- <url>` | Check a deployed page and its static assets. |
+| `npm run setup:hallmark` | Optional pinned installation of the Hallmark design skill into the ignored `.agents/skills/hallmark/` directory. |
 
 `test:e2e` builds the production output and serves it through Vite preview at the `/bbcast/` base path. CI builds once with `build:app` and runs `test:e2e:built` against that same `dist/`. The desktop and mobile Chromium projects intercept weather requests, so tests never call the live API.
 
@@ -210,7 +213,7 @@ The project uses [OpenCode](https://opencode.ai/) with five specialized agents.
 
 This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
 
-The principal and designer are optional. The developer consults the principal selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives, and the designer selectively for substantial UI work, redesigns, new screens, important interaction changes and meaningful hierarchy changes. There is no mandatory architecture or design approval stage: routine fixes, small product changes, tests and documentation proceed directly. The designer uses the repository-local [Hallmark](.agents/skills/hallmark/SKILL.md) design skill when relevant.
+The principal and designer are optional. The developer consults the principal selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives, and the designer selectively for substantial UI work, redesigns, new screens, important interaction changes and meaningful hierarchy changes. There is no mandatory architecture or design approval stage: routine fixes, small product changes, tests and documentation proceed directly. When installed with `npm run setup:hallmark`, the designer can use the pinned repository-local Hallmark design skill; without it, visual work that does not require Hallmark remains usable and missing Hallmark capabilities are reported honestly.
 
 Detailed role permissions and their limits are in [docs/agent-harness.md](docs/agent-harness.md). Permissions follow the **principle of least privilege** where practical; restricted roles, independent review and approval prompts reduce risk but do not guarantee correctness or provide full system isolation.
 
@@ -285,7 +288,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
 | [AGENTS.md](AGENTS.md) | Development workflow, engineering standards and README guidance. |
 | [Just Enough](.agents/skills/just-enough/SKILL.md) | Evaluating whether complexity is justified. |
-| [Hallmark](.agents/skills/hallmark/SKILL.md) | Vendored upstream design skill for deliberate UI design, redesigns and audits. |
+| [Hallmark setup](docs/agent-harness.md#skills) | Optional pinned repository-local design skill (not tracked or bundled). |
 | [Agent harness](docs/agent-harness.md) | Permission model and its limitations. |
 | [PR template](.github/pull_request_template.md) | Reporting changes, evidence and risks. |
 

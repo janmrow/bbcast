@@ -33,6 +33,8 @@ The designer is optional and advisory. Consult it selectively for substantial UI
 
 Provide the designer with the product purpose, constraints, relevant source and rendered screenshot evidence (for example Playwright screenshots in an ignored local directory), and the explicit design question. Ask for an independent assessment and, where useful, a small number of meaningfully different visual directions; avoid repeated approval rounds. The designer does not implement changes, own Git, approve architecture, sign off tests or replace final review. The developer remains accountable for implementation and integration, and adopts a coherent direction autonomously when decisions are reversible and in scope.
 
+The Hallmark design skill is optional. Install it repository-locally with `npm run setup:hallmark` when substantial visual work calls for it; see `docs/agent-harness.md`. Ordinary visual reviews and development work must remain usable without Hallmark, and missing Hallmark capabilities must be reported honestly rather than assumed.
+
 ## Subagent delegation and operations
 
 The developer includes a short operational reminder in each delegation: work from the repository root; use bare permitted Git commands; use the native read, glob and grep tools for file inspection; run verification commands directly without pipelines or command chaining; prefer local repository inspection over remote retrieval; use the supplied fixed base and candidate HEAD; and respect the role's permitted paths and verification scope. Keep delegations concise, self-contained and relevant to the task.
