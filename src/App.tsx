@@ -132,7 +132,7 @@ function App() {
       reading.weatherCode === null);
 
   let statusText: string;
-  let statusTone: 'error' | 'loading' | 'fresh' | 'partial' | 'stale';
+  let statusTone: 'error' | 'loading' | 'fresh' | 'partial' | 'stale' | 'muted';
 
   if (reading === null) {
     statusText = isBusy ? 'Pobieranie danych…' : 'Brak aktualnych danych';
@@ -153,6 +153,10 @@ function App() {
   } else {
     statusText = 'Dane aktualne';
     statusTone = 'fresh';
+  }
+
+  if (failure !== null && reading !== null && statusTone === 'fresh') {
+    statusTone = 'muted';
   }
 
   let buttonLabel = 'Odśwież';

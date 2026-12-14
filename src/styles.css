@@ -66,7 +66,7 @@
   --line: #443d33;
   --line-strong: #786d5d;
   --accent: #dc9a72;
-  --accent-soft: #37271f;
+  --accent-soft: #443025;
   --focus: #e3a377;
   --good: #7dc69b;
   --warning: #e5b66d;
@@ -120,7 +120,8 @@ summary:focus-visible {
   outline-offset: 3px;
 }
 
-.appearance-option input:focus-visible + .appearance-option-label {
+.appearance-option:has(input:focus-visible) {
+  border-radius: var(--radius-pill);
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -147,7 +148,6 @@ summary:focus-visible {
   flex-direction: column;
   width: calc(100% - (var(--gutter) * 2));
   max-width: var(--container);
-  min-height: 100svh;
   margin-inline: auto;
   padding-block: var(--space-md) var(--space-xl);
 }
@@ -268,7 +268,6 @@ summary:focus-visible {
 
 main {
   display: flex;
-  flex: 1;
   flex-direction: column;
 }
 
@@ -330,7 +329,7 @@ main {
   width: min(9rem, 50vw);
   height: 0.56em;
   border-radius: var(--radius-sm);
-  background: var(--line-strong);
+  background: var(--line);
 }
 
 .reading-placeholder {
@@ -400,9 +399,9 @@ main {
   max-width: 30rem;
   margin: 0;
   color: var(--ink);
-  font-size: clamp(1.25rem, 2.6vw, 1.75rem);
+  font-size: clamp(1.25rem, 2.4vw, 1.65rem);
   font-weight: var(--weight-medium);
-  line-height: 1.25;
+  line-height: 1.3;
   overflow-wrap: break-word;
   text-wrap: pretty;
 }
@@ -419,8 +418,8 @@ main {
 
 .weather-icon {
   flex: none;
-  width: clamp(3.75rem, 8vw, 5.5rem);
-  height: clamp(3.75rem, 8vw, 5.5rem);
+  width: clamp(3.75rem, 7vw, 5rem);
+  height: clamp(3.75rem, 7vw, 5rem);
   color: var(--accent);
 }
 
@@ -536,7 +535,8 @@ main {
   color: var(--good);
 }
 
-.status[data-tone="partial"] {
+.status[data-tone="partial"],
+.status[data-tone="muted"] {
   color: var(--muted);
 }
 
@@ -727,7 +727,7 @@ main {
   }
 
   .reading-top {
-    grid-template-columns: minmax(0, 1.45fr) minmax(15rem, 0.85fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(17rem, 1fr);
     gap: var(--space-xl);
     align-items: start;
   }
@@ -738,7 +738,7 @@ main {
   }
 
   .measurements {
-    grid-template-columns: minmax(0, 1.45fr) minmax(15rem, 0.85fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(17rem, 1fr);
     gap: var(--space-xl);
   }
 
