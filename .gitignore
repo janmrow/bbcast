@@ -4,5 +4,6 @@ coverage/
 playwright-report/
 test-results/
 .vite/
+.hallmark/
 *.local
 .DS_Store

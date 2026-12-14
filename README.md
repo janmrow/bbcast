@@ -280,6 +280,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
 | [AGENTS.md](AGENTS.md) | Development workflow, engineering standards and README guidance. |
 | [Just Enough](.agents/skills/just-enough/SKILL.md) | Evaluating whether complexity is justified. |
+| [Hallmark](.agents/skills/hallmark/SKILL.md) | Vendored upstream design skill for deliberate UI design and audits. |
 | [Agent harness](docs/agent-harness.md) | Permission model and its limitations. |
 | [PR template](.github/pull_request_template.md) | Reporting changes, evidence and risks. |
 

@@ -26,6 +26,19 @@ Only the developer may delegate, and only to `principal`, `tester` and `reviewer
 
 The role description is used to choose a subagent; the operational guidance in `AGENTS.md` is loaded into the child session. Delegations should still repeat the short operational reminder relevant to the task.
 
+## Skills
+
+The repository-local [Just Enough](.agents/skills/just-enough/SKILL.md) skill and the vendored [Hallmark](.agents/skills/hallmark/SKILL.md) design skill are discovered by OpenCode from `.agents/skills/`; no global skill installation is required.
+
+Hallmark is vendored from <https://github.com/nutlope/hallmark> at commit `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` (Hallmark 2.0.0), under the MIT license included in [`.agents/skills/hallmark/LICENSE`](../.agents/skills/hallmark/LICENSE). The `skills/hallmark` directory is copied unchanged, including its references, scripts, fixtures and agents metadata; its scripts are design tooling only and never part of the application bundle. `sloplint.mjs` and `theme.mjs` have no dependencies; `capture.mjs` and the render tier require Puppeteer and Chrome/Chromium, and `imagegen.mjs` uses a paid external service and is not used here.
+
+To update Hallmark manually:
+
+1. Fetch upstream and inspect the desired commit, its changelog and its scripts before running anything.
+2. Confirm the version in `skills/hallmark/SKILL.md`, the license, and that no local modifications exist in `.agents/skills/hallmark/`.
+3. Replace `.agents/skills/hallmark/` with upstream `skills/hallmark/` at that exact commit, keeping the directory unchanged.
+4. Update the commit and version in this section, then run the application lint, typecheck, unit tests, build and end-to-end tests.
+
 ## Local inspection
 
 The `principal`, `tester` and `reviewer` may run these commands from the repository root:
