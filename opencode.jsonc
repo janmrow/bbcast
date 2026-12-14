@@ -78,6 +78,7 @@
         { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
         { "action": "shell", "resource": "git clean *", "effect": "ask" },
         { "action": "subagent", "resource": "principal", "effect": "allow" },
+        { "action": "subagent", "resource": "designer", "effect": "allow" },
         { "action": "subagent", "resource": "reviewer", "effect": "allow" },
         { "action": "subagent", "resource": "tester", "effect": "allow" },
         // Keep these last: agent rules win over the broad shell allow above.
@@ -103,6 +104,39 @@
         { "action": "read", "resource": "*.env.example", "effect": "allow" },
         { "action": "external_directory", "resource": "*", "effect": "ask" },
         // Routine local inspection only: no builds, tests, installs or Git writes.
+        { "action": "shell", "resource": "pwd", "effect": "allow" },
+        { "action": "shell", "resource": "ls *", "effect": "allow" },
+        { "action": "shell", "resource": "node --version", "effect": "allow" },
+        { "action": "shell", "resource": "npm --version", "effect": "allow" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" }
+      ]
+    },
+    "designer": {
+      "mode": "subagent",
+      "model": "opencode-go/hy4#high",
+      "description": "Optional independent, read-only visual and UX advisor. Consult selectively for substantial UI work, new screens, redesigns, important interaction changes, data visualizations and meaningful changes to visual hierarchy. Inspect actual screenshots and rendered UI evidence; assess hierarchy, typography, spacing, composition, colour, iconography, responsiveness, accessibility and states; develop a coherent visual direction; consider loading, errors, incomplete data and long content; recommend Polish copy improvements and review implemented designs. Challenge unnecessary decoration and generic patterns. Can load the repository-local Just Enough skill and, when installed via npm run setup:hallmark, the Hallmark skill; report missing Hallmark capabilities honestly. Advisory only: do not implement, own Git, approve architecture, sign off tests or perform final technical review. Follow AGENTS.md.",
+      // Explicit allowlist; unlisted actions (including edits, shell execution and subagents) are denied.
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "hallmark", "effect": "allow" },
+        { "action": "skill", "resource": "just-enough", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "ask" },
+        { "action": "read", "resource": "*.env.*", "effect": "ask" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "external_directory", "resource": "*", "effect": "ask" },
+        // Routine local Git inspection only: no builds, tests, installs or Git writes.
         { "action": "shell", "resource": "pwd", "effect": "allow" },
         { "action": "shell", "resource": "ls *", "effect": "allow" },
         { "action": "shell", "resource": "node --version", "effect": "allow" },

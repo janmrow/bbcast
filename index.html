@@ -6,14 +6,37 @@
     <meta name="theme-color" content="#f3efe6" />
     <meta
       name="description"
-      content="BBcast: aktualna modelowa pogoda dla Bielska-Białej. Temperatura, odczuwalna, opad i wiatr. Dane: Open-Meteo."
+      content="BBcast: aktualna modelowa pogoda dla Bielska-Białej. Temperatura, odczuwalna, opady i wiatr. Dane: Open-Meteo."
     />
+    <script>
+      (function () {
+        var preference = 'system';
+        try {
+          var stored = localStorage.getItem('bbcast:appearance');
+          if (stored === 'light' || stored === 'dark' || stored === 'system') {
+            preference = stored;
+          }
+        } catch (error) {}
+        var prefersDark = false;
+        try {
+          prefersDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (error) {}
+        var theme = preference === 'system' ? (prefersDark ? 'dark' : 'light') : preference;
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', theme === 'dark' ? '#191613' : '#f3efe6');
+        }
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <title>BBcast: aktualna pogoda w Bielsku-Białej</title>
   </head>
   <body>
     <div id="root"></div>
-    <noscript>BBcast potrzebuje JavaScriptu, aby pobrać aktualną pogodę.</noscript>
+    <noscript>BBcast potrzebuje JavaScriptu, aby pobrać i wyświetlić aktualną pogodę.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

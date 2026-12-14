@@ -4,5 +4,9 @@ coverage/
 playwright-report/
 test-results/
 .vite/
+.hallmark/
+# Optional repository-local Hallmark installation; see docs/agent-harness.md.
+.agents/skills/hallmark/
+.agents/skills/.hallmark-stage-*/
 *.local
 .DS_Store

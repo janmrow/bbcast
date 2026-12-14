@@ -10,18 +10,19 @@ The scope is deliberately narrow: one fixed location, one coherent current weath
 
 ## What it delivers
 
-- Current 2 m air temperature in Celsius as the primary value.
-- A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with small day/night-aware icon families.
-- Apparent temperature, accumulated precipitation in millimetres with the reporting interval supplied by the response, and wind speed in kilometres per hour.
+- Current 2 m air temperature in Celsius as the primary value, paired with apparent temperature as a first-class companion.
+- A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with original day/night-aware iconography.
+- Accumulated precipitation in millimetres with the reporting interval supplied by the response, shown as a backward-looking sum anchored to the reading, and wind speed in kilometres per hour.
 - Honest partial availability: a valid core reading stays visible when a supplementary value is missing or invalid, with an explicit unavailable state instead of zero or a guess, and a status that distinguishes a complete reading from a partially available one.
 - The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone.
 - Loading, unavailable-data, failure, retained-data and stale-data states.
 - Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.
 - A visible distinction between fresh data and data older than 30 minutes, kept visible while a refresh is in progress.
 - Clear attribution to Open-Meteo and the CC BY 4.0 data licence.
+- A light, dark and system appearance preference with a warm paper/charcoal palette, persisted locally only as an explicit preference and applied by an early inline script before the application renders, rather than waiting for the application bundle. The interface theme is independent from the provider's day/night value.
 - Responsive, semantic markup for mobile and desktop, keyboard access, focus-preserving refresh and accessible status messages.
 
-There is no polling, persistent cache, service worker, account, analytics or backend.
+There is no polling, persistent weather cache, service worker, account, analytics or backend.
 
 ## Local development
 
@@ -41,6 +42,8 @@ Start the development server:
 npm run dev
 ```
 
+The application and all normal development, test, build and CI commands work without Hallmark. For substantial visual design work, optionally install the pinned repository-local Hallmark skill (kept out of Git) with `npm run setup:hallmark`; see [Agent harness](docs/agent-harness.md#skills) for the pinned upstream source, verification and update procedure. It is never installed automatically by `npm ci`, builds, tests, CI or deployment.
+
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Vite development server. |
@@ -53,6 +56,7 @@ npm run dev
 | `npm run build:app` | Build the production bundle only; CI uses this after its separate type check. |
 | `npm run preview` | Serve the built production bundle locally. |
 | `npm run smoke -- <url>` | Check a deployed page and its static assets. |
+| `npm run setup:hallmark` | Optional pinned installation of the Hallmark design skill into the ignored `.agents/skills/hallmark/` directory. |
 
 `test:e2e` builds the production output and serves it through Vite preview at the `/bbcast/` base path. CI builds once with `build:app` and runs `test:e2e:built` against that same `dist/`. The desktop and mobile Chromium projects intercept weather requests, so tests never call the live API.
 
@@ -125,8 +129,8 @@ Fetching directly from the browser is the smallest viable design for this milest
 
 Data integrity is the highest testing priority. Automated tests show that BBcast represents the source contract correctly; they cannot establish the accuracy of the meteorological model itself.
 
-- **Vitest** covers the complete weather-code map, response validation, independent supplementary units and values, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, location plausibility, request construction, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, Retry-After parsing and deadline expiry, network/HTTP/invalid-JSON failures, timeouts, whole-snapshot replacement and retained data.
-- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, a complete current-weather overview, partial availability, invalid and future data, unrelated locations, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, browser-enforced Retry-After cooldowns, a Retry-After header the browser cannot read, 320/390/1280 px geometry with long Polish descriptions, keyboard refresh with focus retention after success and failure, intentional focus movement during a request, and an assertion that no external host besides Open-Meteo is contacted.
+- **Vitest** covers the complete weather-code map, response validation, independent supplementary units and values, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, location plausibility, request construction, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, Retry-After parsing and deadline expiry, network/HTTP/invalid-JSON failures, timeouts, whole-snapshot replacement, retained data, and the appearance preference including system/light/dark resolution, local storage failures, missing media queries, control semantics, and theme independence from reading state, requests, freshness deadlines, retry cooldowns and focus.
+- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, a complete current-weather overview with label/value/unit/interval associations, partial availability, invalid and future data, unrelated locations, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, browser-enforced Retry-After cooldowns, a Retry-After header the browser cannot read, early theme application before the app renders, rendered palette and `theme-color` agreement while switching light/dark and across reloads, persisted and keyboard-switched themes, system colour-scheme changes including a real system transition ignored by an explicit choice, forced-colors selected-state visibility and focus distinction, no extra requests on theme change, 320/390/1280 px geometry with long Polish descriptions including a 320 px viewport with 125% root text size, keyboard refresh with focus retention after success and failure, intentional focus movement during a request, and an assertion that no external host besides Open-Meteo is contacted.
 
 Time-dependent tests use controlled clocks and explicit request gates instead of sleeps. CI never needs the live weather provider.
 
@@ -172,6 +176,8 @@ Deployment happens only after changes reach `main`. Before the first successful 
 
 BBcast has no accounts, cookies, advertising, analytics or browser geolocation. The only application-initiated external request is the weather request to Open-Meteo. It is sent without credentials, and the response is not rendered as HTML.
 
+The only value BBcast stores in the browser is the optional appearance preference (`system`, `light` or `dark`) under the namespaced `localStorage` key `bbcast:appearance`. It is used only to render the interface theme, is never sent over the network, and the application remains usable with the chosen theme in memory when storage is unavailable, blocked or full. Following the system preference reads `prefers-color-scheme` without storing a resolved theme. Weather readings stay in memory only and are never persisted.
+
 Direct browser requests expose ordinary connection metadata to Open-Meteo, including the user's IP address, browser information and requested coordinates. Open-Meteo acts as an independent data controller and its privacy notice states that webserver logs are retained for up to 90 days. This design does not provide anonymity, and no absolute privacy or security guarantee is claimed.
 
 Current limitations:
@@ -186,6 +192,7 @@ Current limitations:
 - The coordinate check is a plausibility boundary around one fixed point, not a geolocation or meteorological accuracy guarantee.
 - The free API is for non-commercial use and is rate-limited. BBcast handles HTTP 429 and enforces a valid `Retry-After` deadline when the browser exposes it, but cannot guarantee provider availability and never retries automatically.
 - Browser testing uses Chromium only.
+- Theme application is verified by checking the theme attribute and browser metadata before application content appears, and rendered palette/metadata agreement after rendering; it is not a direct measurement of the first painted frame.
 
 ## Keep it simple
 
@@ -195,18 +202,19 @@ The project follows **KISS**, **YAGNI** and the [Just Enough](https://github.com
 
 ## Working with agents
 
-The project uses [OpenCode](https://opencode.ai/) with four specialized agents.
+The project uses [OpenCode](https://opencode.ai/) with five specialized agents.
 
 | Agent | Responsibility |
 | --- | --- |
 | Developer | Plans, implements, coordinates and integrates changes. Owns technical decisions, Git operations, documentation and the final handoff. |
 | Principal | Optional architectural advisor, read-only within the harness configuration. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
+| Designer | Optional visual and UX advisor, read-only within the harness configuration. Inspects rendered screenshots, develops a coherent visual direction, assesses hierarchy, typography, responsiveness, accessibility and interface copy, and reviews implemented designs. Does not implement changes or replace testing and review. |
 | Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
-| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal or developer. |
+| Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal, designer or developer. |
 
 This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
 
-The principal is optional. The developer consults it selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives. There is no mandatory architecture stage: routine fixes, small product changes, tests and documentation proceed directly.
+The principal and designer are optional. The developer consults the principal selectively for significant architectural decisions, new infrastructure or dependencies, persistence or concurrency changes, and other high-impact choices with credible alternatives, and the designer selectively for substantial UI work, redesigns, new screens, important interaction changes and meaningful hierarchy changes. There is no mandatory architecture or design approval stage: routine fixes, small product changes, tests and documentation proceed directly. When installed with `npm run setup:hallmark`, the designer can use the pinned repository-local Hallmark design skill; without it, visual work that does not require Hallmark remains usable and missing Hallmark capabilities are reported honestly.
 
 Detailed role permissions and their limits are in [docs/agent-harness.md](docs/agent-harness.md). Permissions follow the **principle of least privilege** where practical; restricted roles, independent review and approval prompts reduce risk but do not guarantee correctness or provide full system isolation.
 
@@ -249,7 +257,7 @@ cd bbcast
 opencode
 ```
 
-The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the tester, reviewer and optional principal.
+The configuration requires access to OpenCode Go. The developer is the default agent and coordinates the tester, reviewer and optional principal and designer.
 
 Describe a small milestone, for example:
 
@@ -273,13 +281,15 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | --- | --- |
 | [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness and request lifecycle. |
 | [`src/App.tsx`](src/App.tsx) | User interface and Polish copy. |
-| [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Small inline SVG weather-icon families. |
+| [`src/appearance.ts`](src/appearance.ts) | Appearance preference, safe local storage and system colour-scheme handling. |
+| [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Original inline SVG weather-icon families. |
 | [`e2e/`](e2e) | Playwright production-build scenarios. |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Quality checks and GitHub Pages deployment. |
 | [`scripts/smoke-check.mjs`](scripts/smoke-check.mjs) | Bounded post-deployment static-asset check. |
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
 | [AGENTS.md](AGENTS.md) | Development workflow, engineering standards and README guidance. |
 | [Just Enough](.agents/skills/just-enough/SKILL.md) | Evaluating whether complexity is justified. |
+| [Hallmark setup](docs/agent-harness.md#skills) | Optional pinned repository-local design skill (not tracked or bundled). |
 | [Agent harness](docs/agent-harness.md) | Permission model and its limitations. |
 | [PR template](.github/pull_request_template.md) | Reporting changes, evidence and risks. |
 

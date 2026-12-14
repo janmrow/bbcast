@@ -18,7 +18,8 @@
     "test:unit:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "test:e2e:built": "playwright test",
-    "smoke": "node scripts/smoke-check.mjs"
+    "smoke": "node scripts/smoke-check.mjs",
+    "setup:hallmark": "node scripts/setup-hallmark.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

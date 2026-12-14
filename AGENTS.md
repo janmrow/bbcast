@@ -8,6 +8,7 @@ Deliver small, useful vertical slices. Keep code, tests, documentation and tooli
 | --- | --- |
 | **developer** | Primary agent, technical lead, orchestrator and sole Git owner. Plan, design, implement, delegate, integrate and verify. Consult the principal when architectural value justifies it. Own tooling, fixes, branches, staging, commits, documentation and handoff. Push and open PRs only on explicit request. |
 | **principal** | Optional independent architectural advisor, read-only within the harness configuration. Assess the actual need, trade-offs, complexity and cumulative maintenance cost before significant implementation decisions. Suggest simpler viable alternatives. Advisory only: does not implement, approve changes, replace the tester or perform routine final review. |
+| **designer** | Optional independent visual and UX advisor, read-only within the harness configuration. Inspect actual screenshots and rendered UI, develop a coherent visual direction, assess hierarchy, typography, spacing, composition, colour, iconography, responsiveness, accessibility, states and Polish interface copy, and review implemented designs. Challenge unnecessary decoration and generic patterns. Advisory only: does not implement, own Git, approve architecture, sign off tests or perform final technical review. |
 | **tester** | Independent quality engineer. Advise on testability, derive expected behavior from original requirements and source contracts, write and run risk-based tests in permitted paths, and report evidence and defects. Leave test edits unstaged; never edit production code, tooling or Git state, or weaken valid tests to make them pass. |
 | **reviewer** | Independent final reviewer and read-only technical advisor. Review the complete milestone diff, including tests, CI and documentation. Question architectural decisions when warranted, including those discussed with the principal, and may disagree with both principal and developer. Report blocking findings separately from suggestions. |
 
@@ -25,6 +26,14 @@ The principal is optional and advisory. Consult it before substantial implementa
 Provide the requirements, constraints, context, open questions and relevant local files. Request a proportionate response covering the recommendation, important trade-offs, key risks and any simpler viable alternative. Prefer one focused consultation per significant decision; repeat only when new evidence materially changes the decision. Do not consult it for routine fixes, small product changes, ordinary test additions, documentation updates or straightforward implementation choices.
 
 The principal does not own implementation, approve changes, replace the tester or perform routine final review. The developer remains accountable for the final technical decision. Do not routinely involve both the principal and reviewer in the same pre-implementation design discussion; the reviewer remains independent and may disagree.
+
+## Designer consultation
+
+The designer is optional and advisory. Consult it selectively for substantial UI work, new screens, redesigns, important interaction changes, data visualizations and meaningful changes to visual hierarchy. It is not required for routine fixes, backend or API changes, test maintenance, dependency updates or trivial copy edits.
+
+Provide the designer with the product purpose, constraints, relevant source and rendered screenshot evidence (for example Playwright screenshots in an ignored local directory), and the explicit design question. Ask for an independent assessment and, where useful, a small number of meaningfully different visual directions; avoid repeated approval rounds. The designer does not implement changes, own Git, approve architecture, sign off tests or replace final review. The developer remains accountable for implementation and integration, and adopts a coherent direction autonomously when decisions are reversible and in scope.
+
+The Hallmark design skill is optional. Install it repository-locally with `npm run setup:hallmark` when substantial visual work calls for it; see `docs/agent-harness.md`. Ordinary visual reviews and development work must remain usable without Hallmark, and missing Hallmark capabilities must be reported honestly rather than assumed.
 
 ## Subagent delegation and operations
 

@@ -121,21 +121,21 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
     expect(screen.getByText('1,2')).toBeInTheDocument();
     expect(screen.getByText('0,4')).toBeInTheDocument();
     expect(screen.getByText('8,8')).toBeInTheDocument();
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
-    expect(screen.getByText('w ciągu 30 min')).toBeInTheDocument();
-    expect(screen.queryByText('w ciągu 15 min')).not.toBeInTheDocument();
+    expect(screen.getByText('Suma z 30 min przed odczytem')).toBeInTheDocument();
+    expect(screen.queryByText('Suma z 15 min przed odczytem')).not.toBeInTheDocument();
     expect(screen.getByText(SECOND_LABEL)).toBeInTheDocument();
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
-    expect(screen.queryByText('Brak danych o warunkach')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -164,13 +164,13 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Część danych jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane częściowo dostępne. Aktualizuję dane…',
+      'Część danych jest niedostępna. Odświeżanie danych…',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'loading');
 
@@ -179,7 +179,7 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
     });
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
   });
 
@@ -218,22 +218,22 @@ describe('a successful refresh replaces the whole displayed snapshot', () => {
     expect(screen.getByText('2,7')).toBeInTheDocument();
     expect(screen.getByText('17,3')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
-    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
+    expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('5')).toBeInTheDocument();
-    expect(screen.getByText('w ciągu 1 godz.')).toBeInTheDocument();
+    expect(screen.getByText('Suma z 1 godz. przed odczytem')).toBeInTheDocument();
 
     // Nothing of the previous reading may survive the refresh.
     expect(screen.queryByText('-4,5')).not.toBeInTheDocument();
     expect(screen.queryByText('2,7')).not.toBeInTheDocument();
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.queryByText('Burza')).not.toBeInTheDocument();
-    expect(screen.queryByText('w ciągu 15 min')).not.toBeInTheDocument();
+    expect(screen.queryByText('Suma z 15 min przed odczytem')).not.toBeInTheDocument();
     expect(screen.queryByText(FIRST_LABEL)).not.toBeInTheDocument();
     expect(screen.getByText(SECOND_LABEL)).toBeInTheDocument();
 
@@ -254,7 +254,7 @@ describe('a failed refresh retains the previous snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć danych.',
@@ -264,9 +264,9 @@ describe('a failed refresh retains the previous snapshot', () => {
     expect(screen.getByText('-1,2')).toBeInTheDocument();
     expect(screen.getByText('0,2')).toBeInTheDocument();
     expect(screen.getByText('12,6')).toBeInTheDocument();
-    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
+    expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -297,19 +297,19 @@ describe('a failed refresh retains the previous snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć danych.',
     );
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
     expect(screen.queryByText('mm')).not.toBeInTheDocument();
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
-    expect(screen.queryByText(/w ciągu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suma z/)).not.toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane częściowo dostępne.');
+    expect(screen.getByRole('status')).toHaveTextContent('Część danych jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
   });
 
@@ -346,20 +346,20 @@ describe('a failed refresh retains the previous snapshot', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne: odczyt starszy niż 30 minut.',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć danych.',
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane nieaktualne: odczyt starszy niż 30 minut.',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
   });
 
@@ -399,7 +399,7 @@ describe('a failed refresh retains the previous snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć danych.',
@@ -438,9 +438,9 @@ describe('presentation of unavailable and zero values', () => {
     expect(screen.getAllByText('°C')).toHaveLength(2);
     expect(screen.getAllByText('mm')).toHaveLength(1);
     expect(screen.getAllByText('km/h')).toHaveLength(1);
-    expect(screen.getByText('w ciągu 15 min')).toBeInTheDocument();
+    expect(screen.getByText('Suma z 15 min przed odczytem')).toBeInTheDocument();
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
-    expect(screen.queryByText('Brak danych o warunkach')).not.toBeInTheDocument();
+    expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
   });
 
   it('presents an unavailable measurement as an explicit absence without a unit', async () => {
@@ -471,7 +471,7 @@ describe('presentation of unavailable and zero values', () => {
     expect(screen.getAllByText('°C')).toHaveLength(1);
     expect(screen.queryByText('mm')).not.toBeInTheDocument();
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
-    expect(screen.queryByText(/w ciągu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suma z/)).not.toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
@@ -482,8 +482,8 @@ describe('presentation of unavailable and zero values', () => {
 
     render(<App />);
 
-    expect(await screen.findByText('w ciągu 1 godz.')).toBeInTheDocument();
-    expect(screen.queryByText('w ciągu 15 min')).not.toBeInTheDocument();
+    expect(await screen.findByText('Suma z 1 godz. przed odczytem')).toBeInTheDocument();
+    expect(screen.queryByText('Suma z 15 min przed odczytem')).not.toBeInTheDocument();
   });
 
   it('omits the reporting interval when the precipitation amount is unavailable', async () => {
@@ -499,7 +499,7 @@ describe('presentation of unavailable and zero values', () => {
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.queryByText(/w ciągu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Suma z/)).not.toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(1);
   });
 });
@@ -532,7 +532,7 @@ describe('the condition is readable text next to a decorative icon', () => {
 
     const { container } = render(<App />);
 
-    expect(await screen.findByText('Brak danych o warunkach')).toBeInTheDocument();
+    expect(await screen.findByText('Brak opisu pogody')).toBeInTheDocument();
     expect(container.querySelector('svg.weather-icon')).toBeNull();
     expect(screen.queryByText('Bezchmurnie')).not.toBeInTheDocument();
   });

@@ -94,7 +94,7 @@ for (const viewport of VIEWPORTS) {
 
     await page.goto('/bbcast/');
 
-    const condition = page.getByText('Umiarkowane przelotne opady deszczu', { exact: true });
+    const condition = page.getByText('Umiarkowany przelotny deszcz', { exact: true });
     await expect(condition).toBeVisible();
     await expect(page.getByText('-12,4', { exact: true })).toBeVisible();
     await expect(page.getByText('-18,7', { exact: true })).toBeVisible();
@@ -102,7 +102,7 @@ for (const viewport of VIEWPORTS) {
     // Zero measurements are values, not absences.
     await expect(page.getByText('0', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('w ciągu 15 min', { exact: true })).toBeVisible();
+    await expect(page.getByText('Suma z 15 min przed odczytem', { exact: true })).toBeVisible();
 
     const conditionBox = await condition.boundingBox();
     expect(conditionBox).not.toBeNull();
@@ -139,10 +139,10 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/bbcast/');
 
     await expect(page.getByText('-12,4', { exact: true })).toBeVisible();
-    await expect(page.getByText('Brak danych o warunkach', { exact: true })).toBeVisible();
+    await expect(page.getByText('Brak opisu pogody', { exact: true })).toBeVisible();
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(page.getByRole('status')).toHaveText('Dane częściowo dostępne.');
+    await expect(page.getByRole('status')).toHaveText('Część danych jest niedostępna');
 
     expect(await overflowingElements(page)).toEqual([]);
   });
@@ -154,6 +154,6 @@ test('shows the reporting interval sent by the provider', async ({ page }) => {
 
   await page.goto('/bbcast/');
 
-  await expect(page.getByText('w ciągu 1 godz.', { exact: true })).toBeVisible();
-  await expect(page.getByText('w ciągu 15 min', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Suma z 1 godz. przed odczytem', { exact: true })).toBeVisible();
+  await expect(page.getByText('Suma z 15 min przed odczytem', { exact: true })).toHaveCount(0);
 });

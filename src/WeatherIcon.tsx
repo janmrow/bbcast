@@ -15,38 +15,54 @@ interface CelestialProps {
 const CLOUD_PATH = 'M44 26h-3A19 19 0 1 0 23 49h21a12 12 0 0 0 0-23Z';
 
 function Celestial({ isDay, cx, cy, radius }: CelestialProps) {
-  const scale = radius / 10;
+  const rayStart = radius * 1.52;
+  const rayEnd = radius * 1.95;
+  const rays = [0, 45, 90, 135, 180, 225, 270, 315].map((angle) => {
+    const radians = (angle * Math.PI) / 180;
+    const x1 = Math.cos(radians) * rayStart;
+    const y1 = Math.sin(radians) * rayStart;
+    const x2 = Math.cos(radians) * rayEnd;
+    const y2 = Math.sin(radians) * rayEnd;
+    return `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  });
 
   return (
     <g transform={`translate(${cx} ${cy})`}>
       {isDay === false ? (
-        <path d="M4 -11a12 12 0 1 0 10 21A10 10 0 0 1 4 -11Z" transform={`scale(${scale})`} />
+        <path
+          className="icon-fill"
+          d="M5 -12a13 13 0 1 0 11 22A11 11 0 0 1 5 -12Z"
+          transform={`scale(${radius / 10})`}
+        />
       ) : (
         <>
-          <circle r={radius} />
-          {isDay === true ? (
-            <path
-              d="M0 -16v-5M0 16v5M-16 0h-5M16 0h5M-11 -11l-4 -4M11 11l4 4M11 -11l4 -4M-11 11l-4 4"
-              transform={`scale(${scale})`}
-            />
-          ) : null}
+          <circle className="icon-fill" r={radius} />
+          {isDay === true ? <path d={rays.join('')} /> : null}
         </>
       )}
     </g>
   );
 }
 
-function Cloud({ transform, strokeWidth = 2.5 }: { transform?: string; strokeWidth?: number }) {
-  return <path d={CLOUD_PATH} transform={transform} strokeWidth={strokeWidth} />;
+function Cloud({
+  transform,
+  strokeWidth = 2.8,
+}: {
+  transform?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <path className="icon-fill" d={CLOUD_PATH} transform={transform} strokeWidth={strokeWidth} />
+  );
 }
 
 function RainDrops({ long = false }: { long?: boolean }) {
-  const length = long ? 7 : 4;
+  const length = long ? 7.5 : 4.5;
 
   return (
     <>
       {[24, 32, 40].map((x) => (
-        <path key={x} d={`M${x} 49l-2 ${length}`} />
+        <path key={x} d={`M${x} 50l-2 ${length}`} />
       ))}
     </>
   );
@@ -58,7 +74,7 @@ function Snowflakes() {
       {[24, 32, 40].map((x) => (
         <path
           key={x}
-          d={`M${x} 48v8M${x - 3.5} 50l7 4M${x + 3.5} 50l-7 4`}
+          d={`M${x} 48v8M${x - 3.4} 50l6.8 4M${x + 3.4} 50l-6.8 4`}
         />
       ))}
     </>
@@ -78,57 +94,57 @@ export function WeatherIcon({ family, isDay }: WeatherIconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {family === 'clear' ? <Celestial isDay={isDay} cx={32} cy={30} radius={10} /> : null}
+      {family === 'clear' ? <Celestial isDay={isDay} cx={32} cy={32} radius={10} /> : null}
 
       {family === 'partly-cloudy' ? (
         <>
-          <Celestial isDay={isDay} cx={18} cy={20} radius={7} />
-          <Cloud transform="translate(-4 8) scale(0.82)" strokeWidth={3} />
+          <Celestial isDay={isDay} cx={19} cy={19} radius={7} />
+          <Cloud transform="translate(-2 8) scale(0.82)" strokeWidth={3} />
         </>
       ) : null}
 
-      {family === 'cloudy' ? <Cloud transform="translate(0 -4)" /> : null}
+      {family === 'cloudy' ? <Cloud transform="translate(0 -2)" /> : null}
 
       {family === 'fog' ? (
         <>
-          <Cloud transform="translate(0 -7) scale(0.9)" strokeWidth={2.7} />
-          <path d="M16 48h32M20 53h24M16 58h32" />
+          <Cloud transform="translate(0 -7) scale(0.9)" strokeWidth={2.8} />
+          <path d="M16 49h32M20 54h24M16 59h32" />
         </>
       ) : null}
 
       {family === 'drizzle' ? (
         <>
-          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
+          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.8} />
           <RainDrops />
         </>
       ) : null}
 
       {family === 'rain' ? (
         <>
-          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
+          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.8} />
           <RainDrops long />
         </>
       ) : null}
 
       {family === 'freezing' ? (
         <>
-          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
-          <path d="M24 49l-2 7M32 49l-2 7" />
-          <path d="M40 48v8M36.5 50l7 4M43.5 50l-7 4" />
+          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.8} />
+          <path d="M25 50l-1.5 6M33 50l-1.5 6" />
+          <path d="M42 49v8M38.5 51l7 4M45.5 51l-7 4" />
         </>
       ) : null}
 
       {family === 'snow' ? (
         <>
-          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
+          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.8} />
           <Snowflakes />
         </>
       ) : null}
 
       {family === 'thunderstorm' ? (
         <>
-          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.7} />
-          <path d="M34 45l-6 10h5l-2 6 8-10h-5l3-6Z" fill="currentColor" />
+          <Cloud transform="translate(0 -5) scale(0.9)" strokeWidth={2.8} />
+          <path className="icon-solid" d="M35 44l-6.5 11h5.5l-2 7 9-12h-5.5l3-6Z" />
         </>
       ) : null}
     </svg>
