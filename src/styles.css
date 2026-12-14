@@ -208,7 +208,9 @@ summary:focus-visible {
 
 .appearance-options {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: var(--space-2xs);
   padding: var(--space-2xs);
   border: 1px solid var(--line);
@@ -263,6 +265,35 @@ summary:focus-visible {
 @media (pointer: coarse) {
   .appearance-option-label {
     min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .appearance {
+    gap: var(--space-2xs) var(--space-xs);
+  }
+
+  .appearance-label {
+    font-weight: var(--weight-regular);
+  }
+
+  .appearance-options {
+    background: transparent;
+  }
+
+  .appearance-option-label {
+    padding-inline: var(--space-xs);
+  }
+}
+
+@media (max-width: 22rem) {
+  .appearance-options {
+    gap: 0;
+    padding: var(--space-3xs);
+  }
+
+  .appearance-option-label {
+    padding-inline: var(--space-2xs);
   }
 }
 
@@ -436,7 +467,7 @@ main {
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
-  border-block: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 
 .measurement {
@@ -497,7 +528,7 @@ main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-lg);
   padding-block: var(--space-lg);
-  border-block: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 
 .measurement-placeholder {
@@ -512,7 +543,7 @@ main {
   flex-direction: column;
   gap: var(--space-sm);
   align-items: flex-start;
-  padding-top: var(--space-sm);
+  padding-top: var(--space-md);
   border-top: 1px solid var(--line);
 }
 
@@ -774,6 +805,23 @@ main {
 
   .reading--unavailable .reading-condition {
     display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .appearance-option input:checked + .appearance-option-label,
+  .appearance-option:hover input:checked + .appearance-option-label,
+  .appearance-option input:checked:active + .appearance-option-label {
+    background: Highlight;
+    color: HighlightText;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.22em;
+  }
+
+  .appearance-option:has(input:focus-visible) {
+    outline-color: CanvasText;
+    outline-offset: 3px;
   }
 }
 
