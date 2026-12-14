@@ -192,7 +192,7 @@ Current limitations:
 - The coordinate check is a plausibility boundary around one fixed point, not a geolocation or meteorological accuracy guarantee.
 - The free API is for non-commercial use and is rate-limited. BBcast handles HTTP 429 and enforces a valid `Retry-After` deadline when the browser exposes it, but cannot guarantee provider availability and never retries automatically.
 - Browser testing uses Chromium only.
-- Theme application is verified by checking the theme attribute, browser metadata and rendered styles before application content appears; it is not a direct measurement of the first painted frame.
+- Theme application is verified by checking the theme attribute and browser metadata before application content appears, and rendered palette/metadata agreement after rendering; it is not a direct measurement of the first painted frame.
 
 ## Keep it simple
 
