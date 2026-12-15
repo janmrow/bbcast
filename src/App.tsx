@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import './styles.css';
 import { AppearanceControl } from './AppearanceControl';
 import { useAppearance } from './appearance';
@@ -9,113 +8,20 @@ import {
   formatObservedAt,
   formatReportingInterval,
   formatTemperatureValue,
-  formatWarsawTime,
   toIsoTimestamp,
 } from './weather/format';
-import { isWeatherStale, STALE_AFTER_MS } from './weather/freshness';
-import type { WeatherFailure, WeatherReading } from './weather/types';
+import { getWeatherPresentation } from './weather/presentation';
 import { useWeather } from './weather/useWeather';
-
-const CLOCK_TICK_MS = 30_000;
-const MAX_BROWSER_TIMEOUT_MS = 2_147_483_647;
-
-function useNow(reading: WeatherReading | null, retryAt: number | null): number {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
-    const handleVisibilityChange = () => setNow(Date.now());
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reading === null) {
-      return;
-    }
-
-    setNow(Date.now());
-
-    const staleAtMs = reading.observedAtUnixSeconds * 1000 + STALE_AFTER_MS + 1;
-    const delayMs = staleAtMs - Date.now();
-    if (delayMs <= 0) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => setNow(Date.now()), delayMs);
-    return () => window.clearTimeout(timeoutId);
-  }, [reading]);
-
-  useEffect(() => {
-    if (retryAt === null) {
-      return;
-    }
-
-    setNow(Date.now());
-
-    let timeoutId: number | undefined;
-    const scheduleDeadlineUpdate = () => {
-      const remainingMs = retryAt - Date.now();
-      if (remainingMs <= 0) {
-        setNow(Date.now());
-        return;
-      }
-
-      timeoutId = window.setTimeout(
-        () => {
-          if (Date.now() < retryAt) {
-            scheduleDeadlineUpdate();
-            return;
-          }
-          setNow(Date.now());
-        },
-        Math.min(remainingMs, MAX_BROWSER_TIMEOUT_MS),
-      );
-    };
-
-    scheduleDeadlineUpdate();
-    return () => {
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId);
-      }
-    };
-  }, [retryAt]);
-
-  return now;
-}
-
-function describeFailure(failure: WeatherFailure): string {
-  switch (failure.kind) {
-    case 'network':
-      return 'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.';
-    case 'timeout':
-      return 'Pobieranie danych trwało zbyt długo. Spróbuj ponownie.';
-    case 'invalid-data':
-      return 'Nie udało się potwierdzić poprawności danych z Open-Meteo.';
-    case 'http':
-      if (failure.status === 429) {
-        return 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.';
-      }
-      return `Serwer Open-Meteo zwrócił błąd HTTP ${failure.status}. Spróbuj ponownie później.`;
-  }
-}
+import { useWeatherClock } from './weather/useWeatherClock';
 
 function App() {
   const { preference, setPreference } = useAppearance();
   const { reading, failure, isBusy, refresh } = useWeather();
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
-  const now = useNow(reading, retryAt);
-  const stale = reading !== null && isWeatherStale(reading, now);
-  const coolingDown = retryAt !== null && now < retryAt;
-  const isUnavailable = isBusy || coolingDown;
-  const retryNote =
-    retryAt !== null && now < retryAt
-      ? `Możesz spróbować ponownie po godz. ${formatWarsawTime(retryAt)}.`
-      : null;
+  const now = useWeatherClock(reading, retryAt);
+  const presentation = getWeatherPresentation({ reading, failure, isBusy, now });
+  const { isUnavailable, isUnavailableState } = presentation;
+  const { retryNote } = presentation;
 
   const handleRefresh = () => {
     if (isUnavailable) {
@@ -124,52 +30,7 @@ function App() {
     refresh();
   };
 
-  const hasUnavailableSupplementary =
-    reading !== null &&
-    (reading.apparentTemperatureCelsius === null ||
-      reading.precipitation === null ||
-      reading.windSpeedKmh === null ||
-      reading.weatherCode === null);
-
-  let statusText: string;
-  let statusTone: 'error' | 'loading' | 'fresh' | 'partial' | 'stale' | 'muted';
-
-  if (reading === null) {
-    statusText = isBusy ? 'Pobieranie danych…' : 'Brak aktualnych danych';
-    statusTone = isBusy ? 'loading' : 'error';
-  } else if (stale) {
-    statusText = isBusy
-      ? 'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…'
-      : 'Dane są nieaktualne. Mają ponad 30 minut.';
-    statusTone = 'stale';
-  } else if (isBusy) {
-    statusText = hasUnavailableSupplementary
-      ? 'Część danych jest niedostępna. Odświeżanie danych…'
-      : 'Dane aktualne. Odświeżanie danych…';
-    statusTone = 'loading';
-  } else if (hasUnavailableSupplementary) {
-    statusText = 'Część danych jest niedostępna';
-    statusTone = 'partial';
-  } else {
-    statusText = 'Dane aktualne';
-    statusTone = 'fresh';
-  }
-
-  if (failure !== null && reading !== null && statusTone === 'fresh') {
-    statusTone = 'muted';
-  }
-
-  let buttonLabel = 'Odśwież';
-  if (coolingDown) {
-    buttonLabel = 'Poczekaj chwilę…';
-  } else if (isBusy) {
-    buttonLabel = reading === null ? 'Pobieranie…' : 'Odświeżanie…';
-  } else if (failure !== null) {
-    buttonLabel = 'Spróbuj ponownie';
-  }
-
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
-  const isUnavailableState = reading === null && failure !== null;
 
   return (
     <div className="page">
@@ -204,7 +65,7 @@ function App() {
                   <div className="unavailable">
                     <p className="unavailable-title">Nie udało się pobrać danych</p>
                     <p className="unavailable-detail" role="alert">
-                      {describeFailure(failure)}
+                      {presentation.failureMessage}
                     </p>
                     {retryNote !== null ? (
                       <p className="retry-note" id="retry-note">
@@ -306,8 +167,13 @@ function App() {
 
           <div className="provenance">
             <div className="provenance-info">
-              <p className="status" data-tone={statusTone} role="status" aria-live="polite">
-                {statusText}
+              <p
+                className="status"
+                data-tone={presentation.statusTone}
+                role="status"
+                aria-live="polite"
+              >
+                {presentation.statusText}
               </p>
 
               {reading !== null ? (
@@ -327,7 +193,7 @@ function App() {
               aria-disabled={isUnavailable}
               aria-describedby={retryNote !== null ? 'retry-note' : undefined}
             >
-              {buttonLabel}
+              {presentation.buttonLabel}
             </button>
           </div>
         </section>
@@ -335,7 +201,7 @@ function App() {
         {failure !== null && reading !== null ? (
           <p className="notice" role="alert">
             <strong>Nie udało się odświeżyć danych.</strong> Nadal widzisz ostatnie dostępne dane.{' '}
-            {describeFailure(failure)}
+            {presentation.failureMessage}
             {retryNote !== null ? (
               <span className="retry-note" id="retry-note">
                 {retryNote}
