@@ -41,7 +41,6 @@ export function useWeather(): WeatherStateView {
     setState((previous) => ({
       ...previous,
       phase: previous.snapshot === null ? 'loading' : 'refreshing',
-      failure: null,
     }));
 
     const timeoutId = window.setTimeout(() => {

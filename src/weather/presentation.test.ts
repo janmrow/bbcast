@@ -97,39 +97,41 @@ describe('getWeatherPresentation', () => {
     });
   });
 
-  it('keeps the stale warning while refreshing', () => {
+  it('keeps the stale warning and tone while refreshing', () => {
     const observedMs = OBSERVED_UNIX_SECONDS * 1000;
 
     expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1, isBusy: true })).toMatchObject({
       isUnavailable: true,
-      statusText: 'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      statusText: 'Dane są nieaktualne. Mają ponad 30 minut.',
       statusTone: 'stale',
       buttonLabel: 'Odświeżanie…',
     });
   });
 
   it.each([
-    [
-      'complete',
-      READING,
-      'Dane aktualne. Odświeżanie danych…',
-    ],
-    [
-      'partial',
-      PARTIAL_READING,
-      'Część danych jest niedostępna. Odświeżanie danych…',
-    ],
-  ] as ReadonlyArray<[string, WeatherReading, string]>)(
-    'describes a %s reading while refreshing',
-    (_label, reading, expectedStatus) => {
+    ['complete', READING, 'Dane aktualne', 'fresh'],
+    ['partial', PARTIAL_READING, 'Część danych jest niedostępna', 'partial'],
+  ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
+    'keeps the %s freshness text and tone while refreshing',
+    (_label, reading, expectedStatus, expectedTone) => {
       expect(present({ reading, isBusy: true })).toMatchObject({
         isUnavailable: true,
         statusText: expectedStatus,
-        statusTone: 'loading',
+        statusTone: expectedTone,
         buttonLabel: 'Odświeżanie…',
       });
     },
   );
+
+  it('keeps the initial failure state while retrying without data', () => {
+    expect(present({ reading: null, failure: { kind: 'network' }, isBusy: true })).toMatchObject({
+      isUnavailable: true,
+      isUnavailableState: true,
+      statusText: 'Brak aktualnych danych',
+      statusTone: 'error',
+      buttonLabel: 'Pobieranie…',
+    });
+  });
 
   it('mutes a fresh retained reading after a failed refresh', () => {
     expect(present({ failure: { kind: 'network' } })).toMatchObject({

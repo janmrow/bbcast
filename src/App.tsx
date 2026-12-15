@@ -11,7 +11,6 @@ import {
   formatTemperatureValue,
   toIsoTimestamp,
 } from './weather/format';
-import { isWeatherStale } from './weather/freshness';
 import { getWeatherPresentation } from './weather/presentation';
 import { useWeather } from './weather/useWeather';
 import { useWeatherClock } from './weather/useWeatherClock';
@@ -34,7 +33,6 @@ function App() {
   };
 
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
-  const isStale = reading !== null && isWeatherStale(reading, now);
 
   return (
     <div className="page">
@@ -215,12 +213,7 @@ function App() {
         ) : null}
 
         {snapshot !== null ? (
-          <HourlyForecast
-            hourly={snapshot.hourly}
-            nowMs={now}
-            isStale={isStale}
-            refreshFailed={failure !== null}
-          />
+          <HourlyForecast hourly={snapshot.hourly} nowMs={now} />
         ) : null}
 
         <details className="about">

@@ -28,20 +28,9 @@ function point(
 
 function renderForecast(
   hourly: readonly HourlyForecastPoint[] | null,
-  overrides: Partial<{
-    nowMs: number;
-    isStale: boolean;
-    refreshFailed: boolean;
-  }> = {},
+  overrides: Partial<{ nowMs: number }> = {},
 ) {
-  return render(
-    <HourlyForecast
-      hourly={hourly}
-      nowMs={overrides.nowMs ?? NOW_MS}
-      isStale={overrides.isStale ?? false}
-      refreshFailed={overrides.refreshFailed ?? false}
-    />,
-  );
+  return render(<HourlyForecast hourly={hourly} nowMs={overrides.nowMs ?? NOW_MS} />);
 }
 
 describe('HourlyForecast', () => {
@@ -196,13 +185,6 @@ describe('HourlyForecast', () => {
     expect(within(rows[1]).getByText('02:30')).toBeInTheDocument();
     expect(within(rows[0]).getByText('czas letni')).toBeInTheDocument();
     expect(within(rows[1]).getByText('czas zimowy')).toBeInTheDocument();
-  });
-
-  it('marks stale or retained forecasts as not refreshed', () => {
-    renderForecast([point(HOUR_13_WARSAW)], { isStale: true });
-    expect(
-      screen.getByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
-    ).toBeInTheDocument();
   });
 
   it('keeps long Polish condition descriptions intact', () => {

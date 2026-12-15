@@ -170,8 +170,40 @@ describe('forecast integration with the weather snapshot', () => {
     );
     expect(screen.getByText('Słabe opady śniegu')).toBeInTheDocument();
     expect(
-      screen.getByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Prognoza nie została odświeżona/),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an old current reading warning separate from a successfully refreshed forecast', async () => {
+    const staleObservedSeconds = OBSERVED_UNIX_SECONDS - 31 * 60;
+    const { fetchMock } = stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        callCount === 1
+          ? payloadWith([
+              { at: HOUR_13_WARSAW, temperature: -2, code: 71, probability: 40 },
+            ])
+          : payloadWith(
+              [
+                { at: HOUR_15_WARSAW, temperature: -5, code: 3, probability: 10 },
+              ],
+              { time: staleObservedSeconds, temperature_2m: 3.1 },
+            ),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(await screen.findByText('3,1')).toBeInTheDocument();
+    expect(await screen.findByText('15:00')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane są nieaktualne. Mają ponad 30 minut.',
+    );
+    expect(screen.queryByText(/Prognoza nie została odświeżona/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -212,7 +244,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the retained forecast marked as not refreshed while only the current reading is stale', async () => {
+  it('keeps current-reading staleness scoped without claiming the forecast failed to refresh', async () => {
     const { fetchMock } = stubFetch(async () =>
       createResponse(
         payloadWith([
@@ -228,7 +260,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(freshRows).toHaveLength(2);
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(
-      screen.queryByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
+      screen.queryByText(/Prognoza nie została odświeżona/),
     ).not.toBeInTheDocument();
 
     // Past the 30-minute freshness boundary, evaluated by the existing clock.
@@ -241,8 +273,8 @@ describe('forecast integration with the weather snapshot', () => {
       'Dane są nieaktualne. Mają ponad 30 minut.',
     );
     expect(
-      screen.getByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Prognoza nie została odświeżona/),
+    ).not.toBeInTheDocument();
 
     // The forecast keeps its own hours and values beside the stale status.
     const retainedRows = screen.getAllByRole('listitem');

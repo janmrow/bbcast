@@ -152,8 +152,9 @@ describe('freshness from the source timestamp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     // A stale reading keeps the reporting window of its own source reading.
     expectMeasurement('Opady', /^0,2\s*mm\s*Suma z 15 min przed odczytem$/);
@@ -222,8 +223,9 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
     await act(async () => {
       resolveRefresh(

@@ -14,16 +14,9 @@ import type { HourlyForecast as HourlyForecastPoint } from './weather/types';
 interface HourlyForecastProps {
   hourly: readonly HourlyForecastPoint[] | null;
   nowMs: number;
-  isStale: boolean;
-  refreshFailed: boolean;
 }
 
-export function HourlyForecast({
-  hourly,
-  nowMs,
-  isStale,
-  refreshFailed,
-}: HourlyForecastProps) {
+export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
   const upcoming = selectUpcomingHourlyForecast(hourly, nowMs);
   const timeLabels = upcoming.map((point) => formatHourlyTime(point.atUnixSeconds));
   const duplicateTimes = new Set(
@@ -46,12 +39,6 @@ export function HourlyForecast({
         </p>
       ) : (
         <>
-          {isStale || refreshFailed ? (
-            <p className="forecast-note">
-              Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.
-            </p>
-          ) : null}
-
           <div className="forecast-head" aria-hidden="true">
             <span>Godzina</span>
             <span>Temperatura</span>

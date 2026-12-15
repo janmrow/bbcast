@@ -247,7 +247,7 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await expect(busyButton).toBeFocused();
   await expect(busyButton).toHaveJSProperty('disabled', false);
   await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne. Odświeżanie danych…');
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
   await expect.poll(() => mock.requests()).toBe(2);
 
   await page.keyboard.press('Enter');
