@@ -32,6 +32,28 @@ function hourlyPayload(overrides: Record<string, unknown> = {}): Record<string, 
   };
 }
 
+/**
+ * Builds parallel hourly arrays whose length matches any supplied `time`
+ * value, so a malformed timestamp case isolates only the timestamp defect and
+ * leaves every other input valid.
+ */
+function hourlyWithTimes(
+  times: unknown,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const length = Array.isArray(times) ? times.length : 0;
+  const repeat = (value: unknown) => Array.from({ length }, () => value);
+
+  return {
+    time: times,
+    temperature_2m: repeat(2.4),
+    weather_code: repeat(61),
+    precipitation_probability: repeat(40),
+    is_day: repeat(1),
+    ...overrides,
+  };
+}
+
 function parseHourly(
   hourly: unknown,
   options: WeatherPayloadOptions = {},
@@ -116,28 +138,33 @@ describe('hourly forecast parsing', () => {
     },
   );
 
-  const malformedTimeCases: ReadonlyArray<[string, Record<string, unknown>]> = [
-    ['missing', {}],
-    ['not an array', { time: 'not-a-list' }],
-    ['empty', { time: [] }],
-    ['string timestamp', { time: ['2026-01-15T12:00'] }],
-    ['fractional timestamp', { time: [HOUR_13_WARSAW + 0.5] }],
-    ['NaN timestamp', { time: [Number.NaN] }],
-    ['infinite timestamp', { time: [Number.POSITIVE_INFINITY] }],
-    ['unrepresentable timestamp', { time: [8_640_000_000_001] }],
-    ['duplicate timestamp', { time: [HOUR_13_WARSAW, HOUR_13_WARSAW] }],
-    ['descending timestamps', { time: [HOUR_13_WARSAW + 3600, HOUR_13_WARSAW] }],
+  const malformedTimeCases: ReadonlyArray<[string, () => Record<string, unknown>]> = [
+    [
+      'missing',
+      () => {
+        const hourly = hourlyWithTimes([HOUR_13_WARSAW]);
+        delete hourly.time;
+        return hourly;
+      },
+    ],
+    ['not an array', () => hourlyWithTimes('not-a-list')],
+    ['empty', () => hourlyWithTimes([])],
+    ['string timestamp', () => hourlyWithTimes(['2026-01-15T12:00'])],
+    ['fractional timestamp', () => hourlyWithTimes([HOUR_13_WARSAW + 0.5])],
+    ['NaN timestamp', () => hourlyWithTimes([Number.NaN])],
+    ['infinite timestamp', () => hourlyWithTimes([Number.POSITIVE_INFINITY])],
+    ['unrepresentable timestamp', () => hourlyWithTimes([8_640_000_000_001])],
+    ['duplicate timestamp', () => hourlyWithTimes([HOUR_13_WARSAW, HOUR_13_WARSAW])],
+    [
+      'descending timestamps',
+      () => hourlyWithTimes([HOUR_13_WARSAW + 3600, HOUR_13_WARSAW]),
+    ],
   ];
 
   it.each(malformedTimeCases)(
     'marks the whole hourly section unavailable for %s timestamps',
-    (_label, override) => {
-      const hourly = { ...hourlyPayload(), ...override };
-      if (_label === 'missing') {
-        delete hourly.time;
-      }
-
-      expect(parseHourly(hourly)).toMatchObject({
+    (_label, buildHourly) => {
+      expect(parseHourly(buildHourly())).toMatchObject({
         current: { temperatureCelsius: 2.4 },
         hourly: null,
       });

@@ -72,7 +72,7 @@ export function hourlyForecast(points: readonly ForecastPoint[]): Record<string,
     temperature_2m: points.map((point) => point.temperature),
     weather_code: points.map((point) => point.code),
     precipitation_probability: points.map((point) => point.probability),
-    is_day: points.map((point) => point.isDay ?? 1),
+    is_day: points.map((point) => (point.isDay === undefined ? 1 : point.isDay)),
   };
 }
 
