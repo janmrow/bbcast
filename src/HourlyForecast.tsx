@@ -59,7 +59,7 @@ export function HourlyForecast({
             <span>Szansa opadów</span>
           </div>
 
-          <ol className="forecast-list">
+          <ol className="forecast-list" role="list">
             {upcoming.map((point, index) => {
               const timeLabel = timeLabels[index];
               const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);

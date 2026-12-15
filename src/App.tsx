@@ -251,7 +251,7 @@ function App() {
               Dane starsze niż 30 minut oznaczamy jako nieaktualne. Prognoza obejmuje najbliższe
               godziny i poszczególne godziny znikają z listy, gdy ich czas minie. Możesz odświeżyć
               dane ręcznie. Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne
-              dane, ale prognoza nie zostanie odświeżona.
+              dane, ale prognoza nie zostanie&nbsp;odświeżona.
             </p>
           </div>
         </details>
