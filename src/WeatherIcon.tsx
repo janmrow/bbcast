@@ -3,6 +3,7 @@ import type { WeatherIconFamily } from './weather/conditions';
 interface WeatherIconProps {
   family: WeatherIconFamily;
   isDay: boolean | null;
+  compact?: boolean;
 }
 
 interface CelestialProps {
@@ -81,10 +82,10 @@ function Snowflakes() {
   );
 }
 
-export function WeatherIcon({ family, isDay }: WeatherIconProps) {
+export function WeatherIcon({ family, isDay, compact = false }: WeatherIconProps) {
   return (
     <svg
-      className="weather-icon"
+      className={compact ? 'weather-icon weather-icon--compact' : 'weather-icon'}
       viewBox="0 0 64 64"
       aria-hidden="true"
       focusable="false"

@@ -680,6 +680,164 @@ main {
   font-weight: var(--weight-medium);
 }
 
+.forecast {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--line);
+}
+
+.forecast-heading {
+  margin: 0 0 var(--space-sm);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+}
+
+.forecast-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.forecast-note {
+  margin: 0 0 var(--space-sm);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.forecast-head {
+  display: none;
+}
+
+.forecast-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forecast-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    "time temp chance"
+    "condition condition condition";
+  column-gap: var(--space-xs);
+  row-gap: var(--space-xs);
+  align-items: start;
+  min-width: 0;
+  padding-block: var(--space-sm);
+}
+
+.forecast-row + .forecast-row {
+  border-top: 1px solid var(--line);
+}
+
+.forecast-time {
+  grid-area: time;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.forecast-time time {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.forecast-day,
+.forecast-zone {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: 1.2;
+}
+
+.forecast-temp {
+  grid-area: temp;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.forecast-unit {
+  margin-left: 0.16em;
+  color: var(--muted);
+  font-size: 0.72em;
+  font-weight: var(--weight-regular);
+}
+
+.forecast-condition {
+  grid-area: condition;
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.forecast-condition-text {
+  min-width: 0;
+}
+
+.weather-icon--compact {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.forecast-probability {
+  grid-area: chance;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.forecast-prob-label {
+  margin-right: var(--space-2xs);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.forecast-unavailable {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  white-space: normal;
+}
+
 .about {
   margin-top: var(--space-lg);
   padding-top: var(--space-md);
@@ -806,6 +964,48 @@ main {
   .reading--unavailable .reading-condition {
     display: none;
   }
+
+  .forecast-heading {
+    font-size: var(--text-lg);
+  }
+
+  .forecast-head {
+    display: grid;
+    grid-template-columns: 5.5rem 6.5rem minmax(0, 1fr) 8rem;
+    gap: var(--space-sm);
+    align-items: baseline;
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 1.3;
+  }
+
+  .forecast-head span {
+    white-space: nowrap;
+  }
+
+  .forecast-head span:nth-child(2),
+  .forecast-head span:nth-child(4) {
+    text-align: right;
+  }
+
+  .forecast-row {
+    grid-template-columns: 5.5rem 6.5rem minmax(0, 1fr) 8rem;
+    grid-template-areas: "time temp condition chance";
+    column-gap: var(--space-sm);
+    row-gap: 0;
+    align-items: center;
+  }
+
+  .forecast-temp {
+    font-size: var(--text-lg);
+  }
+
+  .forecast-prob-label {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {
@@ -822,6 +1022,14 @@ main {
   .appearance-option:has(input:focus-visible) {
     outline-color: CanvasText;
     outline-offset: 3px;
+  }
+
+  .weather-icon {
+    color: CanvasText;
+  }
+
+  .weather-icon .icon-fill {
+    fill: Canvas;
   }
 }
 
