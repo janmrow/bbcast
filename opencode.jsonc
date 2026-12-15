@@ -224,6 +224,8 @@
         { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
         { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
         { "action": "edit", "resource": "tests/*", "effect": "allow" },
+        { "action": "edit", "resource": "src/test/*", "effect": "allow" },
+        { "action": "edit", "resource": "e2e/support/*", "effect": "allow" },
         { "action": "edit", "resource": "*.test.*", "effect": "allow" },
         { "action": "edit", "resource": "*.spec.*", "effect": "allow" },
         { "action": "shell", "resource": "npm run test:unit *", "effect": "allow" },
