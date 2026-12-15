@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { DARK_SCHEME_QUERY } from './appearance';
+import { installStorage, installSystemAppearance } from './test/appearance';
+import { createResponse, stubFetch } from './test/http';
+import { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload } from './test/weatherFixtures';
 
 /**
  * Behavioural coverage of the appearance preference inside the running app.
@@ -13,157 +15,11 @@ import { DARK_SCHEME_QUERY } from './appearance';
  * or missing, and a theme that never interferes with the weather reading,
  * its freshness, its retry deadline or the user's focus.
  */
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
+const NOW_MS = FIXED_NOW_MS;
+const OBSERVED_SECONDS = OBSERVED_UNIX_SECONDS;
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
-const GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
 const APPEARANCE_STORAGE_KEY = 'bbcast:appearance';
-
-function weatherPayload(current: Record<string, unknown> = {}): unknown {
-  return {
-    ...GRID_POINT,
-    current_units: {
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      interval: 'seconds',
-      is_day: '',
-    },
-    current: {
-      temperature_2m: 2.4,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
-      time: OBSERVED_SECONDS,
-      interval: 900,
-      ...current,
-    },
-  };
-}
-
-function createResponse(
-  body: unknown,
-  status = 200,
-  headers: Record<string, string> = {},
-): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: {
-      get: (name: string) => headers[name.toLowerCase()] ?? null,
-    },
-    json: async () => body,
-  } as unknown as Response;
-}
-
-interface FetchCall {
-  signal: AbortSignal | undefined;
-}
-
-function stubFetch(
-  handler: (requestCount: number, call: FetchCall) => Promise<Response>,
-): { fetchMock: ReturnType<typeof vi.fn<typeof fetch>>; calls: FetchCall[] } {
-  const calls: FetchCall[] = [];
-  const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
-    const call: FetchCall = { signal: init?.signal ?? undefined };
-    calls.push(call);
-    return handler(calls.length, call);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, calls };
-}
-
-interface SystemAppearance {
-  setPrefersDark: (prefersDark: boolean) => void;
-  restore: () => void;
-}
-
-/**
- * Replaces `window.matchMedia` with a controllable colour-scheme query. The
- * query stays observable for the whole test, so a change emitted later is
- * delivered to the application exactly like a real system change.
- */
-function installSystemAppearance(prefersDark: boolean): SystemAppearance {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
-  let matches = prefersDark;
-
-  const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    writable: true,
-    value: (query: string): MediaQueryList =>
-      ({
-        media: query,
-        get matches() {
-          return matches;
-        },
-        onchange: null,
-        addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-          listeners.add(listener);
-        },
-        removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-          listeners.delete(listener);
-        },
-        addListener: (listener: (event: MediaQueryListEvent) => void) => {
-          listeners.add(listener);
-        },
-        removeListener: (listener: (event: MediaQueryListEvent) => void) => {
-          listeners.delete(listener);
-        },
-        dispatchEvent: () => false,
-      }) as unknown as MediaQueryList,
-  });
-
-  return {
-    setPrefersDark(next: boolean) {
-      matches = next;
-      const event = { matches: next, media: DARK_SCHEME_QUERY } as MediaQueryListEvent;
-      for (const listener of [...listeners]) {
-        listener(event);
-      }
-    },
-    restore() {
-      if (originalDescriptor !== undefined) {
-        Object.defineProperty(window, 'matchMedia', originalDescriptor);
-      }
-    },
-  };
-}
-
-/**
- * Replaces `window.localStorage`. `null` simulates a browser that refuses to
- * expose storage at all, which throws on property access.
- */
-function installStorage(replacement: Storage | null): () => void {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
-
-  if (replacement === null) {
-    Object.defineProperty(window, 'localStorage', {
-      configurable: true,
-      get() {
-        throw new DOMException('The operation is insecure.', 'SecurityError');
-      },
-    });
-  } else {
-    Object.defineProperty(window, 'localStorage', {
-      configurable: true,
-      writable: true,
-      value: replacement,
-    });
-  }
-
-  return () => {
-    if (originalDescriptor !== undefined) {
-      Object.defineProperty(window, 'localStorage', originalDescriptor);
-    }
-  };
-}
 
 const restores: Array<() => void> = [];
 
@@ -373,7 +229,7 @@ describe('the appearance preference in the running app', () => {
 
     const staleSource = OBSERVED_SECONDS - Math.floor(THIRTY_MINUTES_MS / 1000) - 60;
     const { fetchMock } = stubFetch(async () =>
-      createResponse(weatherPayload({ time: staleSource })),
+      createResponse(weatherPayload({ current: { time: staleSource } })),
     );
 
     render(<App />);
@@ -391,7 +247,7 @@ describe('the appearance preference in the running app', () => {
     restores.push(installSystemAppearance(false).restore);
 
     let resolveRefresh: ((response: Response) => void) | undefined;
-    const { fetchMock, calls } = stubFetch((requestCount) => {
+    const { fetchMock, calls } = stubFetch((_input, _init, requestCount) => {
       if (requestCount === 1) {
         return Promise.resolve(createResponse(weatherPayload()));
       }
@@ -413,7 +269,7 @@ describe('the appearance preference in the running app', () => {
     expect(calls[1]?.signal?.aborted).toBe(false);
 
     await act(async () => {
-      resolveRefresh?.(createResponse(weatherPayload({ temperature_2m: 3.1 })));
+      resolveRefresh?.(createResponse(weatherPayload({ current: { temperature_2m: 3.1 } })));
     });
 
     expect(screen.getByText('3,1')).toBeInTheDocument();
@@ -424,7 +280,7 @@ describe('the appearance preference in the running app', () => {
     restores.push(installSystemAppearance(false).restore);
 
     const { fetchMock } = stubFetch(async () =>
-      createResponse(null, 429, { 'retry-after': '60' }),
+      createResponse(null, { status: 429, headers: { 'retry-after': '60' } }),
     );
 
     render(<App />);
@@ -497,7 +353,7 @@ describe('the appearance preference in the running app', () => {
   it('keeps the interface theme independent of the provider day and night value', async () => {
     restores.push(installSystemAppearance(false).restore);
 
-    stubFetch(async () => createResponse(weatherPayload({ is_day: 0 })));
+    stubFetch(async () => createResponse(weatherPayload({ current: { is_day: 0 } })));
 
     render(<App />);
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();

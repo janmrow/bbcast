@@ -1,103 +1,18 @@
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { overflowingElements } from './geometry';
+import { expect, test } from '@playwright/test';
+import { overflowingElements } from './support/geometry';
+import {
+  FIXED_NOW,
+  fulfillWeather,
+  measurement,
+  mockWeather,
+  setupWeatherPage,
+  weatherPayload,
+} from './support/weather';
 
-const API_URL = 'https://api.open-meteo.com/**';
-const FIXED_NOW = new Date('2026-01-15T11:35:00Z');
-const OBSERVED_SECONDS = Math.floor(Date.parse('2026-01-15T11:30:00Z') / 1000);
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 
-interface WeatherPayloadOptions {
-  temperature?: number | null;
-  observedAtSeconds?: number;
-  latitude?: number;
-  longitude?: number;
-  current?: Record<string, unknown>;
-  units?: Record<string, unknown>;
-}
-
-function weatherPayload({
-  temperature = 2.4,
-  observedAtSeconds = OBSERVED_SECONDS,
-  latitude = 49.81663,
-  longitude = 19.039642,
-  current = {},
-  units = {},
-}: WeatherPayloadOptions = {}): unknown {
-  return {
-    latitude,
-    longitude,
-    timezone: 'Europe/Warsaw',
-    current_units: {
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      interval: 'seconds',
-      is_day: '',
-      ...units,
-    },
-    current: {
-      temperature_2m: temperature,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
-      time: observedAtSeconds,
-      interval: 900,
-      ...current,
-    },
-  };
-}
-
-async function fulfillWeather(
-  route: Route,
-  payload: unknown,
-  status = 200,
-  headers: Record<string, string> = {},
-): Promise<void> {
-  await route.fulfill({
-    status,
-    contentType: 'application/json',
-    headers: {
-      'access-control-allow-origin': '*',
-      ...headers,
-    },
-    body: JSON.stringify(payload),
-  });
-}
-
-interface WeatherMock {
-  requests: () => number;
-}
-
-async function mockWeather(
-  page: Page,
-  handler: (route: Route, requestCount: number) => Promise<void>,
-): Promise<WeatherMock> {
-  let requestCount = 0;
-
-  await page.route(API_URL, async (route) => {
-    requestCount += 1;
-    await handler(route, requestCount);
-  });
-
-  return { requests: () => requestCount };
-}
-
-function measurement(page: Page, label: string): Locator {
-  return page
-    .getByRole('term')
-    .filter({ hasText: label })
-    .locator('xpath=..')
-    .getByRole('definition');
-}
-
 test.beforeEach(async ({ page }) => {
-  await page.clock.install({ time: FIXED_NOW });
-  // Safety net: an unmocked weather request fails instead of reaching the live API.
-  await page.route(API_URL, (route) => route.abort('failed'));
+  await setupWeatherPage(page);
 });
 
 test('renders a complete current-weather reading and its Europe/Warsaw timestamp', async ({
@@ -151,12 +66,16 @@ test('transitions from loading to a valid result', async ({ page }) => {
 });
 
 test('does not turn invalid data into a temperature', async ({ page }) => {
-  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload({ temperature: null })));
+  await mockWeather(page, (route) =>
+    fulfillWeather(route, weatherPayload({ current: { temperature_2m: null } })),
+  );
 
   await page.goto('/bbcast/');
 
   await expect(page.getByText('Nie udało się pobrać danych')).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Nie udało się potwierdzić poprawności danych z Open-Meteo');
+  await expect(page.getByRole('alert')).toContainText(
+    'Nie udało się potwierdzić poprawności danych z Open-Meteo',
+  );
   await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Brak aktualnych danych');
 });
@@ -165,14 +84,20 @@ test('rejects a reading returned for a clearly different location', async ({ pag
   await mockWeather(page, (route) =>
     fulfillWeather(
       route,
-      weatherPayload({ temperature: 9.9, latitude: 52.2297, longitude: 21.0122 }),
+      weatherPayload({
+        latitude: 52.2297,
+        longitude: 21.0122,
+        current: { temperature_2m: 9.9 },
+      }),
     ),
   );
 
   await page.goto('/bbcast/');
 
   await expect(page.getByText('Nie udało się pobrać danych')).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Nie udało się potwierdzić poprawności danych z Open-Meteo');
+  await expect(page.getByRole('alert')).toContainText(
+    'Nie udało się potwierdzić poprawności danych z Open-Meteo',
+  );
   await expect(page.getByText('9,9', { exact: true })).toHaveCount(0);
   await expect(page.getByText('°C', { exact: true })).toHaveCount(0);
 });
@@ -180,7 +105,7 @@ test('rejects a reading returned for a clearly different location', async ({ pag
 test('rejects a materially future weather timestamp', async ({ page }) => {
   const futureSeconds = Math.floor(FIXED_NOW.getTime() / 1000) + 2 * 60 * 60;
   await mockWeather(page, (route) =>
-    fulfillWeather(route, weatherPayload({ observedAtSeconds: futureSeconds })),
+    fulfillWeather(route, weatherPayload({ current: { time: futureSeconds } })),
   );
 
   await page.goto('/bbcast/');
@@ -195,7 +120,7 @@ test('recovers from an error through manual retry', async ({ page }) => {
       await fulfillWeather(route, { error: true }, 503);
       return;
     }
-    await fulfillWeather(route, weatherPayload({ temperature: -5.2 }));
+    await fulfillWeather(route, weatherPayload({ current: { temperature_2m: -5.2 } }));
   });
 
   await page.goto('/bbcast/');
@@ -256,7 +181,9 @@ test('serializes repeated refresh interactions into one active request', async (
   const mock = await mockWeather(page, (route, requestCount) =>
     fulfillWeather(
       route,
-      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+      weatherPayload({
+        current: { temperature_2m: requestCount === 1 ? 2.4 : 3.1 },
+      }),
     ),
   );
 
@@ -285,7 +212,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
       });
       return;
     }
-    await fulfillWeather(route, weatherPayload({ temperature: 3.3 }));
+    await fulfillWeather(route, weatherPayload({ current: { temperature_2m: 3.3 } }));
   });
 
   await page.goto('/bbcast/');
@@ -330,7 +257,7 @@ test('allows an immediate retry when the browser cannot read Retry-After', async
       await fulfillWeather(route, { error: true }, 429, { 'retry-after': '300' });
       return;
     }
-    await fulfillWeather(route, weatherPayload({ temperature: 4.1 }));
+    await fulfillWeather(route, weatherPayload({ current: { temperature_2m: 4.1 } }));
   });
 
   await page.goto('/bbcast/');
@@ -382,8 +309,8 @@ for (const viewport of [
       fulfillWeather(
         route,
         weatherPayload({
-          temperature: -12.4,
           current: {
+            temperature_2m: -12.4,
             apparent_temperature: -18.7,
             weather_code: 81,
             precipitation: 1.8,
@@ -418,7 +345,7 @@ test('keeps a valid core visible when supplementary values are unavailable', asy
           weather_code: 4,
           is_day: 3,
         },
-        units: {
+        currentUnits: {
           apparent_temperature: '°F',
           precipitation: 'inch',
           wind_speed_10m: 'm/s',
@@ -500,7 +427,9 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
     }
     await fulfillWeather(
       route,
-      weatherPayload({ temperature: requestCount === 1 ? 2.4 : 3.1 }),
+      weatherPayload({
+        current: { temperature_2m: requestCount === 1 ? 2.4 : 3.1 },
+      }),
     );
   });
 

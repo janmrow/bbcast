@@ -4,32 +4,14 @@ import {
   WEATHER_REFERENCE_LOCATION,
 } from './location';
 import { InvalidWeatherDataError, parseWeatherResponse } from './parse';
+import {
+  FIXED_NOW_MS as NOW_MS,
+  NEARBY_GRID_POINT,
+  OBSERVED_UNIX_SECONDS as OBSERVED_SECONDS,
+  weatherPayload,
+} from '../test/weatherFixtures';
 
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
-const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
-
-const VALID_CURRENT = {
-  temperature_2m: 2.4,
-  apparent_temperature: -1.2,
-  weather_code: 61,
-  precipitation: 0.2,
-  wind_speed_10m: 12.6,
-  is_day: 1,
-  time: OBSERVED_SECONDS,
-  interval: 900,
-};
-
-const VALID_UNITS = {
-  temperature_2m: '°C',
-  apparent_temperature: '°C',
-  weather_code: 'wmo code',
-  precipitation: 'mm',
-  wind_speed_10m: 'km/h',
-  interval: 'seconds',
-  is_day: '',
-};
 
 const EXPECTED_READING = {
   temperatureCelsius: 2.4,
@@ -42,11 +24,11 @@ const EXPECTED_READING = {
 };
 
 function makeCurrent(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...VALID_CURRENT, ...overrides };
+  return weatherPayload({ current: overrides }).current as Record<string, unknown>;
 }
 
 function makeUnits(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { ...VALID_UNITS, ...overrides };
+  return weatherPayload({ currentUnits: overrides }).current_units as Record<string, unknown>;
 }
 
 function makePayload(
@@ -138,11 +120,11 @@ describe('parseWeatherResponse', () => {
     ['null payload', null],
     ['array payload', []],
     ['string payload', '{"current":{}}'],
-    ['missing current', { ...NEARBY_GRID_POINT, current_units: VALID_UNITS }],
-    ['null current', { ...NEARBY_GRID_POINT, current: null, current_units: VALID_UNITS }],
-    ['array current', { ...NEARBY_GRID_POINT, current: [], current_units: VALID_UNITS }],
-    ['missing units', { ...NEARBY_GRID_POINT, current: makeCurrent() }],
-    ['null units', { ...NEARBY_GRID_POINT, current: makeCurrent(), current_units: null }],
+    ['missing current', weatherPayload({ omit: { top: ['current'] } })],
+    ['null current', weatherPayload({ current: null })],
+    ['array current', weatherPayload({ current: [] })],
+    ['missing units', weatherPayload({ omit: { top: ['current_units'] } })],
+    ['null units', weatherPayload({ currentUnits: null })],
   ])('rejects invalid response structure: %s', (_label, payload) => {
     expect(() => parseWeatherResponse(payload, NOW_MS)).toThrow(InvalidWeatherDataError);
   });
@@ -199,7 +181,7 @@ describe('parseWeatherResponse', () => {
         {
           ...gridPoint,
           timezone: 'Europe/Warsaw',
-          current_units: { ...VALID_UNITS, time: 'unixtime' },
+          current_units: { ...makeUnits(), time: 'unixtime' },
           current: { ...makeCurrent(), interval: 900 },
         },
         NOW_MS,

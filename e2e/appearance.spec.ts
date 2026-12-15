@@ -1,5 +1,11 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
-import { overflowingElements } from './geometry';
+import { expect, test, type Page } from '@playwright/test';
+import { overflowingElements } from './support/geometry';
+import {
+  fulfillWeather,
+  mockWeather,
+  setupWeatherPage,
+  weatherPayload,
+} from './support/weather';
 
 /**
  * Production-build scenarios for the appearance preference: the theme is
@@ -8,51 +14,8 @@ import { overflowingElements } from './geometry';
  * survives a reload and no extra request leaves the browser when the theme
  * changes.
  */
-const API_URL = 'https://api.open-meteo.com/**';
-const FIXED_NOW = new Date('2026-01-15T11:35:00Z');
-const OBSERVED_SECONDS = Math.floor(Date.parse('2026-01-15T11:30:00Z') / 1000);
-
-function weatherPayload(): unknown {
-  return {
-    latitude: 49.81663,
-    longitude: 19.039642,
-    timezone: 'Europe/Warsaw',
-    current_units: {
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      interval: 'seconds',
-      is_day: '',
-    },
-    current: {
-      temperature_2m: 2.4,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
-      time: OBSERVED_SECONDS,
-      interval: 900,
-    },
-  };
-}
-
-async function mockWeather(page: Page): Promise<() => number> {
-  let requestCount = 0;
-
-  await page.route(API_URL, async (route: Route) => {
-    requestCount += 1;
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify(weatherPayload()),
-    });
-  });
-
-  return () => requestCount;
+async function mockDefaultWeather(page: Page) {
+  return mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
 }
 
 interface RenderedTheme {
@@ -142,8 +105,7 @@ declare global {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.install({ time: FIXED_NOW });
-  await page.route(API_URL, (route) => route.abort('failed'));
+  await setupWeatherPage(page);
 });
 
 test('applies the stored theme before the application renders', async ({ page }) => {
@@ -183,7 +145,7 @@ test('applies the stored theme before the application renders', async ({ page })
     });
   });
 
-  await mockWeather(page);
+  await mockDefaultWeather(page);
   await page.goto('/bbcast/');
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
@@ -207,7 +169,7 @@ test('changes the theme from the keyboard without another request', async ({ pag
     requestedUrls.push(request.url());
   });
 
-  const requests = await mockWeather(page);
+  const mock = await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'dark' });
 
   await page.goto('/bbcast/');
@@ -232,7 +194,7 @@ test('changes the theme from the keyboard without another request', async ({ pag
   await expectRenderedTheme(page, 'light');
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(requests()).toBe(1);
+  expect(mock.requests()).toBe(1);
 
   const appOrigin = new URL(page.url()).origin;
   expect(
@@ -246,7 +208,7 @@ test('changes the theme from the keyboard without another request', async ({ pag
 });
 
 test('restores the stored theme after a reload', async ({ page }) => {
-  const requests = await mockWeather(page);
+  const mock = await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'light' });
 
   await page.goto('/bbcast/');
@@ -261,13 +223,13 @@ test('restores the stored theme after a reload', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
   await expectRenderedTheme(page, 'dark');
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(requests()).toBe(2);
+  expect(mock.requests()).toBe(2);
 });
 
 test('follows a system colour-scheme change while the system preference is selected', async ({
   page,
 }) => {
-  const requests = await mockWeather(page);
+  const mock = await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'light' });
 
   await page.goto('/bbcast/');
@@ -279,13 +241,13 @@ test('follows a system colour-scheme change while the system preference is selec
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(requests()).toBe(1);
+  expect(mock.requests()).toBe(1);
 });
 
 test('ignores a system colour-scheme change while an explicit choice is active', async ({
   page,
 }) => {
-  const requests = await mockWeather(page);
+  const mock = await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'dark' });
 
   await page.goto('/bbcast/');
@@ -304,11 +266,11 @@ test('ignores a system colour-scheme change while an explicit choice is active',
   await expectRenderedTheme(page, 'dark');
   await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(requests()).toBe(1);
+  expect(mock.requests()).toBe(1);
 });
 
 test('documents that the chosen theme stays in the browser', async ({ page }) => {
-  await mockWeather(page);
+  await mockDefaultWeather(page);
 
   await page.goto('/bbcast/');
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
@@ -355,7 +317,7 @@ async function expectAppearanceLabelsWithinViewport(
 test('keeps the appearance control usable at 320px with larger text and on mobile', async ({
   page,
 }) => {
-  await mockWeather(page);
+  await mockDefaultWeather(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ colorScheme: 'light' });
 
@@ -384,7 +346,7 @@ test('keeps the appearance control usable at 320px with larger text and on mobil
 test('keeps the selected appearance visible and distinct from focus in forced-colors mode', async ({
   page,
 }) => {
-  await mockWeather(page);
+  await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'light', forcedColors: 'active' });
 
   await page.goto('/bbcast/');

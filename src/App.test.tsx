@@ -2,39 +2,18 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { createResponse, stubFetch as installFetchStub } from './test/http';
+import {
+  FIXED_NOW_MS as NOW_MS,
+  NEARBY_GRID_POINT,
+  OBSERVED_UNIX_SECONDS as OBSERVED_SECONDS,
+  weatherPayload as sharedWeatherPayload,
+} from './test/weatherFixtures';
 
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
-const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
 const WARSAW_LOCATION = { latitude: 52.2297, longitude: 21.0122 };
-
-interface ResponseOptions {
-  status?: number;
-  headers?: Record<string, string>;
-  invalidJson?: boolean;
-}
-
-function createResponse(body: unknown, options: ResponseOptions = {}): Response {
-  const status = options.status ?? 200;
-  const headers = options.headers ?? {};
-
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: {
-      get: (name: string) => headers[name.toLowerCase()] ?? null,
-    },
-    json: async () => {
-      if (options.invalidJson === true) {
-        throw new SyntaxError('Unexpected token');
-      }
-      return body;
-    },
-  } as unknown as Response;
-}
 
 function weatherPayload(
   temperature: unknown = 2.4,
@@ -43,38 +22,22 @@ function weatherPayload(
   currentOverrides: Record<string, unknown> = {},
   unitsOverrides: Record<string, unknown> = {},
 ): unknown {
-  return {
-    ...location,
-    current_units: {
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      interval: 'seconds',
-      is_day: '',
-      ...unitsOverrides,
-    },
+  return sharedWeatherPayload({
+    latitude: location.latitude,
+    longitude: location.longitude,
     current: {
       temperature_2m: temperature,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
       time: observedAtSeconds,
-      interval: 900,
       ...currentOverrides,
     },
-  };
+    currentUnits: unitsOverrides,
+  });
 }
 
 function stubFetch(
-  handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+  handler: (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>,
 ): ReturnType<typeof vi.fn<typeof fetch>> {
-  const fetchMock = vi.fn<typeof fetch>(handler);
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+  return installFetchStub(handler).fetchMock;
 }
 
 function expectTemperature(value: string): void {

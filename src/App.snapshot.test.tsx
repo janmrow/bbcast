@@ -1,6 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { createResponse, stubFetch as installFetchStub } from './test/http';
+import {
+  FIXED_NOW_MS as NOW_MS,
+  NEARBY_GRID_POINT as GRID_POINT,
+  OBSERVED_UNIX_SECONDS as OBSERVED_SECONDS,
+  weatherPayload as sharedWeatherPayload,
+} from './test/weatherFixtures';
 
 /**
  * Independent verification of the snapshot behaviour of the current-weather
@@ -8,13 +15,10 @@ import App from './App';
  * failed refresh retains the previous one untouched, and an unavailable
  * supplementary value is never presented like a zero.
  */
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
 const LATER_SECONDS = OBSERVED_SECONDS + 900;
 const FIRST_LABEL = '15 stycznia 2026, 12:30';
 const SECOND_LABEL = '15 stycznia 2026, 12:45';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
-const GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
 
 interface PayloadOptions {
   temperature?: unknown;
@@ -29,52 +33,20 @@ function weatherPayload({
   current = {},
   units = {},
 }: PayloadOptions = {}): unknown {
-  return {
-    ...GRID_POINT,
-    current_units: {
-      time: 'unixtime',
-      interval: 'seconds',
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      is_day: '',
-      ...units,
-    },
+  return sharedWeatherPayload({
     current: {
-      time: observedAtSeconds,
-      interval: 900,
       temperature_2m: temperature,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
+      time: observedAtSeconds,
       ...current,
     },
-  };
-}
-
-function createResponse(body: unknown): Response {
-  return {
-    ok: true,
-    status: 200,
-    headers: { get: () => null },
-    json: async () => body,
-  } as unknown as Response;
+    currentUnits: units,
+  });
 }
 
 function stubFetch(
   handler: (requestCount: number) => Promise<Response>,
 ): ReturnType<typeof vi.fn<typeof fetch>> {
-  let requestCount = 0;
-  const fetchMock = vi.fn<typeof fetch>(async () => {
-    requestCount += 1;
-    return handler(requestCount);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+  return installFetchStub((_input, _init, requestCount) => handler(requestCount)).fetchMock;
 }
 
 beforeEach(() => {

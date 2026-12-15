@@ -4,11 +4,9 @@ import {
   isSupportedWeatherCode,
   type WeatherIconFamily,
 } from './conditions';
+import { DOCUMENTED_WMO_CODES } from '../test/weatherFixtures';
 
-const DOCUMENTED_CODES = [
-  0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86,
-  95, 96, 97, 99,
-] as const;
+const DOCUMENTED_CODES = DOCUMENTED_WMO_CODES;
 
 const EXPECTED_CONDITIONS: ReadonlyArray<[number, string, WeatherIconFamily]> = [
   [0, 'Bezchmurnie', 'clear'],

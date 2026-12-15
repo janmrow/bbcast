@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidWeatherDataError, parseWeatherResponse } from './parse';
 import type { WeatherReading } from './types';
+import {
+  DOCUMENTED_WMO_CODES,
+  FIXED_NOW_MS as NOW_MS,
+  OBSERVED_UNIX_SECONDS as OBSERVED_SECONDS,
+  weatherPayload,
+} from '../test/weatherFixtures';
 
 /**
  * Independent verification of the supplementary part of the provider contract.
@@ -9,50 +15,12 @@ import type { WeatherReading } from './types';
  * (current_units exactly as the API returns them: "wmo code", "seconds",
  * "mm", "km/h", "°C" and an empty is_day unit).
  */
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
-const GRID_POINT = { latitude: 49.81663, longitude: 19.039642 };
-
-const VALID_UNITS = {
-  time: 'unixtime',
-  interval: 'seconds',
-  temperature_2m: '°C',
-  apparent_temperature: '°C',
-  weather_code: 'wmo code',
-  precipitation: 'mm',
-  wind_speed_10m: 'km/h',
-  is_day: '',
-};
-
-const VALID_CURRENT = {
-  time: OBSERVED_SECONDS,
-  interval: 900,
-  temperature_2m: 2.4,
-  apparent_temperature: -1.2,
-  weather_code: 61,
-  precipitation: 0.2,
-  wind_speed_10m: 12.6,
-  is_day: 1,
-};
-
-const DOCUMENTED_WMO_CODES = [
-  0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86,
-  95, 96, 97, 99,
-];
-
 function parse(
   current: Record<string, unknown> = {},
   units: Record<string, unknown> = {},
   nowMs: number = NOW_MS,
 ): WeatherReading {
-  return parseWeatherResponse(
-    {
-      ...GRID_POINT,
-      current: { ...VALID_CURRENT, ...current },
-      current_units: { ...VALID_UNITS, ...units },
-    },
-    nowMs,
-  );
+  return parseWeatherResponse(weatherPayload({ current, currentUnits: units }), nowMs);
 }
 
 describe('supplementary validation is independent per value', () => {
@@ -342,12 +310,7 @@ describe('core validation stays strict', () => {
   it('rejects coordinates outside the plausible neighbourhood', () => {
     expect(() =>
       parseWeatherResponse(
-        {
-          latitude: 52.2297,
-          longitude: 21.0122,
-          current: { ...VALID_CURRENT },
-          current_units: { ...VALID_UNITS },
-        },
+        weatherPayload({ latitude: 52.2297, longitude: 21.0122 }),
         NOW_MS,
       ),
     ).toThrow(InvalidWeatherDataError);
