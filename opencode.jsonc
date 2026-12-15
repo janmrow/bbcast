@@ -194,7 +194,8 @@
     },
     "tester": {
       "mode": "subagent",
-      "model": "opencode-go/minimax-m3.1-flash#max",
+      // MiMo-V2.6-Pro exposes native reasoning via reasoning_content but no selectable effort variants.
+      "model": "opencode-go/mimo-v2.6-pro",
       "description": "Advise on testability and risk when consulted. Independently derive, write and run risk-based tests against original requirements and source contracts. Report evidence, defects and tooling blockers. Advisory and final verification-only tasks must not edit files. Otherwise test-only edits; no Git mutations. Follow AGENTS.md.",
       // Explicit allowlist; unlisted actions (including MCP writes) are denied.
       "permissions": [
