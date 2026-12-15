@@ -2,20 +2,21 @@
 
 A small weather app for Bielsko-Biała, built as an exploration of high-quality software engineering with AI agents.
 
-BBcast shows a compact current-weather overview for Bielsko-Biała from [Open-Meteo](https://open-meteo.com/): the current 2 m air temperature, a Polish description of the modelled conditions, apparent temperature, accumulated precipitation with the provider's reporting interval, and wind speed. The interface is in Polish; code, tests and documentation are in English.
+BBcast shows a compact current-weather overview and a short-term hourly forecast for Bielsko-Biała from [Open-Meteo](https://open-meteo.com/). The current overview includes the current 2 m air temperature, a Polish description of the modelled conditions, apparent temperature, accumulated precipitation with the provider's reporting interval, and wind speed. The “Najbliższe godziny” forecast shows up to six upcoming hourly points with their Warsaw time, forecast temperature, weather description and precipitation probability. The interface is in Polish; code, tests and documentation are in English.
 
 Production target: <https://janmrow.github.io/bbcast/>
 
-The scope is deliberately narrow: one fixed location, one coherent current weather snapshot and manual refresh. It is not a weather platform, a local station measurement or a mountain-safety assessment.
+The scope is deliberately narrow: one fixed location, one coherent current-plus-hourly weather snapshot and manual refresh. It is not a weather platform, a local station measurement or a mountain-safety assessment.
 
 ## What it delivers
 
 - Current 2 m air temperature in Celsius as the primary value, paired with apparent temperature as a first-class companion.
 - A concise Polish description of the current modelled conditions, covering the complete documented WMO weather-code set, with original day/night-aware iconography.
 - Accumulated precipitation in millimetres with the reporting interval supplied by the response, shown as a backward-looking sum anchored to the reading, and wind speed in kilometres per hour.
-- Honest partial availability: a valid core reading stays visible when a supplementary value is missing or invalid, with an explicit unavailable state instead of zero or a guess, and a status that distinguishes a complete reading from a partially available one.
-- The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone.
-- Loading, unavailable-data, failure, retained-data and stale-data states.
+- A short-term “Najbliższe godziny” forecast of up to six upcoming hourly points, in chronological order, showing Warsaw local time, Celsius temperature, the existing Polish WMO condition description with day/night-aware iconography, and precipitation probability in percent. An already-started provider hour is never shown as upcoming, a “Jutro” marker makes the next Warsaw calendar day clear, and repeated autumn DST hours remain distinguishable.
+- Honest partial availability: a valid core reading stays visible when a supplementary current or forecast value is missing or invalid, with an explicit unavailable state instead of zero or a guess, and a status that distinguishes a complete current reading from a partially available one. Forecast unavailability uses a scoped message inside the forecast section rather than changing the current-weather status.
+- The source timestamp shown in the Europe/Warsaw time zone, independent of the browser's time zone; forecast times are formatted in Europe/Warsaw regardless of the browser's location.
+- Loading, unavailable-data, failure, retained-data and stale-data states, including expired forecast horizons and retained forecasts that have not been refreshed.
 - Manual refresh and retry, with one active request at a time, a 10-second timeout and Retry-After deadlines enforced without automatic retries.
 - A visible distinction between fresh data and data older than 30 minutes, kept visible while a refresh is in progress.
 - Clear attribution to Open-Meteo and the CC BY 4.0 data licence.
@@ -69,6 +70,8 @@ https://api.open-meteo.com/v1/forecast
   ?latitude=49.82
   &longitude=19.04
   &current=temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day
+  &hourly=temperature_2m,weather_code,precipitation_probability,is_day
+  &forecast_hours=7
   &temperature_unit=celsius
   &wind_speed_unit=kmh
   &precipitation_unit=mm
@@ -78,7 +81,9 @@ https://api.open-meteo.com/v1/forecast
 
 The fixed reference point, 49.82 N / 19.04 E, is central Bielsko-Biała. Open-Meteo may answer with the nearest weather-model grid point, so its returned coordinates can differ slightly. BBcast accepts coordinates within 0.25° of the reference point, roughly 28 km north-south and 18 km east-west here. That covers typical model-grid selection and nearby places while rejecting clearly unrelated locations such as Warsaw. It is a plausibility check, not proof of the data's exact geographic origin or accuracy.
 
-All displayed values come from the same `current` object and share its `current.time`. `current.interval` is the reporting window in seconds used for backward-looking accumulations; `current_units.interval` must be `seconds`. Precipitation is therefore an accumulated total over that window, not an instantaneous rate, an hourly rate, a probability, snow depth or a forecast. The weather code follows the provider's WMO classification; for precipitation codes it describes conditions in the preceding period. BBcast does not infer precipitation type from temperature, and an unknown code is never treated as clear weather.
+All displayed values come from the same response and the same validated snapshot: current values from `current` share `current.time`, while hourly values come from the parallel `hourly` arrays anchored to `hourly.time`. `current.interval` is the reporting window in seconds used for backward-looking accumulations; `current_units.interval` must be `seconds`. Current precipitation is therefore an accumulated total over that window, not an instantaneous rate, an hourly rate, a probability, snow depth or a forecast. The current weather code follows the provider's WMO classification; for precipitation codes it describes conditions in the preceding period. BBcast does not infer precipitation type from temperature, and an unknown code is never treated as clear weather.
+
+The hourly request asks for seven points because Open-Meteo may include the already-started current hour. Per the provider contract, hourly temperature is an instantaneous value for the indicated hour, `precipitation_probability` is the ensemble-derived probability of more than 0.1 mm of precipitation in the preceding hourly interval, and `weather_code` is instantaneous for cloud/fog but describes the preceding hour for precipitation conditions. `is_day` is 0 or 1 for the indicated hour. `timeformat=unixtime` with `timezone=Europe/Warsaw` is used because the provider's ISO timestamps ignore DST changes within a requested range; BBcast converts Unix seconds with `Intl` in `Europe/Warsaw` for display. The request has explicit Celsius, km/h, mm and percent units, and one HTTP request remains the only network dependency.
 
 Source documentation: <https://open-meteo.com/en/docs>. Terms and privacy: <https://open-meteo.com/en/terms>.
 
@@ -87,12 +92,12 @@ Source documentation: <https://open-meteo.com/en/docs>. Terms and privacy: <http
 ```text
 Open-Meteo JSON
   -> boundary validation (src/weather/parse.ts)
-  -> WeatherReading
+  -> WeatherSnapshot { current: WeatherReading; hourly: HourlyForecast[] | null }
   -> request lifecycle (src/weather/useWeather.ts)
-  -> presentation and formatting
+  -> time selection (src/weather/forecast.ts) and presentation
 ```
 
-The external response is untrusted input. The core reading is required before anything reaches the interface:
+The external response is untrusted input. The core current reading is required before anything reaches the interface:
 
 - the required response structure exists;
 - `latitude` and `longitude` are finite, geographically valid and within 0.25° of the fixed reference point;
@@ -103,7 +108,7 @@ The external response is untrusted input. The core reading is required before an
 
 A rejected core reading follows the existing invalid-data and retained-reading behaviour.
 
-Supplementary values are validated independently, including their expected units:
+Current supplementary values are validated independently, including their expected units:
 
 - `apparent_temperature` is a finite Celsius value;
 - `wind_speed_10m` is a finite, non-negative value in `km/h`;
@@ -111,13 +116,24 @@ Supplementary values are validated independently, including their expected units
 - `weather_code` is an integer present in the supported WMO map with `current_units.weather_code` equal to `wmo code`;
 - `is_day`, when used, is exactly `0` or `1`; an unavailable value produces a neutral icon while the textual condition remains.
 
-A missing, malformed or unsupported supplementary value becomes `null`, never zero and never a guess. Zero itself remains a valid measurement. A successful refresh replaces the entire snapshot, including its unavailable values; a failed refresh keeps the whole previous snapshot. Values are never merged across readings or timestamps.
+Hourly forecast validation is optional and isolated so a malformed forecast never hides a valid current reading. The section becomes unavailable when the hourly containers are missing or malformed, `hourly_units.time` is not `unixtime`, or `hourly.time` is missing, empty, unrepresentable, not strictly increasing, duplicated or out of chronological order. Each measurement variable is associated strictly by the same source index as `hourly.time`; no measurement array is independently filtered, compressed or sorted:
+
+- `temperature_2m` requires `°C` and finite Celsius values (including zero and negatives);
+- `weather_code` requires `wmo code` and a supported WMO code;
+- `precipitation_probability` requires `%` and finite values between 0 and 100 inclusive;
+- `is_day` requires the provider's dimensionless unit and exactly `0` or `1`;
+- a variable whose array is missing, not an array, has an unequal length to `time`, or has an unexpected unit becomes unavailable for every index; an individual invalid value becomes `null` only at that index, so values from a later hour can never shift into an earlier one;
+- rows with no usable temperature, weather code or precipitation probability are omitted, and an empty usable section becomes `null`.
+
+A missing, malformed or unsupported current or forecast value becomes `null`, never zero and never a guess. Zero itself remains a valid measurement, and an unknown forecast code is never treated as clear weather. A successful refresh replaces the entire snapshot, including current and hourly unavailable values; a newer valid current reading with no usable hourly forecast clears the previous forecast instead of merging it. A failed refresh keeps the whole previous snapshot. Values are never merged across readings or timestamps.
 
 The deterministic weather-code map lives in [src/weather/conditions.ts](src/weather/conditions.ts). It covers the complete documented Open-Meteo WMO set and keeps unknown codes unavailable rather than interpreting them as clear weather. Formatting preserves the source numeric value and its precision.
 
-The source timestamp is kept separate from fetch time. It is formatted explicitly in `Europe/Warsaw`, including summer and winter offsets and daylight-saving transitions. Freshness is calculated from the source timestamp, not from when the response arrived. Data older than 30 minutes is marked stale; the indication updates while the page stays open without another request. A stale warning remains visible during a manual refresh, alongside the refresh-in-progress message.
+Upcoming forecast points are selected from the validated source-order list by comparing their Unix timestamps with the current clock: a point at or before the current instant is the already-started hour and is excluded, and at most six strictly future useful points are shown. Fewer points are shown honestly when fewer remain. The existing weather clock and visibility reconciliation remove elapsed rows without another network request, and an expired horizon shows a concise explanation while the manual refresh action obtains a new result.
 
-After a failed refresh, the last successfully validated snapshot remains visible with its original timestamp, supplementary values and actual freshness. If no valid reading exists, the app reports that data is unavailable instead of inventing a value.
+The current source timestamp is kept separate from fetch time and from forecast validity. It is formatted explicitly in `Europe/Warsaw`, including summer and winter offsets and daylight-saving transitions. Freshness is calculated from the current source timestamp, not from when the response arrived or from when the forecast model was issued (the provider does not supply a model issuance time in this request). Data older than 30 minutes is marked stale; the indication updates while the page stays open without another request. A stale warning remains visible during a manual refresh, alongside the refresh-in-progress message.
+
+After a failed refresh, the last successfully validated snapshot remains visible with its original timestamp, current values, forecast rows that are still upcoming and actual freshness, with a scoped note that the forecast has not been refreshed. If no valid reading exists, the app reports that data is unavailable instead of inventing a value.
 
 A valid `Retry-After` delay disables manual retry until its absolute deadline. A dedicated timer re-enables the control promptly, and visibility changes reconcile the deadline after backgrounding. There are no automatic retries or additional weather requests. `Retry-After` is not a CORS-safelisted response header, so a cross-origin response may not expose it to JavaScript; when the value is missing, inaccessible or unusable, BBcast does not invent a delay.
 
@@ -129,8 +145,8 @@ Fetching directly from the browser is the smallest viable design for this milest
 
 Data integrity is the highest testing priority. Automated tests show that BBcast represents the source contract correctly; they cannot establish the accuracy of the meteorological model itself.
 
-- **Vitest** runs pure weather-domain tests in a Node environment and React/DOM integration tests in jsdom. It covers the complete weather-code map, response validation and independent supplementary units and values, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, independent location plausibility limits, request construction, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, presentation decisions, Retry-After parsing and exact deadline expiry, network/HTTP/invalid-JSON failures, timeouts during request and response-body handling, whole-snapshot replacement, retained data after failures, and the appearance preference including system/light/dark resolution, local storage failures, missing media queries, control semantics, and theme independence from reading state, requests, freshness deadlines, retry cooldowns and focus.
-- **Playwright** runs the production build at `/bbcast/` and intercepts only the weather API, exercising the real parser, state transitions and rendering. The desktop project covers loading, a complete overview with label/value/unit/interval associations, error recovery, retained data after a failed refresh, stale transitions without polling, browser-enforced Retry-After cooldown release and the unreadable cross-origin header, keyboard navigation with focus retention and no focus theft, rendered palette and `theme-color` agreement while switching light/dark and across reloads, early theme application before the app renders, system colour-scheme changes including a real system transition ignored by an explicit choice, forced-colors selected-state visibility and focus distinction, no extra requests on theme change, host privacy, and 320/390/1280 px geometry with long Polish descriptions and partially unavailable data. The focused mobile project covers the complete reading and measurement associations in the America/New_York browser time zone, a manual refresh activated through a real touch tap on the coarse-pointer device, and coarse-pointer appearance target/viewport geometry at 320/390 px with 125% root text size.
+- **Vitest** runs pure weather-domain tests in a Node environment and React/DOM integration tests in jsdom. It covers the complete weather-code map, current response validation and independent supplementary units and values, hourly forecast parsing and positional parallel-array integrity (malformed containers, unequal lengths, invalid timestamps/units/values, missing start/middle/end values, duplicates and ordering, unknown codes, zero/100 probability boundaries), strict future-hour selection including exact boundaries, fewer than six points and expired horizons, Warsaw time formatting and midnight/month/year/DST day markers, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, independent location plausibility limits, request construction, freshness boundaries, stale data during refresh, presentation decisions, Retry-After parsing and exact deadline expiry, network/HTTP/invalid-JSON failures, timeouts during request and response-body handling, whole-snapshot replacement including clearing old forecasts, retained data after failures, and the appearance preference including system/light/dark resolution, local storage failures, missing media queries, control semantics, and theme independence from reading state, requests, freshness deadlines, retry cooldowns and focus.
+- **Playwright** runs the production build at `/bbcast/` and intercepts only the weather API, exercising the real parser, state transitions and rendering. The desktop project covers loading, a complete current overview with label/value/unit/interval associations, upcoming hourly forecast associations and refresh replacement, forecast unavailability with a valid current reading, error recovery, retained data after a failed refresh, stale transitions without polling, browser-enforced Retry-After cooldown release and the unreadable cross-origin header, keyboard navigation with focus retention and no focus theft, rendered palette and `theme-color` agreement while switching light/dark and across reloads, early theme application before the app renders, system colour-scheme changes including a real system transition ignored by an explicit choice, forced-colors selected-state visibility and focus distinction, no extra requests on theme change, host privacy, and 320/390/1280 px geometry with long Polish descriptions and partially unavailable current and forecast data. The focused mobile project covers the complete current and forecast associations in the America/New_York browser time zone, a manual refresh activated through a real touch tap on the coarse-pointer device, and coarse-pointer appearance target/viewport geometry at 320/390 px with 125% root text size.
 
 Deterministic weather payload fixtures, HTTP stubs, appearance installers and geometry helpers are shared under `src/test/` and `e2e/support/` and are not imported by the production bundle. Time-dependent tests use controlled clocks and explicit request gates instead of sleeps. CI never needs the live weather provider.
 
@@ -182,13 +198,13 @@ Direct browser requests expose ordinary connection metadata to Open-Meteo, inclu
 
 Current limitations:
 
-- Only one current model snapshot for one fixed city reference point: temperature, conditions, apparent temperature, accumulated precipitation and wind.
-- The values are not local station measurements and must not be used as a mountain-weather safety assessment.
-- Conditions come from the provider's WMO code. BBcast does not infer precipitation type from temperature and does not treat an unknown code as clear weather.
-- Precipitation is a backward-looking accumulation over the interval supplied in the response. It is not an instantaneous rate, an hourly rate, a probability, snow depth or a forecast.
-- Forecast accuracy and availability belong to Open-Meteo; BBcast only validates and presents the response.
-- No automatic refresh, hourly or daily forecast, offline mode, persistent cache or request sharing across tabs.
-- The 30-minute freshness threshold describes the age of the displayed snapshot, not the age or accuracy of the underlying model.
+- One short-term model forecast for one fixed city reference point: current conditions plus at most six strictly upcoming hourly points (temperature, weather code, precipitation probability and day/night), not a multi-day or daily forecast.
+- The values are modelled forecast output, not local station measurements, and must not be used as a mountain-weather safety assessment. Forecast accuracy and availability belong to Open-Meteo; BBcast only validates and presents the response.
+- Conditions come from the provider's WMO code. BBcast does not infer precipitation type from temperature and does not treat an unknown code as clear weather. For precipitation codes the provider's description refers to the preceding hour; for clouds and fog it is instantaneous at the indicated hour.
+- Current precipitation is a backward-looking accumulation in millimetres over the interval supplied in the response. It is not an instantaneous rate, an hourly rate, a probability, snow depth or a forecast. Hourly precipitation probability is a percentage chance of more than 0.1 mm in the preceding hour, not intensity or a guarantee of dry/wet conditions at the exact timestamp.
+- The provider does not supply the forecast model's issuance time in this response; the displayed current observation timestamp is not a forecast issuance time. Individual forecast points are shown while their timestamps are still in the future and disappear when their hour has elapsed.
+- No automatic refresh, multi-day forecast, offline mode, persistent cache or request sharing across tabs; a successful refresh replaces the complete current and forecast snapshot, and a failed refresh retains the previous snapshot with a stale/unrefreshed indication.
+- The 30-minute freshness threshold describes the age of the displayed current snapshot, not the age, issuance or accuracy of the underlying model or forecast horizon.
 - The coordinate check is a plausibility boundary around one fixed point, not a geolocation or meteorological accuracy guarantee.
 - The free API is for non-commercial use and is rate-limited. BBcast handles HTTP 429 and enforces a valid `Retry-After` deadline when the browser exposes it, but cannot guarantee provider availability and never retries automatically.
 - Browser testing uses Chromium only.
@@ -281,6 +297,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 | --- | --- |
 | [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness, presentation decisions, weather clock and request lifecycle. |
 | [`src/App.tsx`](src/App.tsx) | User interface composition and Polish copy. |
+| [`src/HourlyForecast.tsx`](src/HourlyForecast.tsx) | Compact upcoming-hours ledger, forecast states and accessible associations. |
 | [`src/appearance.ts`](src/appearance.ts) | Appearance preference, safe local storage and system colour-scheme handling. |
 | [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Original inline SVG weather-icon families. |
 | [`src/test/`](src/test) | Shared deterministic fixtures, HTTP and appearance helpers for Vitest. |

@@ -241,8 +241,17 @@ function App() {
               okresu. Godziny podajemy w czasie warszawskim.
             </p>
             <p>
-              Dane starsze niż 30 minut oznaczamy jako nieaktualne. Możesz je odświeżyć ręcznie.
-              Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne dane.
+              Najbliższe godziny to prognoza z tego samego modelu. Temperatura dotyczy wskazanej
+              godziny. Prawdopodobieństwo opadów to szansa na ponad 0,1 mm opadu w ciągu godziny
+              poprzedzającej podany czas; opis zjawisk opadowych również odnosi się do tej
+              godziny. Procent mówi o szansie, a nie o ilości ani natężeniu opadów. Prognoza jest
+              modelowa i może różnić się od pogody za oknem.
+            </p>
+            <p>
+              Dane starsze niż 30 minut oznaczamy jako nieaktualne. Prognoza obejmuje najbliższe
+              godziny i poszczególne godziny znikają z listy, gdy ich czas minie. Możesz odświeżyć
+              dane ręcznie. Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne
+              dane, ale prognoza nie zostanie odświeżona.
             </p>
           </div>
         </details>
