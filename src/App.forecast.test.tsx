@@ -11,6 +11,8 @@ import {
 const HOUR_12_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 11, 0) / 1000);
 const HOUR_13_WARSAW = HOUR_12_WARSAW + 3600;
 const HOUR_14_WARSAW = HOUR_13_WARSAW + 3600;
+const HOUR_15_WARSAW = HOUR_14_WARSAW + 3600;
+const HOUR_16_WARSAW = HOUR_15_WARSAW + 3600;
 
 interface ForecastPoint {
   at: number;
@@ -207,6 +209,48 @@ describe('forecast integration with the weather snapshot', () => {
     expect(
       screen.getByText(/Czas podanych godzin już minął\. Odśwież dane, aby zobaczyć prognozę/),
     ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the retained forecast marked as not refreshed while only the current reading is stale', async () => {
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          { at: HOUR_15_WARSAW, temperature: -2, code: 71, probability: 40 },
+          { at: HOUR_16_WARSAW, temperature: -3, code: 3, probability: 10 },
+        ]),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const freshRows = await screen.findAllByRole('listitem');
+    expect(freshRows).toHaveLength(2);
+    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(
+      screen.queryByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
+    ).not.toBeInTheDocument();
+
+    // Past the 30-minute freshness boundary, evaluated by the existing clock.
+    vi.setSystemTime(NOW_MS + 31 * 60 * 1000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane są nieaktualne. Mają ponad 30 minut.',
+    );
+    expect(
+      screen.getByText('Prognoza nie została odświeżona. Widzisz godziny z ostatniego pobrania.'),
+    ).toBeInTheDocument();
+
+    // The forecast keeps its own hours and values beside the stale status.
+    const retainedRows = screen.getAllByRole('listitem');
+    expect(retainedRows).toHaveLength(2);
+    expect(within(retainedRows[0]).getByText('15:00')).toBeInTheDocument();
+    expect(within(retainedRows[0]).getByText('Słabe opady śniegu')).toBeInTheDocument();
+    expect(retainedRows[0]).toHaveTextContent(/Szansa opadów: 40\s*%/);
+    expect(within(retainedRows[1]).getByText('16:00')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

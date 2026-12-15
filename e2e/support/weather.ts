@@ -52,6 +52,30 @@ export async function mockWeather(
   return { requests: () => requestCount };
 }
 
+export interface ForecastPoint {
+  at: number;
+  temperature: number | null;
+  code: number | null;
+  probability: number | null;
+  isDay?: number | null;
+}
+
+/**
+ * Builds the provider's parallel hourly arrays, each index describing the same
+ * hour as `time[index]`. Values are supplied explicitly per point so scenarios
+ * can express zero, negative and missing measurements without a hidden
+ * "perfect forecast" default.
+ */
+export function hourlyForecast(points: readonly ForecastPoint[]): Record<string, unknown> {
+  return {
+    time: points.map((point) => point.at),
+    temperature_2m: points.map((point) => point.temperature),
+    weather_code: points.map((point) => point.code),
+    precipitation_probability: points.map((point) => point.probability),
+    is_day: points.map((point) => point.isDay ?? 1),
+  };
+}
+
 export function measurement(page: Page, label: string): Locator {
   return page
     .getByRole('term')
