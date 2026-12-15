@@ -7,7 +7,6 @@ import {
   readAppearancePreference,
   resolveAppearance,
   subscribeToSystemAppearance,
-  THEME_COLORS,
   writeAppearancePreference,
 } from './appearance';
 import { installSystemAppearance, replaceMatchMedia } from './test/appearance';
@@ -27,8 +26,9 @@ describe('appearance preferences', () => {
   it('reads a valid preference from the namespaced storage key', () => {
     const storage = { getItem: vi.fn(() => 'dark') };
 
+    expect(APPEARANCE_STORAGE_KEY).toBe('bbcast:appearance');
     expect(readAppearancePreference(storage)).toBe('dark');
-    expect(storage.getItem).toHaveBeenCalledWith(APPEARANCE_STORAGE_KEY);
+    expect(storage.getItem).toHaveBeenCalledWith('bbcast:appearance');
   });
 
   it('treats invalid stored data and unavailable or failing storage as system', () => {
@@ -73,11 +73,11 @@ describe('appearance preferences', () => {
 
     applyAppearance('dark', doc);
     expect(doc.documentElement.dataset.theme).toBe('dark');
-    expect(meta.getAttribute('content')).toBe(THEME_COLORS.dark);
+    expect(meta.getAttribute('content')).toBe('#191613');
 
     applyAppearance('light', doc);
     expect(doc.documentElement.dataset.theme).toBe('light');
-    expect(meta.getAttribute('content')).toBe(THEME_COLORS.light);
+    expect(meta.getAttribute('content')).toBe('#f3efe6');
   });
 
   it('applies the theme without theme-color metadata', () => {
