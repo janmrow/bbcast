@@ -244,33 +244,41 @@ function App() {
         <details className="about">
           <summary>O danych</summary>
           <div className="about-body">
-            <p>
-              Pogoda w BBcast pochodzi z modelu meteorologicznego Open-Meteo dla centrum
-              Bielska-Białej (49,82° N, 19,04° E). Open-Meteo może użyć najbliższego punktu
-              siatki modelu, więc warunki w poszczególnych dzielnicach i w górach mogą się
-              różnić. To dane modelowe, a nie pomiar z lokalnej stacji, i nie służą do oceny
-              bezpieczeństwa w górach.
-            </p>
-            <p>
-              Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą chwili podanej przez
-              Open-Meteo. Opady to suma z okresu podanego przy wartości, liczona wstecz od tej
-              chwili. Nie są prognozą ani natężeniem; deszcz lub śnieg mogły już ustać. Opis
-              warunków pochodzi z kodu WMO i przy opadach obejmuje zjawisko z poprzedniego
-              okresu. Godziny podajemy w czasie warszawskim.
-            </p>
-            <p>
-              Najbliższe godziny to prognoza z tego samego modelu. Temperatura dotyczy wskazanej
-              godziny. Prawdopodobieństwo opadów to szansa na ponad 0,1 mm opadu w ciągu godziny
-              poprzedzającej podany czas; opis zjawisk opadowych również odnosi się do tej
-              godziny. Procent mówi o szansie, a nie o ilości ani natężeniu opadów. Prognoza jest
-              modelowa i może różnić się od pogody za oknem.
-            </p>
-            <p>
-              Dane starsze niż 30 minut oznaczamy jako nieaktualne. Prognoza obejmuje najbliższe
-              godziny i poszczególne godziny znikają z listy, gdy ich czas minie. Możesz odświeżyć
-              dane ręcznie. Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne
-              dane, ale prognoza nie zostanie&nbsp;odświeżona.
-            </p>
+            <section>
+              <h3>Skąd pochodzą dane?</h3>
+              <p>
+                Pogodę dla centrum Bielska-Białej (49,82° N, 19,04° E) pobieramy z Open-Meteo.
+                Są to dane z modeli meteorologicznych, a nie pomiar z lokalnej stacji. Open-Meteo
+                może użyć najbliższego punktu siatki modelu, więc warunki w dzielnicach i w górach
+                mogą się różnić. BBcast nie służy do oceny bezpieczeństwa w górach.
+              </p>
+            </section>
+            <section>
+              <h3>Jak czytać aktualną pogodę?</h3>
+              <p>
+                Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej chwili.
+                Opady to suma za wskazany okres, liczona wstecz od odczytu; deszcz lub śnieg mogły
+                już ustać. Opis warunków pochodzi z kodu WMO, a przy opadach odnosi się do
+                poprzedniego okresu.
+              </p>
+            </section>
+            <section>
+              <h3>Jak czytać prognozę?</h3>
+              <p>
+                Temperatura dotyczy podanej godziny. Szansa opadów określa prawdopodobieństwo, że
+                w ciągu poprzedzającej godziny spadnie ponad 0,1 mm opadów. Tej samej godziny
+                dotyczą opisy deszczu i śniegu. Procent nie określa intensywności opadów.
+                Poszczególne godziny znikają z listy, gdy ich czas minie.
+              </p>
+            </section>
+            <section>
+              <h3>Kiedy dane są aktualne?</h3>
+              <p>
+                Odczyt starszy niż 30 minut oznaczamy jako nieaktualny. Dane możesz odświeżyć
+                ręcznie. Jeśli pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie
+                pobrane dane. Wszystkie godziny podajemy według czasu obowiązującego w Polsce.
+              </p>
+            </section>
           </div>
         </details>
       </main>

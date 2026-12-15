@@ -104,6 +104,11 @@ test('shows one upcoming hour per row with its own temperature, condition and pr
   await expect(
     page.getByRole('heading', { level: 2, name: 'Najbliższe godziny' }),
   ).toBeVisible();
+  await expect(
+    page.getByText('Szansa opadów dotyczy godziny poprzedzającej podany czas.', {
+      exact: true,
+    }),
+  ).toBeVisible();
   const forecastRows = page.getByRole('listitem');
   await expect(forecastRows).toHaveCount(6);
 
@@ -130,11 +135,18 @@ test('shows one upcoming hour per row with its own temperature, condition and pr
 
   await page.getByText('O danych', { exact: true }).click();
   const about = page.locator('.about-body');
-  await expect(about).toContainText('Temperatura dotyczy wskazanej godziny');
+  await expect(about.getByRole('heading', { level: 3 })).toHaveText([
+    'Skąd pochodzą dane?',
+    'Jak czytać aktualną pogodę?',
+    'Jak czytać prognozę?',
+    'Kiedy dane są aktualne?',
+  ]);
+  await expect(about).toContainText('Temperatura dotyczy podanej godziny');
   await expect(about).toContainText(
-    'szansa na ponad 0,1 mm opadu w ciągu godziny poprzedzającej',
+    'w ciągu poprzedzającej godziny spadnie ponad 0,1 mm opadów',
   );
-  await expect(about).toContainText('nie o ilości ani natężeniu opadów');
+  await expect(about).toContainText('Procent nie określa intensywności opadów');
+  await expect(about).toContainText('Odczyt starszy niż 30 minut');
 
   expect(mock.requests()).toBe(1);
 });

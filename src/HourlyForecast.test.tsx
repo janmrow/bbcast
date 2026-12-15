@@ -127,6 +127,21 @@ describe('HourlyForecast', () => {
     expect(rows[1]).toHaveTextContent(/Szansa opadów: Brak danych/);
   });
 
+  it('explains the preceding-hour probability meaning once near the forecast', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW, { precipitationProbabilityPercent: 40 }),
+      point(HOUR_14_WARSAW, { precipitationProbabilityPercent: 0 }),
+    ]);
+
+    expect(
+      screen.getAllByText('Szansa opadów dotyczy godziny poprzedzającej podany czas.'),
+    ).toHaveLength(1);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/Szansa opadów: 40\s*%/);
+    expect(rows[1]).toHaveTextContent(/Szansa opadów: 0\s*%/);
+    expect(within(rows[0]).getByText('Szansa')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('shows a scoped unavailable message when forecast data is absent', () => {
     renderForecast(null);
 

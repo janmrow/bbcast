@@ -39,6 +39,10 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
         </p>
       ) : (
         <>
+          <p className="forecast-note">
+            Szansa opadów dotyczy godziny poprzedzającej podany czas.
+          </p>
+
           <div className="forecast-head" aria-hidden="true">
             <span>Godzina</span>
             <span>Temperatura</span>
@@ -101,7 +105,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
 
                   <p className="forecast-probability">
                     <span className="forecast-prob-label" aria-hidden="true">
-                      Opady
+                      Szansa
                     </span>
                     <span className="visually-hidden">Szansa opadów: </span>
                     {point.precipitationProbabilityPercent === null ? (

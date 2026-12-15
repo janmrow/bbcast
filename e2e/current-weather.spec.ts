@@ -36,7 +36,8 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
     'https://open-meteo.com/',
   );
   await page.getByText('O danych', { exact: true }).click();
-  await expect(page.getByText(/modelu meteorologicznego Open-Meteo/)).toBeVisible();
+  await expect(page.getByText(/Pogodę dla centrum Bielska-Białej/)).toBeVisible();
+  await expect(page.getByText(/modele meteorologiczne|modeli meteorologicznych/)).toBeVisible();
   expect(mock.requests()).toBe(1);
 });
 
