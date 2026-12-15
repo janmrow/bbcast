@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchCurrentWeather, getWeatherFailure } from './client';
-import type { WeatherFailure, WeatherReading } from './types';
+import { fetchWeather, getWeatherFailure } from './client';
+import type { WeatherFailure, WeatherSnapshot } from './types';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
 
 type WeatherPhase = 'loading' | 'ready' | 'refreshing' | 'error';
 
 interface WeatherState {
-  reading: WeatherReading | null;
+  snapshot: WeatherSnapshot | null;
   phase: WeatherPhase;
   failure: WeatherFailure | null;
 }
@@ -18,7 +18,7 @@ export interface WeatherStateView extends WeatherState {
 }
 
 const initialState: WeatherState = {
-  reading: null,
+  snapshot: null,
   phase: 'loading',
   failure: null,
 };
@@ -40,8 +40,7 @@ export function useWeather(): WeatherStateView {
 
     setState((previous) => ({
       ...previous,
-      phase: previous.reading === null ? 'loading' : 'refreshing',
-      failure: null,
+      phase: previous.snapshot === null ? 'loading' : 'refreshing',
     }));
 
     const timeoutId = window.setTimeout(() => {
@@ -51,14 +50,14 @@ export function useWeather(): WeatherStateView {
 
     void (async () => {
       try {
-        const reading = await fetchCurrentWeather(controller.signal);
+        const snapshot = await fetchWeather(controller.signal);
         if (requestId !== requestSequence.current) {
           return;
         }
 
         if (controller.signal.aborted) {
           setState((previous) => ({
-            reading: previous.reading,
+            snapshot: previous.snapshot,
             phase: 'error',
             failure: { kind: 'timeout' },
           }));
@@ -66,7 +65,7 @@ export function useWeather(): WeatherStateView {
         }
 
         setState({
-          reading,
+          snapshot,
           phase: 'ready',
           failure: null,
         });
@@ -80,7 +79,7 @@ export function useWeather(): WeatherStateView {
         }
 
         setState((previous) => ({
-          reading: previous.reading,
+          snapshot: previous.snapshot,
           phase: 'error',
           failure: didTimeout ? { kind: 'timeout' } : getWeatherFailure(error),
         }));

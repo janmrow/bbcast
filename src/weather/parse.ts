@@ -1,9 +1,19 @@
 import { isSupportedWeatherCode } from './conditions';
+import { isUsefulHourlyForecast } from './forecast';
 import { isPlausibleWeatherLocation } from './location';
-import type { PrecipitationReading, WeatherReading } from './types';
+import type { HourlyForecast, PrecipitationReading, WeatherSnapshot } from './types';
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
 const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
+/**
+ * `forecast_hours=7` starts at the provider's current hour, so the last point
+ * is at most about six hours ahead of the request time. The two-hour margin
+ * covers hour rounding, request-boundary and clock-skew differences without
+ * broadening the short-term horizon meaningfully. Only future timestamps are
+ * bounded: old or already-started points are handled by the display layer.
+ * Unix seconds are absolute, so Warsaw DST transitions need no special case.
+ */
+const MAX_HOURLY_FUTURE_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const MAX_DATE_MS = 8_640_000_000_000_000;
 
 export class InvalidWeatherDataError extends Error {
@@ -51,16 +61,123 @@ function parsePrecipitation(
   return { millimetres: amount, intervalSeconds: interval };
 }
 
+function readHourlyVariable<T>(
+  hourly: Record<string, unknown>,
+  units: Record<string, unknown>,
+  variable: string,
+  expectedUnit: string,
+  length: number,
+  parseValue: (value: unknown) => T | null,
+): Array<T | null> | null {
+  if (!hasUnit(units, variable, expectedUnit)) {
+    return null;
+  }
+
+  const values = hourly[variable];
+  if (!Array.isArray(values) || values.length !== length) {
+    return null;
+  }
+
+  return Array.from(values, (value) => parseValue(value));
+}
+
+function parseHourlyForecast(
+  payload: Record<string, unknown>,
+  nowMs: number,
+): readonly HourlyForecast[] | null {
+  const hourly = payload.hourly;
+  const units = payload.hourly_units;
+
+  if (!isRecord(hourly) || !isRecord(units) || !hasUnit(units, 'time', 'unixtime')) {
+    return null;
+  }
+
+  const times = hourly.time;
+  if (!Array.isArray(times) || times.length === 0) {
+    return null;
+  }
+
+  const timestamps: number[] = [];
+  let previous: number | null = null;
+  for (const value of times) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+      return null;
+    }
+
+    const timestampMs = value * 1000;
+    if (timestampMs > MAX_DATE_MS || timestampMs < -MAX_DATE_MS) {
+      return null;
+    }
+
+    if (timestampMs > nowMs + MAX_HOURLY_FUTURE_OFFSET_MS) {
+      return null;
+    }
+
+    if (previous !== null && value <= previous) {
+      return null;
+    }
+
+    timestamps.push(value);
+    previous = value;
+  }
+
+  const length = timestamps.length;
+  const temperatures = readHourlyVariable(
+    hourly,
+    units,
+    'temperature_2m',
+    '°C',
+    length,
+    (value) => (isFiniteNumber(value) ? value : null),
+  );
+  const weatherCodes = readHourlyVariable(
+    hourly,
+    units,
+    'weather_code',
+    'wmo code',
+    length,
+    (value) => (isSupportedWeatherCode(value) ? value : null),
+  );
+  const probabilities = readHourlyVariable(
+    hourly,
+    units,
+    'precipitation_probability',
+    '%',
+    length,
+    (value) => (isFiniteNumber(value) && value >= 0 && value <= 100 ? value : null),
+  );
+  const dayFlags = readHourlyVariable(
+    hourly,
+    units,
+    'is_day',
+    '',
+    length,
+    (value) => (value === 0 ? false : value === 1 ? true : null),
+  );
+
+  const points = timestamps.map((atUnixSeconds, index) => ({
+    atUnixSeconds,
+    temperatureCelsius: temperatures?.[index] ?? null,
+    weatherCode: weatherCodes?.[index] ?? null,
+    precipitationProbabilityPercent: probabilities?.[index] ?? null,
+    isDay: dayFlags?.[index] ?? null,
+  }));
+
+  const usefulPoints = points.filter(isUsefulHourlyForecast);
+  return usefulPoints.length > 0 ? usefulPoints : null;
+}
+
 /**
  * Validates the untrusted Open-Meteo payload before it reaches the UI.
- * The core reading (temperature, location and source timestamp) is required.
- * Supplementary values are validated independently: a missing, malformed or
- * unsupported value becomes unavailable without hiding a valid core reading.
+ * The core current reading (temperature, location and source timestamp) is
+ * required. Current and hourly supplementary values are validated
+ * independently: a missing, malformed or unsupported value becomes unavailable
+ * without hiding a valid core reading.
  */
 export function parseWeatherResponse(
   payload: unknown,
   nowMs: number = Date.now(),
-): WeatherReading {
+): WeatherSnapshot {
   if (!isRecord(payload) || !isRecord(payload.current) || !isRecord(payload.current_units)) {
     throw new InvalidWeatherDataError();
   }
@@ -115,12 +232,15 @@ export function parseWeatherResponse(
   const isDay = current.is_day === 0 ? false : current.is_day === 1 ? true : null;
 
   return {
-    temperatureCelsius: temperature,
-    observedAtUnixSeconds: timestamp,
-    apparentTemperatureCelsius,
-    precipitation: parsePrecipitation(current, units),
-    windSpeedKmh,
-    weatherCode,
-    isDay,
+    current: {
+      temperatureCelsius: temperature,
+      observedAtUnixSeconds: timestamp,
+      apparentTemperatureCelsius,
+      precipitation: parsePrecipitation(current, units),
+      windSpeedKmh,
+      weatherCode,
+      isDay,
+    },
+    hourly: parseHourlyForecast(payload, nowMs),
   };
 }

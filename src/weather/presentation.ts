@@ -17,7 +17,6 @@ export interface WeatherPresentation {
   retryNote: string | null;
   statusText: string;
   statusTone: WeatherStatusTone;
-  buttonLabel: string;
   failureMessage: string | null;
 }
 
@@ -63,18 +62,16 @@ export function getWeatherPresentation({
   let statusTone: WeatherStatusTone;
 
   if (reading === null) {
-    statusText = isBusy ? 'Pobieranie danych…' : 'Brak aktualnych danych';
-    statusTone = isBusy ? 'loading' : 'error';
+    if (failure === null && isBusy) {
+      statusText = 'Pobieranie danych…';
+      statusTone = 'loading';
+    } else {
+      statusText = 'Brak aktualnych danych';
+      statusTone = 'error';
+    }
   } else if (stale) {
-    statusText = isBusy
-      ? 'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…'
-      : 'Dane są nieaktualne. Mają ponad 30 minut.';
+    statusText = 'Dane są nieaktualne. Mają ponad 30 minut.';
     statusTone = 'stale';
-  } else if (isBusy) {
-    statusText = hasUnavailableSupplementary
-      ? 'Część danych jest niedostępna. Odświeżanie danych…'
-      : 'Dane aktualne. Odświeżanie danych…';
-    statusTone = 'loading';
   } else if (hasUnavailableSupplementary) {
     statusText = 'Część danych jest niedostępna';
     statusTone = 'partial';
@@ -87,22 +84,12 @@ export function getWeatherPresentation({
     statusTone = 'muted';
   }
 
-  let buttonLabel = 'Odśwież';
-  if (coolingDown) {
-    buttonLabel = 'Poczekaj chwilę…';
-  } else if (isBusy) {
-    buttonLabel = reading === null ? 'Pobieranie…' : 'Odświeżanie…';
-  } else if (failure !== null) {
-    buttonLabel = 'Spróbuj ponownie';
-  }
-
   return {
     isUnavailable,
     isUnavailableState: reading === null && failure !== null,
     retryNote,
     statusText,
     statusTone,
-    buttonLabel,
     failureMessage: failure === null ? null : describeWeatherFailure(failure),
   };
 }

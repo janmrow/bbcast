@@ -152,8 +152,9 @@ describe('freshness from the source timestamp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     // A stale reading keeps the reporting window of its own source reading.
     expectMeasurement('Opady', /^0,2\s*mm\s*Suma z 15 min przed odczytem$/);
@@ -222,8 +223,9 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
     );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
     await act(async () => {
       resolveRefresh(
@@ -268,7 +270,7 @@ describe('Retry-After cooldown', () => {
         'Open-Meteo ogranicza liczbę zapytań',
       );
       expect(screen.getByText('Możesz spróbować ponownie po godz. 12:35:05.')).toBeInTheDocument();
-      const coolingButton = screen.getByRole('button', { name: 'Poczekaj chwilę…' });
+      const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
       expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
       expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
 
@@ -280,7 +282,7 @@ describe('Retry-After cooldown', () => {
         await vi.advanceTimersByTimeAsync(delayMs - 1);
       });
 
-      expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
         'aria-disabled',
         'true',
       );
@@ -291,7 +293,7 @@ describe('Retry-After cooldown', () => {
         await vi.advanceTimersByTimeAsync(1);
       });
 
-      const retryButton = screen.getByRole('button', { name: 'Spróbuj ponownie' });
+      const retryButton = screen.getByRole('button', { name: 'Odśwież' });
       expect(retryButton).toBeEnabled();
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -329,7 +331,7 @@ describe('Retry-After cooldown', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
 
-    const coolingButton = screen.getByRole('button', { name: 'Poczekaj chwilę…' });
+    const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
     expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
     expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toHaveAttribute(
@@ -345,7 +347,7 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -367,7 +369,7 @@ describe('Retry-After cooldown', () => {
     render(<App />);
     await flushFakeTimerWork();
 
-    expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -376,7 +378,7 @@ describe('Retry-After cooldown', () => {
       await vi.advanceTimersByTimeAsync(25 * 24 * 60 * 60 * 1000);
     });
 
-    expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -386,7 +388,7 @@ describe('Retry-After cooldown', () => {
       await vi.advanceTimersByTimeAsync(5 * 24 * 60 * 60 * 1000 + 1000);
     });
 
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -414,7 +416,7 @@ describe('Retry-After cooldown', () => {
 
     render(<App />);
     expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -424,7 +426,7 @@ describe('Retry-After cooldown', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -436,7 +438,7 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -460,7 +462,7 @@ describe('Retry-After cooldown', () => {
       render(<App />);
       expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
 
-      expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     },
   );

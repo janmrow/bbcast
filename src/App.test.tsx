@@ -208,7 +208,7 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnych danych');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'error');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
@@ -227,6 +227,6 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnych danych');
     expect(screen.getByRole('status')).not.toHaveTextContent('Open-Meteo');
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   });
 });

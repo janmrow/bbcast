@@ -2,15 +2,17 @@ import { expect, test } from '@playwright/test';
 import { overflowingElements } from './support/geometry';
 import {
   fulfillWeather,
+  hourlyForecast,
   mockWeather,
   setupWeatherPage,
   weatherPayload,
 } from './support/weather';
 
 /**
- * Focused responsive checks for the current-weather overview: long Polish
- * descriptions, negative double-digit temperatures, zero measurements and a
- * partially unavailable reading use real element bounds, not scrollWidth.
+ * Focused responsive checks for the current-weather overview and the upcoming
+ * forecast rows: long Polish descriptions, negative double-digit temperatures,
+ * zero measurements and partially unavailable values use real element bounds,
+ * not scrollWidth.
  */
 test.beforeEach(async ({ page }) => {
   await setupWeatherPage(page);
@@ -102,3 +104,57 @@ test('keeps a partially unavailable reading readable at 320px without horizontal
 
   expect(await overflowingElements(page)).toEqual([]);
 });
+
+// Future Warsaw hours relative to the fixed 12:35 Warsaw clock.
+const HOUR_13_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 12, 0) / 1000);
+const HOUR_14_WARSAW = HOUR_13_WARSAW + 3600;
+const HOUR_15_WARSAW = HOUR_14_WARSAW + 3600;
+
+const FORECAST_VIEWPORTS = [
+  { width: 320, height: 640 },
+  { width: 390, height: 844 },
+  { width: 768, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 1920, height: 1080 },
+];
+
+for (const viewport of FORECAST_VIEWPORTS) {
+  test(`keeps long forecast rows readable at ${viewport.width}px without horizontal overflow`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await mockWeather(page, (route) =>
+      fulfillWeather(
+        route,
+        weatherPayload({
+          hourly: hourlyForecast([
+            { at: HOUR_13_WARSAW, temperature: -12.4, code: 86, probability: 0 },
+            { at: HOUR_14_WARSAW, temperature: null, code: 56, probability: null },
+            { at: HOUR_15_WARSAW, temperature: -0.5, code: 48, probability: 100 },
+          ]),
+        }),
+      ),
+    );
+
+    await page.goto('/bbcast/');
+
+    const forecastRows = page.getByRole('listitem');
+    await expect(forecastRows).toHaveCount(3);
+
+    // Long Polish descriptions wrap inside their rows instead of widening them.
+    await expect(page.getByText('Silny przelotny śnieg', { exact: true })).toBeVisible();
+    await expect(page.getByText('Słaba marznąca mżawka', { exact: true })).toBeVisible();
+    await expect(page.getByText('Mgła osadzająca szadź', { exact: true })).toBeVisible();
+
+    // Zero is a value; a missing measurement is an honest absence.
+    await expect(forecastRows.nth(0)).toContainText('Temperatura: -12,4');
+    await expect(forecastRows.nth(0)).toContainText('Szansa opadów: 0');
+    await expect(forecastRows.nth(1)).toContainText('Temperatura: Brak danych');
+    await expect(forecastRows.nth(1)).toContainText('Szansa opadów: Brak danych');
+    await expect(forecastRows.nth(2)).toContainText('Temperatura: -0,5');
+    await expect(forecastRows.nth(2)).toContainText('Szansa opadów: 100');
+
+    await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
+    expect(await overflowingElements(page)).toEqual([]);
+  });
+}

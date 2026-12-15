@@ -153,7 +153,7 @@ Otherwise report `NOT READY` with concrete blockers. Disclose residual risks and
 ### Test architecture
 
 - Select the lowest test level that can reliably detect a failure mode; repeat coverage at a higher level only when it verifies a distinct integration boundary, browser behavior or production-build risk.
-- Derive scenarios from requirements and risks, inspect existing coverage before adding tests and prefer strengthening a matching assertion over duplicating it. Consider the plausible defect each critical test should detect, and avoid both missing protection and unnecessary expansion.
+- Derive scenarios from requirements and risks, inspect existing coverage before adding tests and prefer strengthening a matching assertion over duplicating it. Consider the plausible defect each critical test should detect, and avoid both missing protection and unnecessary expansion. For negative tests, keep unrelated inputs valid and isolate the intended rejection condition. Where practical, confirm that removing the target guard makes the test fail.
 - Treat shared fixtures and helpers as maintained first-party test code. Keep deterministic, minimal defaults with explicit overrides, avoid mutable shared state and derive expected outcomes independently rather than from production mappings or implementations.
 - The developer owns coherence of the combined suite, including tests contributed by the tester.
 

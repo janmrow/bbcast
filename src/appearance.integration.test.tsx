@@ -238,7 +238,11 @@ describe('the appearance preference in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
-    expect(await screen.findByRole('button', { name: 'Odświeżanie…' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute('aria-busy', 'true');
 
     await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
 
@@ -267,7 +271,7 @@ describe('the appearance preference in the running app', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
 
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -279,7 +283,7 @@ describe('the appearance preference in the running app', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

@@ -36,7 +36,8 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
     'https://open-meteo.com/',
   );
   await page.getByText('O danych', { exact: true }).click();
-  await expect(page.getByText(/modelu meteorologicznego Open-Meteo/)).toBeVisible();
+  await expect(page.getByText(/Pogodę dla centrum Bielska-Białej/)).toBeVisible();
+  await expect(page.getByText(/modele meteorologiczne|modeli meteorologicznych/)).toBeVisible();
   expect(mock.requests()).toBe(1);
 });
 
@@ -77,7 +78,7 @@ test('recovers from an error through manual retry', async ({ page }) => {
   await expect(page.getByText('Nie udało się pobrać danych')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('HTTP 503');
 
-  await page.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+  await page.getByRole('button', { name: 'Odśwież' }).click();
 
   await expect(page.getByText('-5,2', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
@@ -107,7 +108,7 @@ test('preserves the last valid reading when a refresh fails', async ({ page }) =
   await expect(page.getByText('-1,2', { exact: true })).toBeVisible();
   await expect(page.getByText('0,2', { exact: true })).toBeVisible();
   await expect(page.getByText('12,6', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   expect(mock.requests()).toBe(2);
 });
 
@@ -142,7 +143,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
 
   await page.goto('/bbcast/');
 
-  const coolingButton = page.getByRole('button', { name: 'Poczekaj chwilę…' });
+  const coolingButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Możesz spróbować ponownie po godz. \d{2}:\d{2}:\d{2}\./)).toBeVisible();
 
@@ -156,7 +157,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   await page.clock.pauseAt(pauseAt);
 
   await page.clock.runFor(30_000);
-  await expect(page.getByRole('button', { name: 'Poczekaj chwilę…' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
     'aria-disabled',
     'true',
   );
@@ -164,7 +165,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   expect(mock.requests()).toBe(1);
 
   await page.clock.runFor(15_001);
-  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Możesz spróbować ponownie/)).toHaveCount(0);
   expect(mock.requests()).toBe(1);
@@ -187,7 +188,7 @@ test('allows an immediate retry when the browser cannot read Retry-After', async
 
   await page.goto('/bbcast/');
 
-  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Możesz spróbować ponownie/)).toHaveCount(0);
 
@@ -243,11 +244,12 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
 
   await page.keyboard.press('Enter');
 
-  const busyButton = page.getByRole('button', { name: 'Odświeżanie…' });
+  const busyButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(busyButton).toBeFocused();
   await expect(busyButton).toHaveJSProperty('disabled', false);
   await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne. Odświeżanie danych…');
+  await expect(busyButton).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
   await expect.poll(() => mock.requests()).toBe(2);
 
   await page.keyboard.press('Enter');
@@ -258,11 +260,14 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
 
   await expect(page.getByRole('status')).toHaveText('Dane aktualne');
   await expect(refreshButton).toBeFocused();
+  await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(refreshButton).not.toHaveAttribute('aria-busy', 'true');
   expect(mock.requests()).toBe(2);
 
   await page.keyboard.press('Enter');
 
   await expect(busyButton).toBeFocused();
+  await expect(busyButton).toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => mock.requests()).toBe(3);
 
   await page.keyboard.press('Enter');
@@ -300,7 +305,7 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć danych.');
-  const retryButton = page.getByRole('button', { name: 'Spróbuj ponownie' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(retryButton).toBeFocused();
   expect(mock.requests()).toBe(2);
 
@@ -309,6 +314,10 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
   await expect(page.getByText('3,1', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Dane aktualne');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Odśwież' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   expect(mock.requests()).toBe(3);
 });
 

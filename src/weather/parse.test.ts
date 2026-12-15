@@ -25,8 +25,12 @@ const COMPLETE_READING: WeatherReading = {
   isDay: true,
 };
 
-function parse(options: WeatherPayloadOptions = {}): WeatherReading {
+function parseSnapshot(options: WeatherPayloadOptions = {}) {
   return parseWeatherResponse(weatherPayload(options), NOW_MS);
+}
+
+function parse(options: WeatherPayloadOptions = {}): WeatherReading {
+  return parseSnapshot(options).current;
 }
 
 describe('provider response contract', () => {
@@ -57,7 +61,10 @@ describe('provider response contract', () => {
       },
     };
 
-    expect(parseWeatherResponse(payload, NOW_MS)).toEqual(COMPLETE_READING);
+    expect(parseWeatherResponse(payload, NOW_MS)).toEqual({
+      current: COMPLETE_READING,
+      hourly: null,
+    });
   });
 });
 
@@ -109,6 +116,9 @@ describe('required core reading', () => {
     ['NaN', { current: { time: Number.NaN } }],
     ['infinite', { current: { time: Number.POSITIVE_INFINITY } }],
     ['fractional', { current: { time: OBSERVED_SECONDS + 0.5 } }],
+    // Only the representable-range bound rejects this value; every other
+    // timestamp condition stays valid and the reading is in the past.
+    ['unrepresentable', { current: { time: -8_640_000_000_001 } }],
   ];
 
   it.each(invalidTimestampCases)('rejects a %s source timestamp', (_label, options) => {

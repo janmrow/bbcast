@@ -1,5 +1,6 @@
 import './styles.css';
 import { AppearanceControl } from './AppearanceControl';
+import { HourlyForecast } from './HourlyForecast';
 import { useAppearance } from './appearance';
 import { WeatherIcon } from './WeatherIcon';
 import { getWeatherCondition } from './weather/conditions';
@@ -16,12 +17,20 @@ import { useWeatherClock } from './weather/useWeatherClock';
 
 function App() {
   const { preference, setPreference } = useAppearance();
-  const { reading, failure, isBusy, refresh } = useWeather();
+  const { snapshot, failure, isBusy, refresh } = useWeather();
+  const reading = snapshot?.current ?? null;
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
-  const now = useWeatherClock(reading, retryAt);
+  const now = useWeatherClock(reading, retryAt, snapshot?.hourly ?? null);
   const presentation = getWeatherPresentation({ reading, failure, isBusy, now });
   const { isUnavailable, isUnavailableState } = presentation;
   const { retryNote } = presentation;
+  const busyAnnouncement = isBusy
+    ? reading !== null
+      ? 'Odświeżanie danych…'
+      : failure !== null
+        ? 'Pobieranie danych…'
+        : ''
+    : '';
 
   const handleRefresh = () => {
     if (isUnavailable) {
@@ -191,10 +200,28 @@ function App() {
               type="button"
               onClick={handleRefresh}
               aria-disabled={isUnavailable}
+              aria-busy={isBusy}
               aria-describedby={retryNote !== null ? 'retry-note' : undefined}
+              data-busy={isBusy ? 'true' : 'false'}
             >
-              {presentation.buttonLabel}
+              <svg
+                className="refresh-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  className="refresh-icon-arrow"
+                  d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"
+                />
+                <path className="refresh-icon-arrow" d="M19.5 4.5v4.2h-4.2" />
+                <circle className="refresh-icon-dot" cx="12" cy="12" r="1.75" />
+              </svg>
+              <span>Odśwież</span>
             </button>
+            <span className="visually-hidden" aria-live="polite" aria-atomic="true">
+              {busyAnnouncement}
+            </span>
           </div>
         </section>
 
@@ -210,27 +237,48 @@ function App() {
           </p>
         ) : null}
 
+        {snapshot !== null ? (
+          <HourlyForecast hourly={snapshot.hourly} nowMs={now} />
+        ) : null}
+
         <details className="about">
           <summary>O danych</summary>
           <div className="about-body">
-            <p>
-              Pogoda w BBcast pochodzi z modelu meteorologicznego Open-Meteo dla centrum
-              Bielska-Białej (49,82° N, 19,04° E). Open-Meteo może użyć najbliższego punktu
-              siatki modelu, więc warunki w poszczególnych dzielnicach i w górach mogą się
-              różnić. To dane modelowe, a nie pomiar z lokalnej stacji, i nie służą do oceny
-              bezpieczeństwa w górach.
-            </p>
-            <p>
-              Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą chwili podanej przez
-              Open-Meteo. Opady to suma z okresu podanego przy wartości, liczona wstecz od tej
-              chwili. Nie są prognozą ani natężeniem; deszcz lub śnieg mogły już ustać. Opis
-              warunków pochodzi z kodu WMO i przy opadach obejmuje zjawisko z poprzedniego
-              okresu. Godziny podajemy w czasie warszawskim.
-            </p>
-            <p>
-              Dane starsze niż 30 minut oznaczamy jako nieaktualne. Możesz je odświeżyć ręcznie.
-              Jeśli odświeżenie się nie powiedzie, nadal zobaczysz ostatnie poprawne dane.
-            </p>
+            <section>
+              <h3>Skąd pochodzą dane?</h3>
+              <p>
+                Pogodę dla centrum Bielska-Białej (49,82° N, 19,04° E) pobieramy z Open-Meteo.
+                Są to dane z modeli meteorologicznych, a nie pomiar z lokalnej stacji. Open-Meteo
+                może użyć najbliższego punktu siatki modelu, więc warunki w dzielnicach i w górach
+                mogą się różnić. BBcast nie służy do oceny bezpieczeństwa w górach.
+              </p>
+            </section>
+            <section>
+              <h3>Jak czytać aktualną pogodę?</h3>
+              <p>
+                Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej chwili.
+                Opady to suma za wskazany okres, liczona wstecz od odczytu; deszcz lub śnieg mogły
+                już ustać. Opis warunków pochodzi z kodu WMO, a przy opadach odnosi się do
+                poprzedniego okresu.
+              </p>
+            </section>
+            <section>
+              <h3>Jak czytać prognozę?</h3>
+              <p>
+                Temperatura dotyczy podanej godziny. Szansa opadów określa prawdopodobieństwo, że
+                w ciągu poprzedzającej godziny spadnie ponad 0,1 mm opadów. Tej samej godziny
+                dotyczą opisy deszczu i śniegu. Procent nie określa intensywności opadów.
+                Poszczególne godziny znikają z listy, gdy ich czas minie.
+              </p>
+            </section>
+            <section>
+              <h3>Kiedy dane są aktualne?</h3>
+              <p>
+                Odczyt starszy niż 30 minut oznaczamy jako nieaktualny. Dane możesz odświeżyć
+                ręcznie. Jeśli pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie
+                pobrane dane. Wszystkie godziny podajemy według czasu obowiązującego w Polsce.
+              </p>
+            </section>
           </div>
         </details>
       </main>
