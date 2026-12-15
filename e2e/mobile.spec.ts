@@ -4,6 +4,7 @@ import {
   overflowingElements,
 } from './support/geometry';
 import {
+  OBSERVED_UNIX_SECONDS,
   fulfillWeather,
   measurement,
   mockWeather,
@@ -12,6 +13,7 @@ import {
 } from './support/weather';
 
 const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
+const REFRESHED_LABEL = '15 stycznia 2026, 12:33';
 
 async function mockDefaultWeather(page: Page) {
   return mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
@@ -49,19 +51,38 @@ test('renders a complete Europe/Warsaw reading and measurement associations in t
   expect(mock.requests()).toBe(1);
 });
 
-test('marks data stale as time passes and never polls the provider', async ({ page }) => {
-  const mock = await mockDefaultWeather(page);
+test('refreshes the displayed reading through touch on the refresh control', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 1) {
+      await fulfillWeather(route, weatherPayload());
+      return;
+    }
+    await fulfillWeather(
+      route,
+      weatherPayload({
+        current: {
+          temperature_2m: 7.8,
+          apparent_temperature: 5.6,
+          time: OBSERVED_UNIX_SECONDS + 180,
+        },
+      }),
+    );
+  });
 
   await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
+  expect(mock.requests()).toBe(1);
+
+  await page.getByRole('button', { name: 'Odśwież' }).tap();
+
+  await expect(page.getByText('7,8', { exact: true })).toBeVisible();
+  await expect(page.getByText(REFRESHED_LABEL, { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Dane aktualne');
-  expect(mock.requests()).toBe(1);
-
-  await page.clock.fastForward(26 * 60 * 1000);
-
-  await expect(page.getByRole('status')).toHaveText(
-    'Dane są nieaktualne. Mają ponad 30 minut.',
-  );
-  expect(mock.requests()).toBe(1);
+  expect(mock.requests()).toBe(2);
 });
 
 test('keeps appearance options on one row within coarse-pointer targets and viewport at 320px with larger text', async ({
