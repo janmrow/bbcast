@@ -1,0 +1,236 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { describeWeatherFailure, getWeatherPresentation } from './presentation';
+import type { WeatherFailure, WeatherReading } from './types';
+import { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS } from '../test/weatherFixtures';
+
+const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+const READING: WeatherReading = {
+  temperatureCelsius: 2.4,
+  observedAtUnixSeconds: OBSERVED_UNIX_SECONDS,
+  apparentTemperatureCelsius: -1.2,
+  precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+  windSpeedKmh: 12.6,
+  weatherCode: 61,
+  isDay: true,
+};
+const PARTIAL_READING: WeatherReading = {
+  ...READING,
+  apparentTemperatureCelsius: null,
+  precipitation: null,
+  windSpeedKmh: null,
+  weatherCode: null,
+};
+const RETRY_AT = FIXED_NOW_MS + 60_000;
+
+function present(
+  overrides: Partial<{
+    reading: WeatherReading | null;
+    failure: WeatherFailure | null;
+    isBusy: boolean;
+    now: number;
+  }> = {},
+) {
+  return getWeatherPresentation({
+    reading: READING,
+    failure: null,
+    isBusy: false,
+    now: FIXED_NOW_MS,
+    ...overrides,
+  });
+}
+
+describe('getWeatherPresentation', () => {
+  it('describes initial loading without a reading', () => {
+    expect(present({ reading: null, isBusy: true })).toEqual({
+      isUnavailable: true,
+      isUnavailableState: false,
+      retryNote: null,
+      statusText: 'Pobieranie danych…',
+      statusTone: 'loading',
+      buttonLabel: 'Pobieranie…',
+      failureMessage: null,
+    });
+  });
+
+  it('describes complete unavailability after an initial failure', () => {
+    const failure: WeatherFailure = { kind: 'invalid-data' };
+
+    expect(present({ reading: null, failure })).toEqual({
+      isUnavailable: false,
+      isUnavailableState: true,
+      retryNote: null,
+      statusText: 'Brak aktualnych danych',
+      statusTone: 'error',
+      buttonLabel: 'Spróbuj ponownie',
+      failureMessage: 'Nie udało się potwierdzić poprawności danych z Open-Meteo.',
+    });
+  });
+
+  it('describes a complete fresh reading', () => {
+    expect(present()).toEqual({
+      isUnavailable: false,
+      isUnavailableState: false,
+      retryNote: null,
+      statusText: 'Dane aktualne',
+      statusTone: 'fresh',
+      buttonLabel: 'Odśwież',
+      failureMessage: null,
+    });
+  });
+
+  it('describes a fresh partial reading', () => {
+    expect(present({ reading: PARTIAL_READING })).toMatchObject({
+      statusText: 'Część danych jest niedostępna',
+      statusTone: 'partial',
+      buttonLabel: 'Odśwież',
+    });
+  });
+
+  it('keeps a reading fresh at exactly 30 minutes and stale immediately after', () => {
+    const observedMs = OBSERVED_UNIX_SECONDS * 1000;
+
+    expect(present({ now: observedMs + THIRTY_MINUTES_MS }).statusTone).toBe('fresh');
+    expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1 })).toMatchObject({
+      statusText: 'Dane są nieaktualne. Mają ponad 30 minut.',
+      statusTone: 'stale',
+    });
+  });
+
+  it('keeps the stale warning while refreshing', () => {
+    const observedMs = OBSERVED_UNIX_SECONDS * 1000;
+
+    expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1, isBusy: true })).toMatchObject({
+      isUnavailable: true,
+      statusText: 'Dane są nieaktualne. Mają ponad 30 minut. Odświeżanie danych…',
+      statusTone: 'stale',
+      buttonLabel: 'Odświeżanie…',
+    });
+  });
+
+  it.each([
+    [
+      'complete',
+      READING,
+      'Dane aktualne. Odświeżanie danych…',
+    ],
+    [
+      'partial',
+      PARTIAL_READING,
+      'Część danych jest niedostępna. Odświeżanie danych…',
+    ],
+  ] as ReadonlyArray<[string, WeatherReading, string]>)(
+    'describes a %s reading while refreshing',
+    (_label, reading, expectedStatus) => {
+      expect(present({ reading, isBusy: true })).toMatchObject({
+        isUnavailable: true,
+        statusText: expectedStatus,
+        statusTone: 'loading',
+        buttonLabel: 'Odświeżanie…',
+      });
+    },
+  );
+
+  it('mutes a fresh retained reading after a failed refresh', () => {
+    expect(present({ failure: { kind: 'network' } })).toMatchObject({
+      isUnavailable: false,
+      statusText: 'Dane aktualne',
+      statusTone: 'muted',
+      buttonLabel: 'Spróbuj ponownie',
+      failureMessage:
+        'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    });
+  });
+
+  it.each([
+    ['partial', PARTIAL_READING, 'partial', 'Część danych jest niedostępna'],
+    [
+      'stale',
+      READING,
+      'stale',
+      'Dane są nieaktualne. Mają ponad 30 minut.',
+    ],
+  ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
+    'keeps the %s status tone after a failed refresh',
+    (_label, reading, expectedTone, expectedStatus) => {
+      const now =
+        _label === 'stale'
+          ? OBSERVED_UNIX_SECONDS * 1000 + THIRTY_MINUTES_MS + 1
+          : FIXED_NOW_MS;
+
+      expect(present({ reading, failure: { kind: 'network' }, now })).toMatchObject({
+        statusText: expectedStatus,
+        statusTone: expectedTone,
+        buttonLabel: 'Spróbuj ponownie',
+      });
+    },
+  );
+
+  it('shows a retry cooldown without a previous reading', () => {
+    const failure: WeatherFailure = { kind: 'http', status: 429, retryAtMs: RETRY_AT };
+
+    expect(present({ reading: null, failure })).toEqual({
+      isUnavailable: true,
+      isUnavailableState: true,
+      retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
+      statusText: 'Brak aktualnych danych',
+      statusTone: 'error',
+      buttonLabel: 'Poczekaj chwilę…',
+      failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
+    });
+  });
+
+  it('shows a retry cooldown with a retained reading', () => {
+    const failure: WeatherFailure = { kind: 'http', status: 429, retryAtMs: RETRY_AT };
+
+    expect(present({ failure })).toEqual({
+      isUnavailable: true,
+      isUnavailableState: false,
+      retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
+      statusText: 'Dane aktualne',
+      statusTone: 'muted',
+      buttonLabel: 'Poczekaj chwilę…',
+      failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
+    });
+  });
+
+  it('releases the cooldown at the exact Retry-After deadline', () => {
+    const failure: WeatherFailure = { kind: 'http', status: 429, retryAtMs: RETRY_AT };
+
+    expect(present({ failure, now: RETRY_AT - 1 })).toMatchObject({
+      isUnavailable: true,
+      retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
+      buttonLabel: 'Poczekaj chwilę…',
+    });
+    expect(present({ failure, now: RETRY_AT })).toMatchObject({
+      isUnavailable: false,
+      retryNote: null,
+      buttonLabel: 'Spróbuj ponownie',
+    });
+  });
+
+  it.each([
+    ['network', { kind: 'network' }, 'Nie udało się połączyć z Open-Meteo.'],
+    ['timeout', { kind: 'timeout' }, 'Pobieranie danych trwało zbyt długo.'],
+    [
+      'invalid data',
+      { kind: 'invalid-data' },
+      'Nie udało się potwierdzić poprawności danych z Open-Meteo.',
+    ],
+    [
+      'rate limit',
+      { kind: 'http', status: 429, retryAtMs: null },
+      'Open-Meteo ogranicza liczbę zapytań.',
+    ],
+    [
+      'server error',
+      { kind: 'http', status: 503, retryAtMs: null },
+      'Serwer Open-Meteo zwrócił błąd HTTP 503.',
+    ],
+  ] as ReadonlyArray<[string, WeatherFailure, string]>)(
+    'describes a %s failure',
+    (_label, failure, expectedFragment) => {
+      expect(describeWeatherFailure(failure)).toContain(expectedFragment);
+    },
+  );
+});
