@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  formatHourlyDayMarker,
+  formatHourlyTime,
+  formatHourlyTimeZoneNote,
   formatMeasurementValue,
   formatObservedAt,
   formatReportingInterval,
@@ -88,5 +91,54 @@ describe('formatWarsawTime', () => {
 describe('toIsoTimestamp', () => {
   it('represents the source instant as ISO 8601', () => {
     expect(toIsoTimestamp(WINTER_NOON_SOURCE)).toBe('2026-01-15T11:30:00.000Z');
+  });
+});
+
+describe('hourly forecast formatting in Europe/Warsaw', () => {
+  it('formats winter and summer hours using the Warsaw offset', () => {
+    expect(formatHourlyTime(WINTER_NOON_SOURCE)).toBe('12:30');
+    expect(formatHourlyTime(SUMMER_NOON_SOURCE)).toBe('12:30');
+    expect(formatHourlyTime(Date.UTC(2026, 0, 15, 12, 0) / 1000)).toBe('13:00');
+  });
+
+  it('keeps the displayed local hour unchanged across the spring transition', () => {
+    expect(formatHourlyTime(SPRING_TRANSITION_BEFORE)).toBe('01:30');
+    expect(formatHourlyTime(SPRING_TRANSITION_AFTER)).toBe('03:30');
+  });
+
+  it('keeps repeated autumn local hours distinct with their offset name', () => {
+    const first = formatHourlyTime(AUTUMN_TRANSITION_CEST);
+    const second = formatHourlyTime(AUTUMN_TRANSITION_CET);
+
+    expect(first).toBe('02:30');
+    expect(second).toBe('02:30');
+    expect(formatHourlyTimeZoneNote(AUTUMN_TRANSITION_CEST)).toBe('czas letni');
+    expect(formatHourlyTimeZoneNote(AUTUMN_TRANSITION_CET)).toBe('czas zimowy');
+  });
+
+  it('marks the following Warsaw calendar day as Jutro', () => {
+    const lateEvening = Date.UTC(2026, 0, 15, 22, 30) / 1000;
+    const nextMidnight = Date.UTC(2026, 0, 15, 23, 0) / 1000;
+    const sameEvening = Date.UTC(2026, 0, 15, 22, 0) / 1000;
+
+    expect(formatHourlyDayMarker(nextMidnight, lateEvening * 1000)).toBe('Jutro');
+    expect(formatHourlyDayMarker(sameEvening, lateEvening * 1000)).toBeNull();
+  });
+
+  it('handles month, year and daylight-saving transitions for the day marker', () => {
+    const yearEnd = Date.UTC(2026, 11, 31, 22, 30) / 1000;
+    const newYearMidnight = Date.UTC(2026, 11, 31, 23, 0) / 1000;
+    const autumnEvening = Date.UTC(2026, 9, 24, 21, 30) / 1000;
+    const autumnNextMidnight = Date.UTC(2026, 9, 24, 22, 0) / 1000;
+
+    expect(formatHourlyDayMarker(newYearMidnight, yearEnd * 1000)).toBe('Jutro');
+    expect(formatHourlyDayMarker(autumnNextMidnight, autumnEvening * 1000)).toBe('Jutro');
+  });
+
+  it('uses an actual Polish date when a point is farther than tomorrow', () => {
+    const now = Date.UTC(2026, 0, 15, 12, 0) / 1000;
+    const later = Date.UTC(2026, 0, 17, 12, 0) / 1000;
+
+    expect(formatHourlyDayMarker(later, now * 1000)).toBe('17 stycznia');
   });
 });

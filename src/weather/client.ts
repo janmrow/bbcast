@@ -1,6 +1,6 @@
 import { WEATHER_REFERENCE_LOCATION } from './location';
 import { MAX_DATE_MS, parseWeatherResponse } from './parse';
-import type { WeatherFailure, WeatherReading } from './types';
+import type { WeatherFailure, WeatherSnapshot } from './types';
 
 const WEATHER_REQUEST_PARAMS = new URLSearchParams({
   latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
@@ -13,6 +13,8 @@ const WEATHER_REQUEST_PARAMS = new URLSearchParams({
     'wind_speed_10m',
     'is_day',
   ].join(','),
+  hourly: ['temperature_2m', 'weather_code', 'precipitation_probability', 'is_day'].join(','),
+  forecast_hours: '7',
   temperature_unit: 'celsius',
   wind_speed_unit: 'kmh',
   precipitation_unit: 'mm',
@@ -79,10 +81,10 @@ export function getWeatherFailure(error: unknown): WeatherFailure {
   return error instanceof WeatherRequestError ? error.failure : { kind: 'invalid-data' };
 }
 
-export async function fetchCurrentWeather(
+export async function fetchWeather(
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
-): Promise<WeatherReading> {
+): Promise<WeatherSnapshot> {
   let response: Response;
 
   try {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
-  fetchCurrentWeather,
+  fetchWeather,
   parseRetryAfter,
   WEATHER_REQUEST_URL,
   WeatherRequestError,
@@ -13,7 +13,7 @@ const NOW_MS = FIXED_NOW_MS;
 const OBSERVED_SECONDS = OBSERVED_UNIX_SECONDS;
 
 describe('WEATHER_REQUEST_URL', () => {
-  it('requests only the documented current-weather parameters', () => {
+  it('requests the documented current and bounded hourly-forecast parameters', () => {
     const url = new URL(WEATHER_REQUEST_URL);
 
     expect(url.protocol).toBe('https:');
@@ -23,6 +23,8 @@ describe('WEATHER_REQUEST_URL', () => {
       longitude: '19.04',
       current:
         'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day',
+      hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+      forecast_hours: '7',
       temperature_unit: 'celsius',
       wind_speed_unit: 'kmh',
       precipitation_unit: 'mm',
@@ -32,12 +34,12 @@ describe('WEATHER_REQUEST_URL', () => {
   });
 });
 
-describe('fetchCurrentWeather', () => {
+describe('fetchWeather', () => {
   it('fetches with a bounded, credential-free request and validates the response', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => createResponse(weatherPayload()));
     const controller = new AbortController();
 
-    const result = await fetchCurrentWeather(controller.signal, fetchMock);
+    const result = await fetchWeather(controller.signal, fetchMock);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(WEATHER_REQUEST_URL, {
@@ -47,13 +49,16 @@ describe('fetchCurrentWeather', () => {
       credentials: 'omit',
     });
     expect(result).toEqual({
-      temperatureCelsius: 2.4,
-      observedAtUnixSeconds: OBSERVED_SECONDS,
-      apparentTemperatureCelsius: -1.2,
-      precipitation: { millimetres: 0.2, intervalSeconds: 900 },
-      windSpeedKmh: 12.6,
-      weatherCode: 61,
-      isDay: true,
+      current: {
+        temperatureCelsius: 2.4,
+        observedAtUnixSeconds: OBSERVED_SECONDS,
+        apparentTemperatureCelsius: -1.2,
+        precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+        windSpeedKmh: 12.6,
+        weatherCode: 61,
+        isDay: true,
+      },
+      hourly: null,
     });
   });
 
@@ -62,9 +67,7 @@ describe('fetchCurrentWeather', () => {
       throw new TypeError('Failed to fetch');
     });
 
-    await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
-    ).rejects.toMatchObject({
+    await expect(fetchWeather(new AbortController().signal, fetchMock)).rejects.toMatchObject({
       name: 'WeatherRequestError',
       failure: { kind: 'network' },
     });
@@ -73,9 +76,7 @@ describe('fetchCurrentWeather', () => {
   it('classifies a server error', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => createResponse(null, { status: 503 }));
 
-    await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
-    ).rejects.toMatchObject({
+    await expect(fetchWeather(new AbortController().signal, fetchMock)).rejects.toMatchObject({
       failure: { kind: 'http', status: 503, retryAtMs: null },
     });
   });
@@ -87,9 +88,7 @@ describe('fetchCurrentWeather', () => {
     );
 
     try {
-      await expect(
-        fetchCurrentWeather(new AbortController().signal, fetchMock),
-      ).rejects.toMatchObject({
+      await expect(fetchWeather(new AbortController().signal, fetchMock)).rejects.toMatchObject({
         failure: { kind: 'http', status: 429, retryAtMs: NOW_MS + 120_000 },
       });
     } finally {
@@ -103,7 +102,7 @@ describe('fetchCurrentWeather', () => {
     );
 
     await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
+      fetchWeather(new AbortController().signal, fetchMock),
     ).rejects.toMatchObject({ failure: { kind: 'invalid-data' } });
   });
 
@@ -118,7 +117,7 @@ describe('fetchCurrentWeather', () => {
     );
 
     await expect(
-      fetchCurrentWeather(new AbortController().signal, fetchMock),
+      fetchWeather(new AbortController().signal, fetchMock),
     ).rejects.toMatchObject({ failure: { kind: 'invalid-data' } });
   });
 
@@ -130,7 +129,7 @@ describe('fetchCurrentWeather', () => {
       throw abortError;
     });
 
-    await expect(fetchCurrentWeather(controller.signal, fetchMock)).rejects.toBe(abortError);
+    await expect(fetchWeather(controller.signal, fetchMock)).rejects.toBe(abortError);
   });
 });
 

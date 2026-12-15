@@ -25,8 +25,12 @@ const COMPLETE_READING: WeatherReading = {
   isDay: true,
 };
 
-function parse(options: WeatherPayloadOptions = {}): WeatherReading {
+function parseSnapshot(options: WeatherPayloadOptions = {}) {
   return parseWeatherResponse(weatherPayload(options), NOW_MS);
+}
+
+function parse(options: WeatherPayloadOptions = {}): WeatherReading {
+  return parseSnapshot(options).current;
 }
 
 describe('provider response contract', () => {
@@ -57,7 +61,10 @@ describe('provider response contract', () => {
       },
     };
 
-    expect(parseWeatherResponse(payload, NOW_MS)).toEqual(COMPLETE_READING);
+    expect(parseWeatherResponse(payload, NOW_MS)).toEqual({
+      current: COMPLETE_READING,
+      hourly: null,
+    });
   });
 });
 

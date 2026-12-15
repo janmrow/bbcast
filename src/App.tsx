@@ -16,7 +16,8 @@ import { useWeatherClock } from './weather/useWeatherClock';
 
 function App() {
   const { preference, setPreference } = useAppearance();
-  const { reading, failure, isBusy, refresh } = useWeather();
+  const { snapshot, failure, isBusy, refresh } = useWeather();
+  const reading = snapshot?.current ?? null;
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
   const now = useWeatherClock(reading, retryAt);
   const presentation = getWeatherPresentation({ reading, failure, isBusy, now });

@@ -13,6 +13,19 @@ export interface WeatherReading {
   isDay: boolean | null;
 }
 
+export interface HourlyForecast {
+  atUnixSeconds: number;
+  temperatureCelsius: number | null;
+  weatherCode: number | null;
+  precipitationProbabilityPercent: number | null;
+  isDay: boolean | null;
+}
+
+export interface WeatherSnapshot {
+  current: WeatherReading;
+  hourly: readonly HourlyForecast[] | null;
+}
+
 export type WeatherFailure =
   | { kind: 'network' }
   | { kind: 'timeout' }

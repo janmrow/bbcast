@@ -40,16 +40,28 @@ const DEFAULT_CURRENT_UNITS = {
   is_day: '',
 };
 
+const DEFAULT_HOURLY_UNITS = {
+  time: 'unixtime',
+  temperature_2m: '°C',
+  weather_code: 'wmo code',
+  precipitation_probability: '%',
+  is_day: '',
+};
+
 export interface WeatherPayloadOptions {
   latitude?: unknown;
   longitude?: unknown;
   timezone?: unknown;
   current?: unknown;
   currentUnits?: unknown;
+  hourly?: unknown;
+  hourlyUnits?: unknown;
   omit?: {
     top?: readonly string[];
     current?: readonly string[];
     currentUnits?: readonly string[];
+    hourly?: readonly string[];
+    hourlyUnits?: readonly string[];
   };
 }
 
@@ -92,6 +104,18 @@ export function weatherPayload(
     );
   }
 
+  if (Object.hasOwn(options, 'hourly')) {
+    payload.hourly = options.hourly;
+    payload.hourly_units = Object.hasOwn(options, 'hourlyUnits')
+      ? applySectionOverrides(DEFAULT_HOURLY_UNITS, options.hourlyUnits)
+      : { ...DEFAULT_HOURLY_UNITS };
+  } else if (Object.hasOwn(options, 'hourlyUnits')) {
+    payload.hourly_units = applySectionOverrides(
+      DEFAULT_HOURLY_UNITS,
+      options.hourlyUnits,
+    );
+  }
+
   for (const key of options.omit?.top ?? []) {
     delete payload[key];
   }
@@ -105,6 +129,18 @@ export function weatherPayload(
   if (isPlainRecord(payload.current_units)) {
     for (const key of options.omit?.currentUnits ?? []) {
       delete payload.current_units[key];
+    }
+  }
+
+  if (isPlainRecord(payload.hourly)) {
+    for (const key of options.omit?.hourly ?? []) {
+      delete payload.hourly[key];
+    }
+  }
+
+  if (isPlainRecord(payload.hourly_units)) {
+    for (const key of options.omit?.hourlyUnits ?? []) {
+      delete payload.hourly_units[key];
     }
   }
 
