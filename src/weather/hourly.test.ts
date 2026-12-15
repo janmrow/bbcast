@@ -159,6 +159,17 @@ describe('hourly forecast parsing', () => {
       'descending timestamps',
       () => hourlyWithTimes([HOUR_13_WARSAW + 3600, HOUR_13_WARSAW]),
     ],
+    [
+      'implausible future timestamp',
+      () =>
+        hourlyWithTimes([
+          Math.floor(NOW_MS / 1000) + 8 * 60 * 60 + 1,
+        ]),
+    ],
+    [
+      'milliseconds presented as seconds',
+      () => hourlyWithTimes([HOUR_13_WARSAW * 1000]),
+    ],
   ];
 
   it.each(malformedTimeCases)(
@@ -420,6 +431,37 @@ describe('hourly forecast parsing', () => {
         isDay: false,
       },
     ]);
+  });
+
+  it('accepts a partial forecast at the exact future plausibility boundary', () => {
+    const boundarySeconds = Math.floor(NOW_MS / 1000) + 8 * 60 * 60;
+
+    expect(parseHourly(hourlyWithTimes([boundarySeconds])).hourly).toEqual([
+      {
+        atUnixSeconds: boundarySeconds,
+        temperatureCelsius: 2.4,
+        weatherCode: 61,
+        precipitationProbabilityPercent: 40,
+        isDay: true,
+      },
+    ]);
+  });
+
+  it('preserves chronological points across Warsaw DST transitions within the horizon', () => {
+    const fallBackStart = Math.floor(Date.UTC(2026, 9, 25, 0, 0) / 1000);
+    const springForwardStart = Math.floor(Date.UTC(2026, 2, 29, 0, 0) / 1000);
+
+    for (const [nowSeconds, points] of [
+      [fallBackStart - 30 * 60, [fallBackStart, fallBackStart + 3600]],
+      [springForwardStart - 30 * 60, [springForwardStart, springForwardStart + 3600]],
+    ] as const) {
+      const snapshot = parseWeatherResponse(
+        weatherPayload({ hourly: hourlyWithTimes(points) }),
+        nowSeconds * 1000,
+      );
+
+      expect(snapshot.hourly?.map((point) => point.atUnixSeconds)).toEqual([...points]);
+    }
   });
 
   it('marks hourly unavailable when no row contains useful weather information', () => {

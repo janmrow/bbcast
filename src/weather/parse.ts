@@ -5,6 +5,15 @@ import type { HourlyForecast, PrecipitationReading, WeatherSnapshot } from './ty
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
 const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
+/**
+ * `forecast_hours=7` starts at the provider's current hour, so the last point
+ * is at most about six hours ahead of the request time. The two-hour margin
+ * covers hour rounding, request-boundary and clock-skew differences without
+ * broadening the short-term horizon meaningfully. Only future timestamps are
+ * bounded: old or already-started points are handled by the display layer.
+ * Unix seconds are absolute, so Warsaw DST transitions need no special case.
+ */
+const MAX_HOURLY_FUTURE_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const MAX_DATE_MS = 8_640_000_000_000_000;
 
 export class InvalidWeatherDataError extends Error {
@@ -74,6 +83,7 @@ function readHourlyVariable<T>(
 
 function parseHourlyForecast(
   payload: Record<string, unknown>,
+  nowMs: number,
 ): readonly HourlyForecast[] | null {
   const hourly = payload.hourly;
   const units = payload.hourly_units;
@@ -96,6 +106,10 @@ function parseHourlyForecast(
 
     const timestampMs = value * 1000;
     if (timestampMs > MAX_DATE_MS || timestampMs < -MAX_DATE_MS) {
+      return null;
+    }
+
+    if (timestampMs > nowMs + MAX_HOURLY_FUTURE_OFFSET_MS) {
       return null;
     }
 
@@ -227,6 +241,6 @@ export function parseWeatherResponse(
       weatherCode,
       isDay,
     },
-    hourly: parseHourlyForecast(payload),
+    hourly: parseHourlyForecast(payload, nowMs),
   };
 }
