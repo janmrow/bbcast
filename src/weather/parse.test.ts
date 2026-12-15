@@ -116,6 +116,9 @@ describe('required core reading', () => {
     ['NaN', { current: { time: Number.NaN } }],
     ['infinite', { current: { time: Number.POSITIVE_INFINITY } }],
     ['fractional', { current: { time: OBSERVED_SECONDS + 0.5 } }],
+    // Only the representable-range bound rejects this value; every other
+    // timestamp condition stays valid and the reading is in the past.
+    ['unrepresentable', { current: { time: -8_640_000_000_001 } }],
   ];
 
   it.each(invalidTimestampCases)('rejects a %s source timestamp', (_label, options) => {

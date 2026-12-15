@@ -154,6 +154,9 @@ describe('hourly forecast parsing', () => {
     ['NaN timestamp', () => hourlyWithTimes([Number.NaN])],
     ['infinite timestamp', () => hourlyWithTimes([Number.POSITIVE_INFINITY])],
     ['unrepresentable timestamp', () => hourlyWithTimes([8_640_000_000_001])],
+    // A past value outside the representable range is rejected only by the
+    // range bound: the future plausibility bound and ordering accept it.
+    ['unrepresentable past timestamp', () => hourlyWithTimes([-8_640_000_000_001])],
     ['duplicate timestamp', () => hourlyWithTimes([HOUR_13_WARSAW, HOUR_13_WARSAW])],
     [
       'descending timestamps',
