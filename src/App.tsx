@@ -20,7 +20,7 @@ function App() {
   const { snapshot, failure, isBusy, refresh } = useWeather();
   const reading = snapshot?.current ?? null;
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
-  const now = useWeatherClock(reading, retryAt);
+  const now = useWeatherClock(reading, retryAt, snapshot?.hourly ?? null);
   const presentation = getWeatherPresentation({ reading, failure, isBusy, now });
   const { isUnavailable, isUnavailableState } = presentation;
   const { retryNote } = presentation;

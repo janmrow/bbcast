@@ -244,6 +244,36 @@ describe('forecast integration with the weather snapshot', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('removes an elapsed forecast row at its exact boundary without visibility changes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const startMs = NOW_MS + 7_000;
+    vi.setSystemTime(startMs);
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          { at: HOUR_13_WARSAW, temperature: -2, code: 71, probability: 40 },
+          { at: HOUR_14_WARSAW, temperature: 0, code: 3, probability: 20 },
+        ]),
+      ),
+    );
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs);
+    });
+
+    const remainingRows = screen.getAllByRole('listitem');
+    expect(remainingRows).toHaveLength(1);
+    expect(within(remainingRows[0]).getByText('14:00')).toBeInTheDocument();
+    expect(screen.queryByText('13:00')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps current-reading staleness scoped without claiming the forecast failed to refresh', async () => {
     const { fetchMock } = stubFetch(async () =>
       createResponse(
