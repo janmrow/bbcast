@@ -29,6 +29,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop-chromium',
+      testIgnore: /mobile\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         timezoneId: 'UTC',
@@ -36,6 +37,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-chromium',
+      testMatch: /mobile\.spec\.ts$/,
       use: {
         ...devices['Pixel 7'],
         timezoneId: 'America/New_York',
