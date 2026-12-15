@@ -864,7 +864,7 @@ main {
 .about-body {
   display: grid;
   gap: var(--space-sm);
-  max-width: 65ch;
+  max-width: 70ch;
 }
 
 .about p {
