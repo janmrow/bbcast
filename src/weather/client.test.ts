@@ -6,7 +6,6 @@ import {
   WEATHER_REQUEST_URL,
   WeatherRequestError,
 } from './client';
-import { WEATHER_REFERENCE_LOCATION } from './location';
 import { createResponse } from '../test/http';
 import { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload } from '../test/weatherFixtures';
 
@@ -20,8 +19,8 @@ describe('WEATHER_REQUEST_URL', () => {
     expect(url.protocol).toBe('https:');
     expect(url.hostname).toBe('api.open-meteo.com');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
-      longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
+      latitude: '49.82',
+      longitude: '19.04',
       current:
         'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day',
       temperature_unit: 'celsius',

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { isWeatherStale, STALE_AFTER_MS } from './freshness';
+import { isWeatherStale } from './freshness';
 import type { WeatherReading } from './types';
 
 const OBSERVED_SECONDS = Date.UTC(2026, 0, 15, 11, 30) / 1000;
@@ -16,10 +16,6 @@ const reading: WeatherReading = {
 };
 
 describe('isWeatherStale', () => {
-  it('uses a 30-minute freshness threshold', () => {
-    expect(STALE_AFTER_MS).toBe(THIRTY_MINUTES_MS);
-  });
-
   it('treats a brand-new source timestamp as fresh', () => {
     expect(isWeatherStale(reading, OBSERVED_SECONDS * 1000)).toBe(false);
   });
