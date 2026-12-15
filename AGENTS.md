@@ -110,7 +110,7 @@ Coordinate operations that write shared artifacts or use the same local server r
 
 Use a fresh reviewer session with the original requirements, fixed base SHA and clean candidate HEAD. Request an independent review of the full diff, not endorsement of the plan or implementation. The reviewer remains independent and may disagree with the principal or developer. A focused delta review may build on an earlier full review when the complete reviewed change remains accounted for.
 
-Review test quality as critically as production code, challenging both insufficient and unnecessary testing. Verify that tests derive meaningful expectations from requirements and source contracts, exercise real behavior, cover material risks and edge cases, and would fail for relevant defects. Look for weak assertions, tautological tests, excessive mocking, implementation coupling, unrepresentative fixtures, nondeterminism and CI checks that do not actually execute the intended tests. Consider plausible defects that could survive the suite and independently significant conditions that are never isolated. Passing tests alone are not sufficient evidence of correctness.
+Review test quality as critically as production code, challenging both insufficient and unnecessary testing. Verify that tests derive meaningful expectations from requirements and source contracts, exercise real behavior, cover material risks and edge cases, and would fail for relevant defects. Review test architecture as well as individual assertions: challenge missing protection, redundant or misplaced tests, over-specified implementation checks and unnecessary abstraction. Look for weak assertions, tautological tests, excessive mocking, implementation coupling, unrepresentative fixtures, nondeterminism and CI checks that do not actually execute the intended tests. Consider plausible defects that could survive the suite and independently significant conditions that are never isolated. Passing tests alone are not sufficient evidence of correctness.
 
 For each finding, request severity, file/line, impact and suggested fix. Identify unnecessary complexity in production code, tests, tooling and documentation, and distinguish concrete findings from optional preferences. Reviewer concludes `PASS` if no blocking findings remain, otherwise `CHANGES REQUESTED`, and identifies the reviewed HEAD SHA.
 
@@ -149,6 +149,13 @@ Otherwise report `NOT READY` with concrete blockers. Disclose residual risks and
 - Use deterministic fixtures and risk-based tests. Keep real API calls bounded and separate from CI.
 - No analytics, credentials in client code or unnecessary personal data. Use least privilege for CI. Do not bypass permissions or modify the harness to gain access.
 - Keep README and run commands accurate. If a check cannot run, explain why; never claim it passed.
+
+### Test architecture
+
+- Select the lowest test level that can reliably detect a failure mode; repeat coverage at a higher level only when it verifies a distinct integration boundary, browser behavior or production-build risk.
+- Derive scenarios from requirements and risks, inspect existing coverage before adding tests and prefer strengthening a matching assertion over duplicating it. Consider the plausible defect each critical test should detect, and avoid both missing protection and unnecessary expansion.
+- Treat shared fixtures and helpers as maintained first-party test code. Keep deterministic, minimal defaults with explicit overrides, avoid mutable shared state and derive expected outcomes independently rather than from production mappings or implementations.
+- The developer owns coherence of the combined suite, including tests contributed by the tester.
 
 ### Living README
 
