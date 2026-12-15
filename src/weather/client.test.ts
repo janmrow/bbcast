@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
   fetchCurrentWeather,
@@ -5,65 +6,11 @@ import {
   WEATHER_REQUEST_URL,
   WeatherRequestError,
 } from './client';
-import { WEATHER_REFERENCE_LOCATION } from './location';
+import { createResponse } from '../test/http';
+import { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload } from '../test/weatherFixtures';
 
-const NOW_MS = Date.UTC(2026, 0, 15, 11, 35);
-const OBSERVED_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000);
-
-function validPayload() {
-  return {
-    latitude: 49.81663,
-    longitude: 19.039642,
-    current_units: {
-      temperature_2m: '°C',
-      apparent_temperature: '°C',
-      weather_code: 'wmo code',
-      precipitation: 'mm',
-      wind_speed_10m: 'km/h',
-      interval: 'seconds',
-      is_day: '',
-    },
-    current: {
-      temperature_2m: 2.4,
-      apparent_temperature: -1.2,
-      weather_code: 61,
-      precipitation: 0.2,
-      wind_speed_10m: 12.6,
-      is_day: 1,
-      time: OBSERVED_SECONDS,
-      interval: 900,
-    },
-  };
-}
-
-interface ResponseOptions {
-  status?: number;
-  headers?: Record<string, string>;
-  invalidJson?: boolean;
-}
-
-function createResponse(body: unknown, options: ResponseOptions = {}): Response {
-  const status = options.status ?? 200;
-  const headers = options.headers ?? {};
-
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: {
-      get: (name: string) => headers[name.toLowerCase()] ?? null,
-    },
-    json: async () => {
-      if (options.invalidJson === true) {
-        throw new SyntaxError('Unexpected token');
-      }
-      return body;
-    },
-  } as unknown as Response;
-}
-
-function jsonResponse(body: unknown, options: ResponseOptions = {}): Response {
-  return createResponse(body, options);
-}
+const NOW_MS = FIXED_NOW_MS;
+const OBSERVED_SECONDS = OBSERVED_UNIX_SECONDS;
 
 describe('WEATHER_REQUEST_URL', () => {
   it('requests only the documented current-weather parameters', () => {
@@ -72,8 +19,8 @@ describe('WEATHER_REQUEST_URL', () => {
     expect(url.protocol).toBe('https:');
     expect(url.hostname).toBe('api.open-meteo.com');
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
-      longitude: String(WEATHER_REFERENCE_LOCATION.longitude),
+      latitude: '49.82',
+      longitude: '19.04',
       current:
         'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day',
       temperature_unit: 'celsius',
@@ -87,7 +34,7 @@ describe('WEATHER_REQUEST_URL', () => {
 
 describe('fetchCurrentWeather', () => {
   it('fetches with a bounded, credential-free request and validates the response', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(validPayload()));
+    const fetchMock = vi.fn<typeof fetch>(async () => createResponse(weatherPayload()));
     const controller = new AbortController();
 
     const result = await fetchCurrentWeather(controller.signal, fetchMock);
@@ -162,7 +109,7 @@ describe('fetchCurrentWeather', () => {
 
   it('rejects valid JSON that does not satisfy the weather contract', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse({
+      createResponse({
         latitude: 49.81663,
         longitude: 19.039642,
         current_units: { temperature_2m: '°C' },

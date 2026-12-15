@@ -1,14 +1,11 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   getWeatherCondition,
   isSupportedWeatherCode,
   type WeatherIconFamily,
 } from './conditions';
-
-const DOCUMENTED_CODES = [
-  0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86,
-  95, 96, 97, 99,
-] as const;
+import { DOCUMENTED_WMO_CODES } from '../test/weatherFixtures';
 
 const EXPECTED_CONDITIONS: ReadonlyArray<[number, string, WeatherIconFamily]> = [
   [0, 'Bezchmurnie', 'clear'],
@@ -48,7 +45,7 @@ describe('weather conditions', () => {
       isSupportedWeatherCode,
     );
 
-    expect(supportedCodes).toEqual([...DOCUMENTED_CODES]);
+    expect(supportedCodes).toEqual([...DOCUMENTED_WMO_CODES]);
   });
 
   it.each(EXPECTED_CONDITIONS)(
@@ -57,12 +54,6 @@ describe('weather conditions', () => {
       expect(getWeatherCondition(code)).toEqual({ label, family });
     },
   );
-
-  it('uses a distinct Polish description for every supported code', () => {
-    const labels = EXPECTED_CONDITIONS.map(([, label]) => label);
-
-    expect(new Set(labels).size).toBe(EXPECTED_CONDITIONS.length);
-  });
 
   it.each([
     ['an undefined gap code', 4],
@@ -78,28 +69,5 @@ describe('weather conditions', () => {
   ])('treats %s as unavailable rather than clear weather', (_label, code) => {
     expect(isSupportedWeatherCode(code)).toBe(false);
     expect(getWeatherCondition(code as number | null)).toBeNull();
-  });
-
-  it('keeps clear sky distinct from an unavailable code', () => {
-    expect(getWeatherCondition(0)).toEqual({ label: 'Bezchmurnie', family: 'clear' });
-    expect(getWeatherCondition(null)).toBeNull();
-  });
-
-  it.each([
-    [48, 'fog'],
-    [51, 'drizzle'],
-    [57, 'freezing'],
-    [61, 'rain'],
-    [67, 'freezing'],
-    [71, 'snow'],
-    [77, 'snow'],
-    [80, 'rain'],
-    [86, 'snow'],
-    [95, 'thunderstorm'],
-    [96, 'thunderstorm'],
-    [97, 'thunderstorm'],
-    [99, 'thunderstorm'],
-  ])('maps group boundary code %s to the %s family', (code, family) => {
-    expect(getWeatherCondition(code)?.family).toBe(family);
   });
 });

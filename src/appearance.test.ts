@@ -2,62 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   APPEARANCE_STORAGE_KEY,
   applyAppearance,
-  DARK_SCHEME_QUERY,
   getSystemPrefersDark,
   parseAppearancePreference,
   readAppearancePreference,
   resolveAppearance,
   subscribeToSystemAppearance,
-  THEME_COLORS,
   writeAppearancePreference,
 } from './appearance';
-
-/**
- * Replaces `window.matchMedia` with a colour-scheme query whose result the
- * test controls, so the system-preference contract can be observed directly.
- */
-function installMatchMedia(initialMatches: boolean): {
-  setMatches: (matches: boolean) => void;
-  restore: () => void;
-} {
-  const listeners = new Set<(event: MediaQueryListEvent) => void>();
-  let matches = initialMatches;
-  const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    writable: true,
-    value: (query: string) => ({
-      media: query,
-      get matches() {
-        return matches;
-      },
-      onchange: null,
-      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-        listeners.add(listener);
-      },
-      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
-        listeners.delete(listener);
-      },
-      dispatchEvent: () => false,
-    }),
-  });
-
-  return {
-    setMatches(next: boolean) {
-      matches = next;
-      const event = { matches: next, media: DARK_SCHEME_QUERY } as MediaQueryListEvent;
-      for (const listener of [...listeners]) {
-        listener(event);
-      }
-    },
-    restore() {
-      if (originalDescriptor !== undefined) {
-        Object.defineProperty(window, 'matchMedia', originalDescriptor);
-      }
-    },
-  };
-}
+import { installSystemAppearance, replaceMatchMedia } from './test/appearance';
 
 describe('appearance preferences', () => {
   it.each(['system', 'light', 'dark'] as const)('accepts the stored value %s', (value) => {
@@ -74,8 +26,9 @@ describe('appearance preferences', () => {
   it('reads a valid preference from the namespaced storage key', () => {
     const storage = { getItem: vi.fn(() => 'dark') };
 
+    expect(APPEARANCE_STORAGE_KEY).toBe('bbcast:appearance');
     expect(readAppearancePreference(storage)).toBe('dark');
-    expect(storage.getItem).toHaveBeenCalledWith(APPEARANCE_STORAGE_KEY);
+    expect(storage.getItem).toHaveBeenCalledWith('bbcast:appearance');
   });
 
   it('treats invalid stored data and unavailable or failing storage as system', () => {
@@ -120,11 +73,11 @@ describe('appearance preferences', () => {
 
     applyAppearance('dark', doc);
     expect(doc.documentElement.dataset.theme).toBe('dark');
-    expect(meta.getAttribute('content')).toBe(THEME_COLORS.dark);
+    expect(meta.getAttribute('content')).toBe('#191613');
 
     applyAppearance('light', doc);
     expect(doc.documentElement.dataset.theme).toBe('light');
-    expect(meta.getAttribute('content')).toBe(THEME_COLORS.light);
+    expect(meta.getAttribute('content')).toBe('#f3efe6');
   });
 
   it('applies the theme without theme-color metadata', () => {
@@ -137,7 +90,7 @@ describe('appearance preferences', () => {
 
 describe('the system colour-scheme', () => {
   it('reports the system preference from the media query', () => {
-    const media = installMatchMedia(true);
+    const media = installSystemAppearance(true);
 
     try {
       expect(getSystemPrefersDark()).toBe(true);
@@ -147,38 +100,29 @@ describe('the system colour-scheme', () => {
   });
 
   it('reports no dark preference when the browser cannot answer', () => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    Object.defineProperty(window, 'matchMedia', { configurable: true, value: undefined });
+    const restore = replaceMatchMedia(undefined);
 
     try {
       expect(getSystemPrefersDark()).toBe(false);
     } finally {
-      if (originalDescriptor !== undefined) {
-        Object.defineProperty(window, 'matchMedia', originalDescriptor);
-      }
+      restore();
     }
   });
 
   it('reports no dark preference when the media query fails', () => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: () => {
-        throw new DOMException('Blocked', 'SecurityError');
-      },
+    const restore = replaceMatchMedia(() => {
+      throw new DOMException('Blocked', 'SecurityError');
     });
 
     try {
       expect(getSystemPrefersDark()).toBe(false);
     } finally {
-      if (originalDescriptor !== undefined) {
-        Object.defineProperty(window, 'matchMedia', originalDescriptor);
-      }
+      restore();
     }
   });
 
   it('delivers system changes to a subscriber until it unsubscribes', () => {
-    const media = installMatchMedia(false);
+    const media = installSystemAppearance(false);
     const changes: boolean[] = [];
 
     try {
@@ -186,9 +130,9 @@ describe('the system colour-scheme', () => {
         changes.push(prefersDark);
       });
 
-      media.setMatches(true);
+      media.setPrefersDark(true);
       unsubscribe();
-      media.setMatches(false);
+      media.setPrefersDark(false);
 
       expect(changes).toEqual([true]);
     } finally {
@@ -197,8 +141,7 @@ describe('the system colour-scheme', () => {
   });
 
   it('subscribes to nothing when the browser has no media query', () => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    Object.defineProperty(window, 'matchMedia', { configurable: true, value: undefined });
+    const restore = replaceMatchMedia(undefined);
 
     try {
       const unsubscribe = subscribeToSystemAppearance(() => {
@@ -207,9 +150,7 @@ describe('the system colour-scheme', () => {
 
       expect(() => unsubscribe()).not.toThrow();
     } finally {
-      if (originalDescriptor !== undefined) {
-        Object.defineProperty(window, 'matchMedia', originalDescriptor);
-      }
+      restore();
     }
   });
 });

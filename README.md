@@ -58,7 +58,7 @@ The application and all normal development, test, build and CI commands work wit
 | `npm run smoke -- <url>` | Check a deployed page and its static assets. |
 | `npm run setup:hallmark` | Optional pinned installation of the Hallmark design skill into the ignored `.agents/skills/hallmark/` directory. |
 
-`test:e2e` builds the production output and serves it through Vite preview at the `/bbcast/` base path. CI builds once with `build:app` and runs `test:e2e:built` against that same `dist/`. The desktop and mobile Chromium projects intercept weather requests, so tests never call the live API.
+`test:e2e` builds the production output and serves it through Vite preview at the `/bbcast/` base path. CI builds once with `build:app` and runs `test:e2e:built` against that same `dist/`. Playwright runs a desktop Chromium project for the main browser scenarios and a focused mobile Chromium project for touch refresh, coarse-pointer geometry and the non-Warsaw browser time zone. Both projects intercept weather requests, so tests never call the live API.
 
 ## Weather data
 
@@ -129,12 +129,12 @@ Fetching directly from the browser is the smallest viable design for this milest
 
 Data integrity is the highest testing priority. Automated tests show that BBcast represents the source contract correctly; they cannot establish the accuracy of the meteorological model itself.
 
-- **Vitest** covers the complete weather-code map, response validation, independent supplementary units and values, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, location plausibility, request construction, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, Retry-After parsing and deadline expiry, network/HTTP/invalid-JSON failures, timeouts, whole-snapshot replacement, retained data, and the appearance preference including system/light/dark resolution, local storage failures, missing media queries, control semantics, and theme independence from reading state, requests, freshness deadlines, retry cooldowns and focus.
-- **Playwright** runs the production build at `/bbcast/` in desktop and mobile Chromium. It intercepts only the weather API and exercises the real parser, state transitions and rendering. Scenarios include loading, a complete current-weather overview with label/value/unit/interval associations, partial availability, invalid and future data, unrelated locations, retry, failed refresh with retained data, stale transitions, no polling, serialized repeated refresh interactions, browser-enforced Retry-After cooldowns, a Retry-After header the browser cannot read, early theme application before the app renders, rendered palette and `theme-color` agreement while switching light/dark and across reloads, persisted and keyboard-switched themes, system colour-scheme changes including a real system transition ignored by an explicit choice, forced-colors selected-state visibility and focus distinction, no extra requests on theme change, 320/390/1280 px geometry with long Polish descriptions including a 320 px viewport with 125% root text size, keyboard refresh with focus retention after success and failure, intentional focus movement during a request, and an assertion that no external host besides Open-Meteo is contacted.
+- **Vitest** runs pure weather-domain tests in a Node environment and React/DOM integration tests in jsdom. It covers the complete weather-code map, response validation and independent supplementary units and values, zero and negative measurements, precipitation interval boundaries, Unix seconds versus milliseconds, future timestamps, independent location plausibility limits, request construction, formatting in Europe/Warsaw, daylight-saving transitions, freshness boundaries, stale data during refresh, presentation decisions, Retry-After parsing and exact deadline expiry, network/HTTP/invalid-JSON failures, timeouts during request and response-body handling, whole-snapshot replacement, retained data after failures, and the appearance preference including system/light/dark resolution, local storage failures, missing media queries, control semantics, and theme independence from reading state, requests, freshness deadlines, retry cooldowns and focus.
+- **Playwright** runs the production build at `/bbcast/` and intercepts only the weather API, exercising the real parser, state transitions and rendering. The desktop project covers loading, a complete overview with label/value/unit/interval associations, error recovery, retained data after a failed refresh, stale transitions without polling, browser-enforced Retry-After cooldown release and the unreadable cross-origin header, keyboard navigation with focus retention and no focus theft, rendered palette and `theme-color` agreement while switching light/dark and across reloads, early theme application before the app renders, system colour-scheme changes including a real system transition ignored by an explicit choice, forced-colors selected-state visibility and focus distinction, no extra requests on theme change, host privacy, and 320/390/1280 px geometry with long Polish descriptions and partially unavailable data. The focused mobile project covers the complete reading and measurement associations in the America/New_York browser time zone, a manual refresh activated through a real touch tap on the coarse-pointer device, and coarse-pointer appearance target/viewport geometry at 320/390 px with 125% root text size.
 
-Time-dependent tests use controlled clocks and explicit request gates instead of sleeps. CI never needs the live weather provider.
+Deterministic weather payload fixtures, HTTP stubs, appearance installers and geometry helpers are shared under `src/test/` and `e2e/support/` and are not imported by the production bundle. Time-dependent tests use controlled clocks and explicit request gates instead of sleeps. CI never needs the live weather provider.
 
-The test-only additions are React Testing Library for component integration, `user-event` for realistic interactions, `jest-dom` matchers, jsdom as the DOM environment and the React Hooks ESLint plugin. All are development dependencies; the shipped application has only React and React DOM at runtime.
+The test-only additions are React Testing Library for component integration, `user-event` for realistic interactions, `jest-dom` matchers, jsdom as the DOM environment for React/DOM tests and the React Hooks ESLint plugin. All are development dependencies; the shipped application has only React and React DOM at runtime.
 
 ## CI and deployment
 
@@ -209,7 +209,7 @@ The project uses [OpenCode](https://opencode.ai/) with five specialized agents.
 | Developer | Plans, implements, coordinates and integrates changes. Owns technical decisions, Git operations, documentation and the final handoff. |
 | Principal | Optional architectural advisor, read-only within the harness configuration. Challenges unnecessary complexity and evaluates significant trade-offs before implementation. Does not implement, approve changes or replace independent testing and review. |
 | Designer | Optional visual and UX advisor, read-only within the harness configuration. Inspects rendered screenshots, develops a coherent visual direction, assesses hierarchy, typography, responsiveness, accessibility and interface copy, and reviews implemented designs. Does not implement changes or replace testing and review. |
-| Tester | Designs and runs independent tests. Can edit test files, but not production code, tooling or Git state. |
+| Tester | Designs and runs independent tests. Can edit test files and dedicated test support under `src/test/` and `e2e/support/`, but not production code, tooling or Git state. |
 | Reviewer | Examines the complete change, including tests, CI and documentation, without editing files. Reviews independently and may disagree with the principal, designer or developer. |
 
 This follows the **Orchestrator–Worker** pattern: one agent coordinates the work while others provide specialized, independent perspectives. Separating responsibilities reduces the risk of an agent validating its own mistakes.
@@ -279,11 +279,12 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 
 | Path | Purpose |
 | --- | --- |
-| [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness and request lifecycle. |
-| [`src/App.tsx`](src/App.tsx) | User interface and Polish copy. |
+| [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness, presentation decisions, weather clock and request lifecycle. |
+| [`src/App.tsx`](src/App.tsx) | User interface composition and Polish copy. |
 | [`src/appearance.ts`](src/appearance.ts) | Appearance preference, safe local storage and system colour-scheme handling. |
 | [`src/WeatherIcon.tsx`](src/WeatherIcon.tsx) | Original inline SVG weather-icon families. |
-| [`e2e/`](e2e) | Playwright production-build scenarios. |
+| [`src/test/`](src/test) | Shared deterministic fixtures, HTTP and appearance helpers for Vitest. |
+| [`e2e/`](e2e) | Playwright production-build scenarios and shared support helpers under [`e2e/support/`](e2e/support). |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Quality checks and GitHub Pages deployment. |
 | [`scripts/smoke-check.mjs`](scripts/smoke-check.mjs) | Bounded post-deployment static-asset check. |
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
