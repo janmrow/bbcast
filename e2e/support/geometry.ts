@@ -29,6 +29,79 @@ export async function overflowingElements(page: Page): Promise<string[]> {
   });
 }
 
+interface ElementBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RefreshLayoutSnapshot {
+  button: ElementBox;
+  observed: ElementBox;
+  forecastHeading: ElementBox;
+  firstRow: ElementBox;
+  status: ElementBox;
+  scrollY: number;
+  statusText: string;
+  statusTone: string | null;
+  buttonBackground: string;
+  buttonColor: string;
+  buttonBorderColor: string;
+}
+
+export async function captureRefreshLayout(page: Page): Promise<RefreshLayoutSnapshot> {
+  return page.evaluate(() => {
+    const box = (selector: string): ElementBox => {
+      const element = document.querySelector(selector);
+      if (element === null) {
+        throw new Error(`Missing layout element: ${selector}`);
+      }
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    const button = document.querySelector('.refresh');
+    const status = document.querySelector('.status');
+    if (button === null || status === null) {
+      throw new Error('Missing refresh or status element.');
+    }
+    const buttonStyle = getComputedStyle(button);
+    return {
+      button: box('.refresh'),
+      observed: box('.observed'),
+      forecastHeading: box('.forecast-heading'),
+      firstRow: box('.forecast-row'),
+      status: box('.status'),
+      scrollY: window.scrollY,
+      statusText: status.textContent?.trim() ?? '',
+      statusTone: status.getAttribute('data-tone'),
+      buttonBackground: buttonStyle.backgroundColor,
+      buttonColor: buttonStyle.color,
+      buttonBorderColor: buttonStyle.borderColor,
+    };
+  });
+}
+
+export function expectRefreshLayoutUnchanged(
+  actual: RefreshLayoutSnapshot,
+  expected: RefreshLayoutSnapshot,
+): void {
+  for (const key of ['button', 'observed', 'forecastHeading', 'firstRow', 'status'] as const) {
+    for (const property of ['x', 'y', 'width', 'height'] as const) {
+      expect(actual[key][property], `${key}.${property}`).toBeCloseTo(
+        expected[key][property],
+        0,
+      );
+    }
+  }
+  expect(actual.scrollY).toBeCloseTo(expected.scrollY, 0);
+  expect(actual.statusText).toBe(expected.statusText);
+  expect(actual.statusTone).toBe(expected.statusTone);
+  expect(actual.buttonBackground).toBe(expected.buttonBackground);
+  expect(actual.buttonColor).toBe(expected.buttonColor);
+  expect(actual.buttonBorderColor).toBe(expected.buttonBorderColor);
+}
+
 export async function expectAppearanceOptionsWithinViewport(
   page: Page,
   viewportWidth: number,

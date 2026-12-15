@@ -45,13 +45,16 @@ describe('refresh lifecycle', () => {
     button.focus();
     fireEvent.click(button);
 
-    const busyButton = screen.getByRole('button', { name: 'Odświeżanie…' });
+    const busyButton = screen.getByRole('button', { name: 'Odśwież' });
     expect(busyButton).toBeEnabled();
     expect(busyButton).not.toHaveAttribute('disabled');
     expect(busyButton).toHaveAttribute('aria-disabled', 'true');
+    expect(busyButton).toHaveAttribute('aria-busy', 'true');
+    expect(busyButton).toHaveAttribute('data-busy', 'true');
     expect(busyButton).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
+    expect(screen.getByText('Odświeżanie danych…')).toHaveAttribute('aria-live', 'polite');
 
     fireEvent.click(busyButton);
     fireEvent.click(busyButton);
@@ -65,6 +68,7 @@ describe('refresh lifecycle', () => {
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveFocus();
+    expect(screen.queryByText('Odświeżanie danych…')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -93,7 +97,7 @@ describe('refresh lifecycle', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     // A retained reading after a failed refresh must not read like a success.
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -118,13 +122,13 @@ describe('refresh lifecycle', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Nie udało się odświeżyć danych.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('alert')).toBe(alert);
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
-    expect(screen.getByRole('button', { name: 'Odświeżanie…' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -469,7 +473,7 @@ describe('request timeouts', () => {
     );
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
     expect(aborted).toBe(true);
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   });
 
   it('does not stay busy if a request resolves after its timeout abort', async () => {
@@ -494,7 +498,7 @@ describe('request timeouts', () => {
       'Pobieranie danych trwało zbyt długo',
     );
     expect(screen.queryByText('2,4')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   });
 
   it('times out while a response body is still being processed', async () => {

@@ -24,6 +24,13 @@ function App() {
   const presentation = getWeatherPresentation({ reading, failure, isBusy, now });
   const { isUnavailable, isUnavailableState } = presentation;
   const { retryNote } = presentation;
+  const busyAnnouncement = isBusy
+    ? reading !== null
+      ? 'Odświeżanie danych…'
+      : failure !== null
+        ? 'Pobieranie danych…'
+        : ''
+    : '';
 
   const handleRefresh = () => {
     if (isUnavailable) {
@@ -193,10 +200,28 @@ function App() {
               type="button"
               onClick={handleRefresh}
               aria-disabled={isUnavailable}
+              aria-busy={isBusy}
               aria-describedby={retryNote !== null ? 'retry-note' : undefined}
+              data-busy={isBusy ? 'true' : 'false'}
             >
-              {presentation.buttonLabel}
+              <svg
+                className="refresh-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  className="refresh-icon-arrow"
+                  d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"
+                />
+                <path className="refresh-icon-arrow" d="M19.5 4.5v4.2h-4.2" />
+                <circle className="refresh-icon-dot" cx="12" cy="12" r="1.75" />
+              </svg>
+              <span>Odśwież</span>
             </button>
+            <span className="visually-hidden" aria-live="polite" aria-atomic="true">
+              {busyAnnouncement}
+            </span>
           </div>
         </section>
 

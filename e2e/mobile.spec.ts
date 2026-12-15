@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  captureRefreshLayout,
   expectAppearanceOptionsWithinViewport,
+  expectRefreshLayoutUnchanged,
   overflowingElements,
 } from './support/geometry';
 import {
@@ -119,6 +121,57 @@ test('replaces the displayed reading and forecast through touch on the refresh c
   await expect(page.getByText('Słabe opady śniegu', { exact: true })).toBeVisible();
   await expect(page.getByText('Umiarkowany deszcz', { exact: true })).toHaveCount(0);
   await expect(page.getByText('3,3', { exact: true })).toHaveCount(0);
+  expect(mock.requests()).toBe(2);
+});
+
+test('keeps mobile geometry, scroll position and freshness stable during an identical touch refresh', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let releaseRefresh: (() => void) | undefined;
+  const refreshGate = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const payload = weatherPayload({
+    hourly: hourlyForecast([
+      { at: HOUR_13_WARSAW, temperature: -2, code: 71, probability: 40 },
+      { at: HOUR_14_WARSAW, temperature: 0, code: 3, probability: 20 },
+    ]),
+  });
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount > 1) {
+      await refreshGate;
+    }
+    await fulfillWeather(route, payload);
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+  const before = await captureRefreshLayout(page);
+
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await refreshButton.tap();
+  await expect(refreshButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(refreshButton).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => mock.requests()).toBe(2);
+  expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(
+    page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' }),
+  ).toHaveCount(1);
+
+  await refreshButton.tap({ force: true });
+  expect(mock.requests()).toBe(2);
+
+  releaseRefresh?.();
+
+  await expect(refreshButton).not.toHaveAttribute('aria-busy', 'true');
+  await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
+  expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
   expect(mock.requests()).toBe(2);
 });
 

@@ -17,7 +17,6 @@ export interface WeatherPresentation {
   retryNote: string | null;
   statusText: string;
   statusTone: WeatherStatusTone;
-  buttonLabel: string;
   failureMessage: string | null;
 }
 
@@ -85,22 +84,12 @@ export function getWeatherPresentation({
     statusTone = 'muted';
   }
 
-  let buttonLabel = 'Odśwież';
-  if (coolingDown) {
-    buttonLabel = 'Poczekaj chwilę…';
-  } else if (isBusy) {
-    buttonLabel = reading === null ? 'Pobieranie…' : 'Odświeżanie…';
-  } else if (failure !== null) {
-    buttonLabel = 'Spróbuj ponownie';
-  }
-
   return {
     isUnavailable,
     isUnavailableState: reading === null && failure !== null,
     retryNote,
     statusText,
     statusTone,
-    buttonLabel,
     failureMessage: failure === null ? null : describeWeatherFailure(failure),
   };
 }

@@ -48,7 +48,6 @@ describe('getWeatherPresentation', () => {
       retryNote: null,
       statusText: 'Pobieranie danych…',
       statusTone: 'loading',
-      buttonLabel: 'Pobieranie…',
       failureMessage: null,
     });
   });
@@ -62,7 +61,6 @@ describe('getWeatherPresentation', () => {
       retryNote: null,
       statusText: 'Brak aktualnych danych',
       statusTone: 'error',
-      buttonLabel: 'Spróbuj ponownie',
       failureMessage: 'Nie udało się potwierdzić poprawności danych z Open-Meteo.',
     });
   });
@@ -74,7 +72,6 @@ describe('getWeatherPresentation', () => {
       retryNote: null,
       statusText: 'Dane aktualne',
       statusTone: 'fresh',
-      buttonLabel: 'Odśwież',
       failureMessage: null,
     });
   });
@@ -83,7 +80,6 @@ describe('getWeatherPresentation', () => {
     expect(present({ reading: PARTIAL_READING })).toMatchObject({
       statusText: 'Część danych jest niedostępna',
       statusTone: 'partial',
-      buttonLabel: 'Odśwież',
     });
   });
 
@@ -104,7 +100,6 @@ describe('getWeatherPresentation', () => {
       isUnavailable: true,
       statusText: 'Dane są nieaktualne. Mają ponad 30 minut.',
       statusTone: 'stale',
-      buttonLabel: 'Odświeżanie…',
     });
   });
 
@@ -118,7 +113,6 @@ describe('getWeatherPresentation', () => {
         isUnavailable: true,
         statusText: expectedStatus,
         statusTone: expectedTone,
-        buttonLabel: 'Odświeżanie…',
       });
     },
   );
@@ -129,7 +123,6 @@ describe('getWeatherPresentation', () => {
       isUnavailableState: true,
       statusText: 'Brak aktualnych danych',
       statusTone: 'error',
-      buttonLabel: 'Pobieranie…',
     });
   });
 
@@ -138,7 +131,6 @@ describe('getWeatherPresentation', () => {
       isUnavailable: false,
       statusText: 'Dane aktualne',
       statusTone: 'muted',
-      buttonLabel: 'Spróbuj ponownie',
       failureMessage:
         'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.',
     });
@@ -163,7 +155,6 @@ describe('getWeatherPresentation', () => {
       expect(present({ reading, failure: { kind: 'network' }, now })).toMatchObject({
         statusText: expectedStatus,
         statusTone: expectedTone,
-        buttonLabel: 'Spróbuj ponownie',
       });
     },
   );
@@ -177,7 +168,6 @@ describe('getWeatherPresentation', () => {
       retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
       statusText: 'Brak aktualnych danych',
       statusTone: 'error',
-      buttonLabel: 'Poczekaj chwilę…',
       failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
     });
   });
@@ -191,7 +181,6 @@ describe('getWeatherPresentation', () => {
       retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
       statusText: 'Dane aktualne',
       statusTone: 'muted',
-      buttonLabel: 'Poczekaj chwilę…',
       failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
     });
   });
@@ -202,12 +191,10 @@ describe('getWeatherPresentation', () => {
     expect(present({ failure, now: RETRY_AT - 1 })).toMatchObject({
       isUnavailable: true,
       retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
-      buttonLabel: 'Poczekaj chwilę…',
     });
     expect(present({ failure, now: RETRY_AT })).toMatchObject({
       isUnavailable: false,
       retryNote: null,
-      buttonLabel: 'Spróbuj ponownie',
     });
   });
 
