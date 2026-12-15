@@ -32,8 +32,6 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
-  window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
 });
 
 describe('the appearance preference in the running app', () => {

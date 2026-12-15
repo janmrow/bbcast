@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { InvalidWeatherDataError, parseWeatherResponse } from './parse';
 import type { WeatherReading } from './types';

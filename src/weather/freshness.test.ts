@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { isWeatherStale, STALE_AFTER_MS } from './freshness';
 import type { WeatherReading } from './types';

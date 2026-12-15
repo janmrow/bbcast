@@ -22,8 +22,6 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(FIXED_NOW_MS);
-  window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
 });
 
 describe('the app in a browser without a usable media query', () => {

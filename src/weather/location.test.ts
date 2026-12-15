@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { MAX_LOCATION_OFFSET_DEGREES, WEATHER_REFERENCE_LOCATION } from './location';
 
