@@ -153,7 +153,7 @@
     },
     "reviewer": {
       "mode": "subagent",
-      "model": "opencode-go/glm-5.3-flash#max",
+      "model": "opencode-go/muse-ember-1.1#max",
       "description": "Read-only technical advisor and independent final reviewer of the complete milestone diff, including tests and CI, against original requirements and a fixed base SHA. May question architectural decisions, including those discussed with the principal, and may disagree with both principal and developer. Report blocking findings separately from suggestions; conclude PASS or CHANGES REQUESTED for the reviewed HEAD. Follow AGENTS.md.",
       // Explicit allowlist; unlisted actions (including MCP writes) are denied.
       "permissions": [
