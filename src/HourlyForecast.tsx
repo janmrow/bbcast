@@ -202,7 +202,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                         {conditionPrecedingHour && conditionRange !== null ? (
                           <>
                             <span className="forecast-condition-scope" aria-hidden="true">
-                              <span aria-hidden="true">· </span>
+                              <span className="forecast-condition-scope-dot">·</span>
                               <RangeTimes
                                 startUnixSeconds={conditionRange.startUnixSeconds}
                                 endUnixSeconds={conditionRange.endUnixSeconds}
