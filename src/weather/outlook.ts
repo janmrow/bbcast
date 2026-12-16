@@ -21,15 +21,15 @@ import type { HourlyForecast } from './types';
  * configurable rules engine. A statement is emitted only when the available
  * validated data directly supports it; otherwise the summary is omitted.
  */
-export const OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT = 50;
-export const OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT = 20;
-export const OUTLOOK_PRECIPITATION_AMOUNT_MM = 1;
-export const OUTLOOK_DRY_PROBABILITY_PERCENT = 10;
-export const OUTLOOK_GUST_KMH = 40;
-export const OUTLOOK_WIND_KMH = 30;
-export const OUTLOOK_TEMPERATURE_CHANGE_CELSIUS = 4;
-export const OUTLOOK_STABLE_WIND_RANGE_KMH = 10;
-export const OUTLOOK_STABLE_GUST_RANGE_KMH = 15;
+const OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT = 50;
+const OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT = 20;
+const OUTLOOK_PRECIPITATION_AMOUNT_MM = 1;
+const OUTLOOK_DRY_PROBABILITY_PERCENT = 10;
+const OUTLOOK_GUST_KMH = 40;
+const OUTLOOK_WIND_KMH = 30;
+const OUTLOOK_TEMPERATURE_CHANGE_CELSIUS = 4;
+const OUTLOOK_STABLE_WIND_RANGE_KMH = 10;
+const OUTLOOK_STABLE_GUST_RANGE_KMH = 15;
 
 /**
  * Provider values are decimal numbers stored as binary floating point, so an

@@ -12,7 +12,6 @@ import {
   formatHourlyDayMarker,
   formatHourlyTime,
   formatHourlyTimeRange,
-  formatHourlyTimeZoneNote,
   formatMeasurementValue,
   getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
@@ -96,10 +95,6 @@ function PrecedingHourLabel({
 
 export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
   const upcoming = selectUpcomingHourlyForecast(hourly, nowMs);
-  const timeLabels = upcoming.map((point) => formatHourlyTime(point.atUnixSeconds));
-  const duplicateTimes = new Set(
-    timeLabels.filter((label, index) => timeLabels.indexOf(label) !== index),
-  );
   let previousDayMarker: string | null = null;
 
   return (
@@ -152,8 +147,8 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
             role="list"
             aria-describedby="forecast-scopes"
           >
-            {upcoming.map((point, index) => {
-              const timeLabel = timeLabels[index];
+            {upcoming.map((point) => {
+              const timeLabel = formatHourlyTime(point.atUnixSeconds);
               const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
               const showDayMarker = dayMarker !== null && dayMarker !== previousDayMarker;
               if (dayMarker !== null) {
@@ -161,10 +156,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
               }
               const condition = getWeatherCondition(point.weatherCode);
               const timeZoneNote =
-                getHourlyTimeZoneQualifier(point.atUnixSeconds) ??
-                (duplicateTimes.has(timeLabel)
-                  ? formatHourlyTimeZoneNote(point.atUnixSeconds)
-                  : '');
+                getHourlyTimeZoneQualifier(point.atUnixSeconds) ?? '';
               const conditionPrecedingHour = conditionDescribesPrecedingHour(
                 point.weatherCode,
               );
