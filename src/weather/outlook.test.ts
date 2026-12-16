@@ -237,6 +237,18 @@ describe('getOutlookSummary', () => {
     );
   });
 
+  it('prefers a fully future gust interval over a nearly expired higher gust', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 20, windGustsKmh: 57 }),
+        point(14, { windSpeedKmh: 18, windGustsKmh: 45 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe('Między 13:00 a 14:00 porywy do 45 km/h.');
+  });
+
   it('keeps a high probability with a low amount free of intensity claims', () => {
     const summary = getOutlookSummary(
       [
@@ -627,6 +639,24 @@ describe('getOutlookSummary', () => {
     expect(summary).not.toContain('Do 20:00');
     expect(summary).not.toContain('17:00');
     expect(summary).not.toContain('18:00');
+  });
+
+  it('bases stable dryness on the intervals covering the named span', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(19, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: null,
+        }),
+        point(20),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
   });
 
   it('does not claim broad weather stability when conditions change from clear to fog', () => {

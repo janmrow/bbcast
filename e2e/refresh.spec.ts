@@ -79,7 +79,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
 
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
   await expect(refreshButton).toBeFocused();
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' })).toHaveCount(1);
   expect(await iconAnimation()).toMatchObject({
     iconName: 'refresh-spin',
@@ -105,7 +105,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
     'aria-live',
     'polite',
   );
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   expect(await iconAnimation()).toMatchObject({ iconName: 'none', dotName: 'none' });
   await expect(refreshButton).toBeFocused();
   expect(mock.requests()).toBe(2);
@@ -163,7 +163,7 @@ test('keeps the failure notice stable during a manual retry and then applies cha
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Zaktualizowano dane.',
   );
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
   expect(mock.requests()).toBe(3);
 });
@@ -214,7 +214,7 @@ test('reports a forecast-only change while keeping the source timestamp and fres
     'Zaktualizowano prognozę.',
   );
   await expect(page.locator('.observed')).toContainText('15 stycznia 2026, 12:30');
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.locator('.refresh-feedback')).not.toHaveText(
     'Sprawdzono. Brak nowszych danych.',
   );

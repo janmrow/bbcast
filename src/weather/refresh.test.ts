@@ -54,7 +54,7 @@ describe('compareWeatherSnapshots', () => {
     });
 
     expect(compareWeatherSnapshots(snapshot(), next)).toBe('newer-reading');
-    expect(describeRefreshOutcome('newer-reading')).toBe('Dane odświeżone.');
+    expect(describeRefreshOutcome('newer-reading')).toBe('Pobrano nowszy odczyt.');
   });
 
   it('detects a forecast-only change with the same current source timestamp', () => {

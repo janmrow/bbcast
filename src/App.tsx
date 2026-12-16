@@ -159,7 +159,7 @@ function App() {
                       </span>{' '}
                       <span className="measurement-unit">mm</span>
                       <span className="measurement-note">
-                        Suma z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
+                        Z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
                         przed odczytem
                       </span>
                     </>
@@ -203,7 +203,7 @@ function App() {
 
               {reading !== null ? (
                 <p className="observed">
-                  <span>Dane z</span>{' '}
+                  <span>Odczyt z</span>{' '}
                   <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
                     {formatObservedAt(reading.observedAtUnixSeconds)}
                   </time>
@@ -291,14 +291,15 @@ function App() {
                 Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej
                 godziny. Szansa opadów, suma opadów i porywy dotyczą godziny poprzedzającej
                 podaną godzinę, np. wpis 14:00 opisuje okres od 13:00 do 14:00; pierwsza
-                widoczna godzina może obejmować czas, który już częściowo minął. Porywy to
-                maksimum z tej godziny, a suma opadów to prognozowana ilość w milimetrach.
-                Szansa opadów określa prawdopodobieństwo, że w tej godzinie spadnie ponad
-                0,1 mm; nie jest intensywnością ani gwarancją. Opis warunków pochodzi z kodu
-                WMO: dla chmur i mgły dotyczy podanej godziny, a dla opadów poprzedzającej
-                godziny. Krótkie podsumowanie najbliższych godzin powstaje z tych samych
-                danych i opisuje tylko to, co z nich wynika. Poszczególne godziny znikają z
-                listy, gdy ich czas minie.
+                widoczna godzina może obejmować czas, który już częściowo minął, ale podane
+                wartości nadal dotyczą całej tej godziny. Porywy to maksimum z tej godziny, a
+                suma opadów to prognozowana ilość w milimetrach. Szansa opadów określa
+                prawdopodobieństwo, że w tej godzinie spadnie ponad 0,1 mm; nie jest
+                intensywnością ani gwarancją. Opis warunków pochodzi z kodu WMO: dla chmur i
+                mgły dotyczy podanej godziny, a dla opadów poprzedzającej godziny. Krótkie
+                podsumowanie najbliższych godzin powstaje z tych samych danych i opisuje tylko
+                to, co z nich wynika. Poszczególne godziny znikają z listy, gdy ich czas
+                minie.
               </p>
             </section>
             <section>

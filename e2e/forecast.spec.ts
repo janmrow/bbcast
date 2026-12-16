@@ -219,7 +219,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   // The current overview stays the primary reading of the same snapshot.
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
 
   // The outlook is discoverable in the current overview and summarizes the
   // same peak probability visible in the rows below.
@@ -286,11 +286,23 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
       expected.rangeEndInstant,
     );
     if (expected.partial) {
-      await expect(row.locator('.forecast-partial')).toHaveText('część już minęła');
+      await expect(row.locator('.forecast-partial')).toHaveText('w trakcie');
     } else {
       await expect(row.locator('.forecast-partial')).toHaveCount(0);
     }
   }
+
+  // Precipitation conditions carry a visible preceding-hour scope; cloud and
+  // fog descriptions remain instantaneous.
+  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toBeVisible();
+  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toContainText(
+    '12:00–13:00',
+  );
+  await expect(forecastRows.nth(1).locator('.forecast-condition-scope')).toHaveCount(0);
+  await expect(forecastRows.nth(2).locator('.forecast-condition-scope')).toContainText(
+    '14:00–15:00',
+  );
+  await expect(forecastRows.nth(4).locator('.forecast-condition-scope')).toHaveCount(0);
 
   // One decorative icon beside the Polish condition text per hour.
   await expect(page.locator('svg.weather-icon--compact')).toHaveCount(6);
@@ -352,6 +364,17 @@ test('uses horizontal desktop space for aligned comparison and exposes several u
   });
   expect(visibleRows).toBeGreaterThanOrEqual(3);
 
+  // The instant and preceding-hour groups are separated quietly but visibly.
+  const intervalSeparatorWidths = await page
+    .locator('.forecast-head-group--interval, .forecast-head--columns span:nth-child(6), .forecast-range')
+    .evaluateAll((elements) =>
+      elements.map((element) =>
+        Number.parseFloat(getComputedStyle(element).borderLeftWidth),
+      ),
+    );
+  expect(intervalSeparatorWidths.length).toBeGreaterThan(0);
+  expect(intervalSeparatorWidths.every((width) => width > 0)).toBe(true);
+
   // Comparable numeric values align to the same column edge across rows.
   for (const selector of [
     '.forecast-temp',
@@ -398,7 +421,7 @@ test('keeps a valid current reading with a scoped message when the forecast is u
   await page.goto('/bbcast/');
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(
     page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
   ).toBeVisible();

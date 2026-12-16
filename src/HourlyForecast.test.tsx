@@ -111,6 +111,10 @@ describe('HourlyForecast', () => {
     ]);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Godzina po godzinie' })).toBeInTheDocument();
+    expect(screen.getByText('Opady i porywy dotyczą godziny poprzedzającej.')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(6);
     expect(rowTime(rows[0])).toBe('13:00');
@@ -131,12 +135,18 @@ describe('HourlyForecast', () => {
     expect(rowRange(first)).toHaveTextContent('12:00–13:00');
     expect(rowRange(first).querySelector('time[datetime="2026-01-15T11:00:00.000Z"]')).not.toBeNull();
     expect(rowRange(first).querySelector('time[datetime="2026-01-15T12:00:00.000Z"]')).not.toBeNull();
-    expect(within(first).getAllByText('13:00')).toHaveLength(2); // row time and interval end
+    expect(within(first).getAllByText('13:00')).toHaveLength(3); // row time, interval end and visible condition scope end
     expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
-    expect(rowRange(rows[1])).not.toHaveTextContent('część już minęła');
+    expect(rowRange(rows[1])).not.toHaveTextContent('w trakcie');
 
-    // A repeated condition for precipitation carries its temporal scope
-    // locally for assistive technology while cloud conditions stay instant.
+    // A preceding-hour condition carries a visible scope tag as well as an
+    // accessible temporal qualifier, while cloud conditions stay instant.
+    const visibleScope = first.querySelector('.forecast-condition-scope');
+    expect(visibleScope).not.toBeNull();
+    expect(visibleScope).toHaveTextContent('12:00–13:00');
+    expect(visibleScope).toHaveAttribute('aria-hidden', 'true');
+    expect(within(rows[3]).getByText('Pochmurno')).toBeInTheDocument();
+    expect(rows[3].querySelector('.forecast-condition-scope')).toBeNull();
     expect(within(rows[0]).getByText(/opis dotyczy poprzedzającej godziny/)).toBeInTheDocument();
     expect(within(rows[3]).queryByText(/opis dotyczy poprzedzającej godziny/)).not.toBeInTheDocument();
 
@@ -181,6 +191,7 @@ describe('HourlyForecast', () => {
     expect(rows[0]).toHaveTextContent(/Odczuwalna:.*Brak danych/);
     expect(rows[0]).toHaveTextContent(/Wiatr:.*Brak danych/);
     expect(rows[0]).toHaveTextContent(/Pogoda: Brak danych/);
+    expect(rows[0].querySelector('.forecast-condition-scope')).toBeNull();
     expect(rows[0]).toHaveTextContent(/Szansa opadów:.*0\s*%/);
     expect(rows[0]).toHaveTextContent(/Suma opadów:.*0\s*mm/);
     expect(rows[0]).toHaveTextContent(/Porywy:.*Brak danych/);
@@ -193,6 +204,9 @@ describe('HourlyForecast', () => {
     expect(rows[1]).toHaveTextContent(/Szansa opadów:.*Brak danych/);
     expect(rows[1]).toHaveTextContent(/Suma opadów:.*Brak danych/);
     expect(rows[1]).toHaveTextContent(/Porywy:.*35\s*km\/h/);
+    expect(rows[1].querySelector('.forecast-condition-scope')).toHaveTextContent(
+      '13:00–14:00',
+    );
     expect(document.querySelectorAll('svg.weather-icon--compact')).toHaveLength(1);
   });
 
@@ -201,8 +215,8 @@ describe('HourlyForecast', () => {
 
     const rows = screen.getAllByRole('listitem');
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
-    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
-    expect(rowRange(rows[1])).not.toHaveTextContent('część już minęła');
+    expect(rowRange(rows[0])).toHaveTextContent('w trakcie');
+    expect(rowRange(rows[1])).not.toHaveTextContent('w trakcie');
   });
 
   it('derives a missing previous hour from the fixed preceding-hour contract rather than the previous available row', () => {
@@ -312,7 +326,7 @@ describe('HourlyForecast', () => {
     expect(rowRange(rows[0])).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
-    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
+    expect(rowRange(rows[0])).toHaveTextContent('w trakcie');
     expect(rowRange(rows[1])).toHaveTextContent('02:00 (czas zimowy)–03:00');
   });
 
@@ -332,7 +346,7 @@ describe('HourlyForecast', () => {
     expect(rowRange(rows[0])).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
-    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
+    expect(rowRange(rows[0])).toHaveTextContent('w trakcie');
   });
 
   it('keeps long Polish condition descriptions intact', () => {

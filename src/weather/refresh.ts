@@ -90,7 +90,7 @@ export function compareWeatherSnapshots(
 export function describeRefreshOutcome(outcome: RefreshOutcome): string {
   switch (outcome) {
     case 'newer-reading':
-      return 'Dane odświeżone.';
+      return 'Pobrano nowszy odczyt.';
     case 'forecast-updated':
       return 'Zaktualizowano prognozę.';
     case 'data-updated':

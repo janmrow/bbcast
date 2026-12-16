@@ -107,7 +107,7 @@ describe('forecast integration with the weather snapshot', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(
       screen.getByRole('heading', { name: 'Godzina po godzinie' }),
     ).toBeInTheDocument();
@@ -123,13 +123,13 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rows[0]).toHaveTextContent(/Suma opadów:.*0,4\s*mm/);
     expect(rows[0]).toHaveTextContent(/Porywy:.*28\s*km\/h/);
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
-    expect(rows[0]).toHaveTextContent(/część już minęła/);
+    expect(rows[0]).toHaveTextContent(/w trakcie/);
 
     expect(rowTime(rows[1])).toBe('14:00');
     expect(rows[1]).toHaveTextContent(/Temperatura: 0\s*°C/);
     expect(rows[1]).toHaveTextContent(/Szansa opadów:.*0\s*%/);
     expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
-    expect(rows[1]).not.toHaveTextContent(/część już minęła/);
+    expect(rows[1]).not.toHaveTextContent(/w trakcie/);
     expect(screen.queryByText('99')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -141,7 +141,7 @@ describe('forecast integration with the weather snapshot', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'W najbliższych godzinach' })).not.toBeInTheDocument();
   });
@@ -290,7 +290,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(rowTime(screen.getByRole('listitem'))).toBe('15:00');
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut.',
+      'Nieaktualne (ponad 30 min)',
     );
     expect(screen.queryByText(/Prognoza nie została odświeżona/)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const freshRows = await screen.findAllByRole('listitem');
     expect(freshRows).toHaveLength(2);
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(
       screen.queryByText(/Prognoza nie została odświeżona/),
     ).not.toBeInTheDocument();
@@ -408,7 +408,7 @@ describe('forecast integration with the weather snapshot', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Dane są nieaktualne. Mają ponad 30 minut.',
+      'Nieaktualne (ponad 30 min)',
     );
     expect(
       screen.queryByText(/Prognoza nie została odświeżona/),

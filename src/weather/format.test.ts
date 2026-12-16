@@ -12,6 +12,7 @@ import {
   formatTemperature,
   formatTemperatureValue,
   formatWarsawTime,
+  getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
   toIsoTimestamp,
 } from './format';
@@ -173,6 +174,22 @@ describe('hourly forecast formatting in Europe/Warsaw', () => {
     expect(formatHourlyTimeRange(firstRepeatedHour, firstRepeatedHour + 3600)).toBe(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
+  });
+
+  it('exposes qualified hourly range endpoints for consumers that render separate elements', () => {
+    const firstRepeated = Date.UTC(2026, 9, 25, 0, 0) / 1000;
+    const secondRepeated = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+
+    expect(getHourlyRangeEndpoints(firstRepeated, secondRepeated)).toEqual({
+      start: { time: '02:00', qualifier: 'czas letni' },
+      end: { time: '02:00', qualifier: 'czas zimowy' },
+    });
+    expect(
+      getHourlyRangeEndpoints(Date.UTC(2026, 0, 15, 13, 0) / 1000 - 3600, Date.UTC(2026, 0, 15, 13, 0) / 1000),
+    ).toEqual({
+      start: { time: '13:00', qualifier: null },
+      end: { time: '14:00', qualifier: null },
+    });
   });
 
   it('uses an actual Polish date when a point is farther than tomorrow', () => {

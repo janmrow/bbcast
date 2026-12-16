@@ -5,6 +5,7 @@ import {
 } from './weather/conditions';
 import {
   getPrecedingHourRange,
+  isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
 } from './weather/forecast';
 import {
@@ -12,6 +13,7 @@ import {
   formatHourlyTime,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
+  getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
   toIsoTimestamp,
 } from './weather/format';
@@ -27,9 +29,35 @@ function ForecastValue({ value, unit }: { value: number | null; unit: string }) 
     return <span className="forecast-unavailable">Brak danych</span>;
   }
   return (
-    <>
+    <span className="forecast-number">
       <span className="forecast-value">{formatMeasurementValue(value)}</span>
       <span className="forecast-unit">{unit}</span>
+    </span>
+  );
+}
+
+function RangeTimes({
+  startUnixSeconds,
+  endUnixSeconds,
+}: {
+  startUnixSeconds: number;
+  endUnixSeconds: number;
+}) {
+  const { start, end } = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
+
+  return (
+    <>
+      <time dateTime={toIsoTimestamp(startUnixSeconds)}>{start.time}</time>
+      {start.qualifier !== null ? (
+        <span className="forecast-zone"> ({start.qualifier})</span>
+      ) : null}
+      <span className="forecast-range-separator" aria-hidden="true">
+        –
+      </span>
+      <time dateTime={toIsoTimestamp(endUnixSeconds)}>{end.time}</time>
+      {end.qualifier !== null ? (
+        <span className="forecast-zone"> ({end.qualifier})</span>
+      ) : null}
     </>
   );
 }
@@ -42,33 +70,24 @@ function PrecedingHourLabel({
   nowMs: number;
 }) {
   const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
-  const startLabel = formatHourlyTime(startUnixSeconds);
-  const endLabel = formatHourlyTime(endUnixSeconds);
-  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
-  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
-  const startQualifier = crossesZones
-    ? startZone
-    : getHourlyTimeZoneQualifier(startUnixSeconds);
-  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
-  const partiallyElapsed = startUnixSeconds * 1000 < nowMs;
+  const partiallyElapsed = isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs);
 
   return (
     <p className="forecast-range">
-      <span className="visually-hidden">Poprzednia godzina: </span>
-      <time dateTime={toIsoTimestamp(startUnixSeconds)}>{startLabel}</time>
-      {startQualifier !== null ? (
-        <span className="forecast-zone"> ({startQualifier})</span>
-      ) : null}
-      <span className="forecast-range-separator" aria-hidden="true">
-        –
+      <span className="forecast-range-text">
+        <span className="visually-hidden">Poprzednia godzina: </span>
+        <RangeTimes
+          startUnixSeconds={startUnixSeconds}
+          endUnixSeconds={endUnixSeconds}
+        />
       </span>
-      <time dateTime={toIsoTimestamp(endUnixSeconds)}>{endLabel}</time>
-      {endQualifier !== null ? (
-        <span className="forecast-zone"> ({endQualifier})</span>
-      ) : null}
       {partiallyElapsed ? (
-        <span className="forecast-partial">część już minęła</span>
+        <>
+          <span className="forecast-partial" aria-hidden="true">
+            w trakcie
+          </span>
+          <span className="visually-hidden">Część tego okresu już minęła.</span>
+        </>
       ) : null}
     </p>
   );
@@ -97,6 +116,10 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
         </p>
       ) : (
         <>
+          <p className="forecast-caption" aria-hidden="true">
+            Opady i porywy dotyczą godziny poprzedzającej.
+          </p>
+
           <div className="forecast-head forecast-head--groups" aria-hidden="true">
             <span className="forecast-head-group forecast-head-group--instant">
               O wskazanej godzinie
@@ -144,6 +167,9 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
               const conditionPrecedingHour = conditionDescribesPrecedingHour(
                 point.weatherCode,
               );
+              const conditionRange = conditionPrecedingHour
+                ? getPrecedingHourRange(point.atUnixSeconds)
+                : null;
 
               return (
                 <li className="forecast-row" key={point.atUnixSeconds}>
@@ -173,11 +199,20 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                         <span className="forecast-condition-text">
                           {condition.label}
                         </span>
-                        {conditionPrecedingHour ? (
-                          <span className="visually-hidden">
-                            {' '}
-                            — opis dotyczy poprzedzającej godziny
-                          </span>
+                        {conditionPrecedingHour && conditionRange !== null ? (
+                          <>
+                            <span className="forecast-condition-scope" aria-hidden="true">
+                              <span aria-hidden="true">· </span>
+                              <RangeTimes
+                                startUnixSeconds={conditionRange.startUnixSeconds}
+                                endUnixSeconds={conditionRange.endUnixSeconds}
+                              />
+                            </span>
+                            <span className="visually-hidden">
+                              {' '}
+                              — opis dotyczy poprzedzającej godziny
+                            </span>
+                          </>
                         ) : null}
                       </>
                     )}
@@ -191,7 +226,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                   <div className="forecast-instant">
                     <p className="forecast-apparent">
                       <span className="forecast-mobile-label" aria-hidden="true">
-                        odczuwalna
+                        Odczuwalna
                       </span>
                       <span className="visually-hidden">Odczuwalna: </span>
                       <ForecastValue
@@ -202,7 +237,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
 
                     <p className="forecast-wind">
                       <span className="forecast-mobile-label" aria-hidden="true">
-                        wiatr
+                        Wiatr
                       </span>
                       <span className="visually-hidden">Wiatr: </span>
                       <ForecastValue value={point.windSpeedKmh} unit="km/h" />
@@ -218,7 +253,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                     <div className="forecast-interval-values">
                       <p className="forecast-probability">
                         <span className="forecast-mobile-label" aria-hidden="true">
-                          szansa opadów
+                          Szansa
                         </span>
                         <span className="visually-hidden">Szansa opadów: </span>
                         <ForecastValue
@@ -229,7 +264,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
 
                       <p className="forecast-precipitation">
                         <span className="forecast-mobile-label" aria-hidden="true">
-                          suma opadów
+                          Suma
                         </span>
                         <span className="visually-hidden">Suma opadów: </span>
                         <ForecastValue
@@ -240,7 +275,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
 
                       <p className="forecast-gusts">
                         <span className="forecast-mobile-label" aria-hidden="true">
-                          porywy do
+                          Porywy
                         </span>
                         <span className="visually-hidden">Porywy: </span>
                         <ForecastValue value={point.windGustsKmh} unit="km/h" />

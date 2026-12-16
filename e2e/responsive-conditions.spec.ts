@@ -55,7 +55,7 @@ for (const viewport of VIEWPORTS) {
     // Zero measurements are values, not absences.
     await expect(page.getByText('0', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Suma z 15 min przed odczytem', { exact: true })).toBeVisible();
+    await expect(page.getByText('Z 15 min przed odczytem', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
 
     const conditionBox = await condition.boundingBox();
