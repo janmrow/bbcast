@@ -410,6 +410,56 @@ test('keeps the longest refresh outcome geometry stable at 320px with larger tex
   });
 });
 
+test('keeps a qualified autumn-fold precipitation scope inside its cell at 320px with larger text', async ({
+  page,
+}) => {
+  const foldNowMs = Date.UTC(2026, 9, 24, 23, 15);
+  const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.setFixedTime(new Date(foldNowMs));
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        hourly: hourlyForecast([
+          {
+            at: secondRepeatedHour,
+            temperature: 7.4,
+            code: 61,
+            probability: 80,
+            apparentTemperature: 5.1,
+            precipitation: 1.2,
+            windSpeed: 14,
+            windGusts: 27,
+            isDay: 0,
+          },
+        ]),
+      }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await page.addStyleTag({ content: ':root { font-size: 125%; }' });
+
+  const scope = page.locator('.forecast-condition-scope');
+  await expect(scope).toHaveClass(/forecast-condition-scope--qualified/);
+  await expect(scope).toHaveText(/^·\s*02:00 \(czas letni\)–02:00 \(czas zimowy\)$/);
+
+  const [scopeBox, conditionBox, tempBox] = await Promise.all([
+    scope.boundingBox(),
+    page.locator('.forecast-condition').boundingBox(),
+    page.locator('.forecast-temp').boundingBox(),
+  ]);
+  expect(scopeBox).not.toBeNull();
+  expect(conditionBox).not.toBeNull();
+  expect(tempBox).not.toBeNull();
+  expect(scopeBox!.x).toBeGreaterThanOrEqual(conditionBox!.x);
+  expect(scopeBox!.x + scopeBox!.width).toBeLessThanOrEqual(conditionBox!.x + conditionBox!.width + 1);
+  expect(conditionBox!.x + conditionBox!.width).toBeLessThanOrEqual(tempBox!.x + 1);
+  expect(await overflowingElements(page)).toEqual([]);
+});
+
 test('reveals outlook, refresh and the start of the forecast earlier on representative phones', async ({
   page,
 }) => {

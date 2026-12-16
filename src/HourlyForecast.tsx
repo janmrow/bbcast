@@ -11,6 +11,7 @@ import {
 import {
   formatHourlyDayMarker,
   formatHourlyTime,
+  formatHourlyTimeRange,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
   getHourlyRangeEndpoints,
@@ -170,6 +171,24 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
               const conditionRange = conditionPrecedingHour
                 ? getPrecedingHourRange(point.atUnixSeconds)
                 : null;
+              const conditionRangeLabel =
+                conditionRange === null
+                  ? null
+                  : formatHourlyTimeRange(
+                      conditionRange.startUnixSeconds,
+                      conditionRange.endUnixSeconds,
+                    );
+              const conditionRangeEndpoints =
+                conditionRange === null
+                  ? null
+                  : getHourlyRangeEndpoints(
+                      conditionRange.startUnixSeconds,
+                      conditionRange.endUnixSeconds,
+                    );
+              const conditionRangeQualified =
+                conditionRangeEndpoints !== null &&
+                (conditionRangeEndpoints.start.qualifier !== null ||
+                  conditionRangeEndpoints.end.qualifier !== null);
 
               return (
                 <li className="forecast-row" key={point.atUnixSeconds}>
@@ -199,14 +218,18 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                         <span className="forecast-condition-text">
                           {condition.label}
                         </span>
-                        {conditionPrecedingHour && conditionRange !== null ? (
+                        {conditionPrecedingHour && conditionRangeLabel !== null ? (
                           <>
-                            <span className="forecast-condition-scope" aria-hidden="true">
+                            <span
+                              className={
+                                conditionRangeQualified
+                                  ? 'forecast-condition-scope forecast-condition-scope--qualified'
+                                  : 'forecast-condition-scope'
+                              }
+                              aria-hidden="true"
+                            >
                               <span className="forecast-condition-scope-dot">·</span>
-                              <RangeTimes
-                                startUnixSeconds={conditionRange.startUnixSeconds}
-                                endUnixSeconds={conditionRange.endUnixSeconds}
-                              />
+                              {conditionRangeLabel}
                             </span>
                             <span className="visually-hidden">
                               {' '}

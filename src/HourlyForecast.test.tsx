@@ -135,7 +135,7 @@ describe('HourlyForecast', () => {
     expect(rowRange(first)).toHaveTextContent('12:00–13:00');
     expect(rowRange(first).querySelector('time[datetime="2026-01-15T11:00:00.000Z"]')).not.toBeNull();
     expect(rowRange(first).querySelector('time[datetime="2026-01-15T12:00:00.000Z"]')).not.toBeNull();
-    expect(within(first).getAllByText('13:00')).toHaveLength(3); // row time, interval end and visible condition scope end
+    expect(within(first).getAllByText('13:00')).toHaveLength(2); // row time and interval end
     expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
     expect(rowRange(rows[1])).not.toHaveTextContent('w trakcie');
 
@@ -290,6 +290,18 @@ describe('HourlyForecast', () => {
     expect(within(rows[1]).getByText('czas zimowy')).toBeInTheDocument();
     expect(rowRange(rows[0])).toHaveTextContent('01:30–02:30 (czas letni)');
     expect(rowRange(rows[1])).toHaveTextContent('02:30 (czas letni)–02:30 (czas zimowy)');
+  });
+
+  it('qualifies a visible precipitation scope tag across the repeated autumn hour', () => {
+    const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+
+    renderForecast([point(secondRepeatedHour, { weatherCode: 61 })], {
+      nowMs: Date.UTC(2026, 9, 24, 23, 15),
+    });
+
+    const scope = document.querySelector('.forecast-condition-scope');
+    expect(scope).toHaveClass('forecast-condition-scope--qualified');
+    expect(scope).toHaveTextContent('02:00 (czas letni)–02:00 (czas zimowy)');
   });
 
   it('keeps the spring DST interval explicit', () => {

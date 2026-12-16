@@ -893,9 +893,6 @@ main {
 .forecast-condition-scope {
   grid-column: 2;
   grid-row: 2;
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
   min-width: 0;
   color: var(--muted);
   font-size: 0.75rem;
@@ -903,6 +900,12 @@ main {
   font-weight: var(--weight-regular);
   line-height: 1.3;
   white-space: nowrap;
+}
+
+.forecast-condition-scope--qualified {
+  white-space: normal;
+  overflow-wrap: normal;
+  text-wrap: pretty;
 }
 
 .forecast-condition-scope-dot {
