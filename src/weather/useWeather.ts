@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWeather, getWeatherFailure } from './client';
+import { getRefreshOutcome, type RefreshOutcome } from './refresh';
 import type { WeatherFailure, WeatherSnapshot } from './types';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -10,6 +11,7 @@ interface WeatherState {
   snapshot: WeatherSnapshot | null;
   phase: WeatherPhase;
   failure: WeatherFailure | null;
+  refreshOutcome: RefreshOutcome | null;
 }
 
 export interface WeatherStateView extends WeatherState {
@@ -21,6 +23,7 @@ const initialState: WeatherState = {
   snapshot: null,
   phase: 'loading',
   failure: null,
+  refreshOutcome: null,
 };
 
 export function useWeather(): WeatherStateView {
@@ -41,6 +44,7 @@ export function useWeather(): WeatherStateView {
     setState((previous) => ({
       ...previous,
       phase: previous.snapshot === null ? 'loading' : 'refreshing',
+      refreshOutcome: null,
     }));
 
     const timeoutId = window.setTimeout(() => {
@@ -60,15 +64,20 @@ export function useWeather(): WeatherStateView {
             snapshot: previous.snapshot,
             phase: 'error',
             failure: { kind: 'timeout' },
+            refreshOutcome: null,
           }));
           return;
         }
 
-        setState({
+        setState((previous) => ({
           snapshot,
           phase: 'ready',
           failure: null,
-        });
+          refreshOutcome:
+            previous.snapshot === null
+              ? null
+              : getRefreshOutcome(previous.snapshot, snapshot),
+        }));
       } catch (error) {
         if (requestId !== requestSequence.current) {
           return;
@@ -82,6 +91,7 @@ export function useWeather(): WeatherStateView {
           snapshot: previous.snapshot,
           phase: 'error',
           failure: didTimeout ? { kind: 'timeout' } : getWeatherFailure(error),
+          refreshOutcome: null,
         }));
       } finally {
         window.clearTimeout(timeoutId);

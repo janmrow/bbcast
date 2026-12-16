@@ -55,7 +55,7 @@ for (const viewport of VIEWPORTS) {
     // Zero measurements are values, not absences.
     await expect(page.getByText('0', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Suma z 15 min przed odczytem', { exact: true })).toBeVisible();
+    await expect(page.getByText('Z 15 min przed odczytem', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
 
     const conditionBox = await condition.boundingBox();
@@ -128,9 +128,36 @@ for (const viewport of FORECAST_VIEWPORTS) {
         route,
         weatherPayload({
           hourly: hourlyForecast([
-            { at: HOUR_13_WARSAW, temperature: -12.4, code: 86, probability: 0 },
-            { at: HOUR_14_WARSAW, temperature: null, code: 56, probability: null },
-            { at: HOUR_15_WARSAW, temperature: -0.5, code: 48, probability: 100 },
+            {
+              at: HOUR_13_WARSAW,
+              temperature: -12.4,
+              code: 86,
+              probability: 0,
+              apparentTemperature: -20,
+              precipitation: 0,
+              windSpeed: 5,
+              windGusts: 12,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: null,
+              code: 56,
+              probability: null,
+              apparentTemperature: null,
+              precipitation: null,
+              windSpeed: null,
+              windGusts: null,
+            },
+            {
+              at: HOUR_15_WARSAW,
+              temperature: -0.5,
+              code: 48,
+              probability: 100,
+              apparentTemperature: -6,
+              precipitation: 3.4,
+              windSpeed: 24,
+              windGusts: 48,
+            },
           ]),
         }),
       ),
@@ -147,12 +174,32 @@ for (const viewport of FORECAST_VIEWPORTS) {
     await expect(page.getByText('Mgła osadzająca szadź', { exact: true })).toBeVisible();
 
     // Zero is a value; a missing measurement is an honest absence.
-    await expect(forecastRows.nth(0)).toContainText('Temperatura: -12,4');
-    await expect(forecastRows.nth(0)).toContainText('Szansa opadów: 0');
-    await expect(forecastRows.nth(1)).toContainText('Temperatura: Brak danych');
-    await expect(forecastRows.nth(1)).toContainText('Szansa opadów: Brak danych');
-    await expect(forecastRows.nth(2)).toContainText('Temperatura: -0,5');
-    await expect(forecastRows.nth(2)).toContainText('Szansa opadów: 100');
+    const firstRow = forecastRows.nth(0);
+    await expect(firstRow.locator('.forecast-temp')).toContainText('Temperatura: -12,4');
+    await expect(firstRow.locator('.forecast-apparent')).toContainText('Odczuwalna: -20');
+    await expect(firstRow.locator('.forecast-wind')).toContainText('Wiatr: 5');
+    await expect(firstRow.locator('.forecast-probability')).toContainText('Szansa opadów: 0');
+    await expect(firstRow.locator('.forecast-precipitation')).toContainText('Suma opadów: 0');
+    await expect(firstRow.locator('.forecast-gusts')).toContainText('Porywy: 12');
+    await expect(firstRow.locator('.forecast-range')).toContainText('12:00–13:00');
+
+    const secondRow = forecastRows.nth(1);
+    await expect(secondRow.locator('.forecast-temp')).toContainText('Temperatura: Brak danych');
+    await expect(secondRow.locator('.forecast-apparent')).toContainText('Odczuwalna: Brak danych');
+    await expect(secondRow.locator('.forecast-wind')).toContainText('Wiatr: Brak danych');
+    await expect(secondRow.locator('.forecast-probability')).toContainText(
+      'Szansa opadów: Brak danych',
+    );
+    await expect(secondRow.locator('.forecast-precipitation')).toContainText(
+      'Suma opadów: Brak danych',
+    );
+    await expect(secondRow.locator('.forecast-gusts')).toContainText('Porywy: Brak danych');
+
+    const thirdRow = forecastRows.nth(2);
+    await expect(thirdRow.locator('.forecast-temp')).toContainText('Temperatura: -0,5');
+    await expect(thirdRow.locator('.forecast-probability')).toContainText('Szansa opadów: 100');
+    await expect(thirdRow.locator('.forecast-precipitation')).toContainText('Suma opadów: 3,4');
+    await expect(thirdRow.locator('.forecast-gusts')).toContainText('Porywy: 48');
 
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
     expect(await overflowingElements(page)).toEqual([]);

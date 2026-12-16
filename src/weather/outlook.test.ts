@@ -1,0 +1,891 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { getOutlookSummary } from './outlook';
+import type { HourlyForecast } from './types';
+
+const NOW_MS = Date.UTC(2026, 0, 15, 11, 35); // 12:35 Warsaw
+
+function warsawUnix(hour: number, day = 15): number {
+  return Math.floor(Date.UTC(2026, 0, day, hour - 1, 0) / 1000);
+}
+
+function point(
+  hour: number,
+  overrides: Partial<HourlyForecast> = {},
+  day = 15,
+): HourlyForecast {
+  return pointAt(warsawUnix(hour, day), overrides);
+}
+
+function pointAt(
+  atUnixSeconds: number,
+  overrides: Partial<HourlyForecast> = {},
+): HourlyForecast {
+  return {
+    atUnixSeconds,
+    temperatureCelsius: 5,
+    apparentTemperatureCelsius: 2,
+    windSpeedKmh: 8,
+    precipitationProbabilityPercent: 0,
+    precipitationMillimetres: 0,
+    windGustsKmh: 14,
+    weatherCode: 2,
+    isDay: true,
+    ...overrides,
+  };
+}
+
+describe('getOutlookSummary', () => {
+  it('returns null when there is no upcoming forecast evidence', () => {
+    expect(getOutlookSummary(null, NOW_MS)).toBeNull();
+    expect(getOutlookSummary([], NOW_MS)).toBeNull();
+    expect(getOutlookSummary([point(12)], NOW_MS)).toBeNull();
+  });
+
+  it('summarizes genuinely stable, dry conditions with complete data', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 5 }),
+        point(14, {
+          temperatureCelsius: 5.5,
+          windSpeedKmh: 9,
+          windGustsKmh: 16,
+        }),
+        point(15, {
+          temperatureCelsius: 5,
+          windSpeedKmh: 7,
+          windGustsKmh: 12,
+          precipitationProbabilityPercent: 5,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian. Mała szansa opadów.',
+    );
+    expect(summary?.match(/[.!?](?:\s|$)/g)).toHaveLength(2);
+  });
+
+  it('states dry certainty only when every covered interval has zero probability', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 5 }),
+        point(14, {
+          temperatureCelsius: 5.5,
+          windSpeedKmh: 9,
+          windGustsKmh: 16,
+        }),
+        point(15, {
+          temperatureCelsius: 5,
+          windSpeedKmh: 7,
+          windGustsKmh: 12,
+          precipitationProbabilityPercent: 0,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('omits dry and stable claims when precipitation data are unavailable', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: null,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: null,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).not.toBeNull();
+    expect(summary).toContain('Między 13:00 a 14:00');
+    expect(summary).not.toMatch(/opad/);
+  });
+
+  it('does not infer stability or dryness across a missing hour', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 10 }),
+        point(14, { temperatureCelsius: 10 }),
+        point(16, { temperatureCelsius: 2 }),
+        point(17, { temperatureCelsius: 2 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBeNull();
+  });
+
+  it('recognizes a meaningful precipitation increase over a contiguous hour and uses the preceding interval', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 30,
+          precipitationMillimetres: 0.2,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 30,
+          precipitationMillimetres: 0.2,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 1.2,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 14:00 a 15:00 szansa opadów wzrasta do 70%.',
+    );
+  });
+
+  it('names the complete ongoing interval for a partially elapsed first hour', () => {
+    const probability = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.1,
+        }),
+      ],
+      NOW_MS,
+    );
+    const amount = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 3,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(probability).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
+    );
+    expect(amount).toBe(
+      'W trwającej godzinie 12:00–13:00 prognozowana suma opadów 3 mm.',
+    );
+    expect(probability).not.toContain('Do 13:00');
+    expect(amount).not.toContain('Do 13:00');
+  });
+
+  it('mentions a decreasing chance without claiming an exact cesser time', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    );
+    expect(summary).not.toMatch(/usta|kończ|o 14:00/);
+  });
+
+  it('prefers a meaningful fully future signal over a nearly expired ongoing hour', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 90,
+          precipitationMillimetres: 3,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 1,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 14:00 szansa opadów wynosi 70%.',
+    );
+    expect(summary).not.toContain('12:00–13:00');
+  });
+
+  it('keeps the ongoing hour at the start of the hour and flips only after majority elapsed', () => {
+    const hourly = [
+      point(13, { precipitationProbabilityPercent: 90 }),
+      point(14, { precipitationProbabilityPercent: 70 }),
+    ];
+    const earlyNow = Math.floor(Date.UTC(2026, 0, 15, 11, 5) / 1000) * 1000;
+    const halfElapsedNow = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000) * 1000;
+
+    expect(getOutlookSummary(hourly, earlyNow)).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 90%.',
+    );
+    expect(getOutlookSummary(hourly, halfElapsedNow)).toBe(
+      'Między 13:00 a 14:00 szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('prefers a fully future gust interval over a nearly expired higher gust', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 20, windGustsKmh: 57 }),
+        point(14, { windSpeedKmh: 18, windGustsKmh: 45 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe('Między 13:00 a 14:00 porywy do 45 km/h.');
+  });
+
+  it('keeps a high probability with a low amount free of intensity claims', () => {
+    const summary = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: 85,
+          precipitationMillimetres: 0.05,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toContain('szansa opadów wynosi 85%');
+    expect(summary).not.toContain('suma');
+    expect(summary).not.toContain('mm');
+    expect(summary).not.toMatch(/siln|intensywn|dużo/i);
+  });
+
+  it('uses a substantial amount when probability is unavailable without inventing a percentage', () => {
+    const summary = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 2,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 14:00 prognozowana suma opadów 2 mm.',
+    );
+    expect(summary).not.toContain('%');
+  });
+
+  it('does not describe contradictory precipitation data as dry or certain', () => {
+    const summary = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: 0,
+          precipitationMillimetres: 5,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBeNull();
+  });
+
+  it('does not describe dry conditions when a precipitation weather code contradicts zero amounts', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 0,
+          precipitationMillimetres: 0,
+          weatherCode: 61,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 0,
+          precipitationMillimetres: 0,
+          weatherCode: 61,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).not.toBeNull();
+    expect(summary).not.toMatch(/opad|such/);
+    expect(summary).toContain('temperatura i wiatr bez większych zmian');
+  });
+
+  it('does not use the previous available row as the start of an interval across a gap', () => {
+    const summary = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 15:00 a 16:00 szansa opadów wynosi 80%.',
+    );
+    expect(summary).not.toContain('14:00');
+    expect(summary).not.toContain('wzrasta');
+  });
+
+  it('changes the outlook when the referenced forecast point expires', () => {
+    const hourly = [
+      point(13, {
+        precipitationProbabilityPercent: 80,
+        precipitationMillimetres: 1,
+      }),
+      point(14, { precipitationProbabilityPercent: 20 }),
+    ];
+
+    expect(getOutlookSummary(hourly, NOW_MS)).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    );
+    expect(getOutlookSummary(hourly, warsawUnix(13) * 1000)).toBeNull();
+  });
+
+  it('summarizes meaningful temperature cooling and warming with the instant time range', () => {
+    const cooling = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 9 }),
+        point(14, { temperatureCelsius: 8 }),
+        point(15, { temperatureCelsius: 5 }),
+        point(16, { temperatureCelsius: 4 }),
+      ],
+      NOW_MS,
+    );
+    const warming = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 4 }),
+        point(14, { temperatureCelsius: 5 }),
+        point(15, { temperatureCelsius: 8 }),
+        point(16, { temperatureCelsius: 9 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(cooling).toBe(
+      'Między 13:00 a 16:00 temperatura spadnie z 9 do 4°C.',
+    );
+    expect(warming).toBe(
+      'Między 13:00 a 16:00 temperatura wzrośnie z 4 do 9°C.',
+    );
+  });
+
+  it('uses a conservative temperature-change threshold', () => {
+    const below = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 9 }),
+        point(14, { temperatureCelsius: 5.5 }),
+      ],
+      NOW_MS,
+    );
+    const atBoundary = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 9 }),
+        point(14, { temperatureCelsius: 5 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(below).not.toMatch(/temperatura (spadnie|wzrośnie)/);
+    expect(atBoundary).toContain('temperatura spadnie z 9 do 5°C');
+  });
+
+  it('highlights meaningful gusts over moderate wind and uses the preceding interval', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 20, windGustsKmh: 38 }),
+        point(14, { windSpeedKmh: 18, windGustsKmh: 35 }),
+        point(16, { windSpeedKmh: 22, windGustsKmh: 45 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe('Między 15:00 a 16:00 porywy do 45 km/h.');
+    expect(summary).not.toContain('20 km/h');
+  });
+
+  it('names the complete ongoing hour when meaningful gusts fall in a partially elapsed first interval', () => {
+    const summary = getOutlookSummary(
+      [point(13, { windSpeedKmh: 20, windGustsKmh: 45 })],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 porywy do 45 km/h.',
+    );
+    expect(summary).not.toContain('Do 13:00');
+  });
+
+  it('highlights meaningful wind speed at its instant when gusts do not meet the gust threshold', () => {
+    const summary = getOutlookSummary(
+      [point(14, { windSpeedKmh: 35, windGustsKmh: 35 })],
+      NOW_MS,
+    );
+
+    expect(summary).toBe('Około 14:00 wiatr osiągnie 35 km/h.');
+  });
+
+  it('does not report contradictory gusts below the wind speed as a gust warning', () => {
+    const summary = getOutlookSummary(
+      [point(14, { windSpeedKmh: 50, windGustsKmh: 10 })],
+      NOW_MS,
+    );
+
+    expect(summary).toBe('Około 14:00 wiatr osiągnie 50 km/h.');
+    expect(summary).not.toContain('porywy');
+  });
+
+  it('handles non-hour-aligned current time with the upcoming intervals', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.5,
+        }),
+      ],
+      Math.floor(Date.UTC(2026, 0, 15, 11, 47, 30)),
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('names the complete partially elapsed interval across midnight', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 22, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(0, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.5,
+        }, 16),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 23:00–00:00 szansa opadów wynosi 70%.',
+    );
+    expect(summary).not.toContain('Do 00:00');
+  });
+
+  it('prefixes tomorrow for an interval wholly on the next Warsaw day', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 21, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(2, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.5,
+        }, 16),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Jutro między 01:00 a 02:00 szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('keeps an interval crossing midnight unambiguous', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 21, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(0, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.5,
+        }, 16),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 23:00 a 00:00 szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('keeps the repeated autumn hour interval distinguishable with zone names', () => {
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowMs = Date.UTC(2026, 9, 24, 23, 15);
+    const summary = getOutlookSummary(
+      [
+        {
+          atUnixSeconds: secondRepeatedHour,
+          temperatureCelsius: 8,
+          apparentTemperatureCelsius: 6,
+          windSpeedKmh: 10,
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.4,
+          windGustsKmh: 20,
+          weatherCode: 61,
+          isDay: true,
+        },
+      ],
+      nowMs,
+    );
+
+    expect(summary).toBe(
+      'Między 02:00 (czas letni) a 02:00 (czas zimowy) szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('keeps the spring daylight-saving interval explicit', () => {
+    const springHour = Math.floor(Date.UTC(2026, 2, 29, 1, 0) / 1000);
+    const summary = getOutlookSummary(
+      [
+        {
+          atUnixSeconds: springHour,
+          temperatureCelsius: 8,
+          apparentTemperatureCelsius: 6,
+          windSpeedKmh: 10,
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.4,
+          windGustsKmh: 20,
+          weatherCode: 61,
+          isDay: true,
+        },
+      ],
+      Date.UTC(2026, 2, 28, 23, 0),
+    );
+
+    expect(summary).toBe(
+      'Między 01:00 (czas zimowy) a 03:00 (czas letni) szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('qualifies a partially elapsed interval ending on a repeated autumn hour', () => {
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowInsideFirstRepeat = Date.UTC(2026, 9, 25, 0, 30);
+
+    const precipitation = getOutlookSummary(
+      [
+        pointAt(secondRepeatedHour, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.4,
+        }),
+      ],
+      nowInsideFirstRepeat,
+    );
+    const gusts = getOutlookSummary(
+      [
+        pointAt(secondRepeatedHour, {
+          windSpeedKmh: 20,
+          windGustsKmh: 45,
+        }),
+      ],
+      nowInsideFirstRepeat,
+    );
+
+    expect(precipitation).toBe(
+      'W trwającej godzinie 02:00 (czas letni)–02:00 (czas zimowy) szansa opadów wynosi 70%.',
+    );
+    expect(gusts).toBe(
+      'W trwającej godzinie 02:00 (czas letni)–02:00 (czas zimowy) porywy do 45 km/h.',
+    );
+  });
+
+  it('qualifies an instant wind time in a repeated autumn hour', () => {
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowBeforeRepeatedWindow = Date.UTC(2026, 9, 24, 23, 15);
+
+    const summary = getOutlookSummary(
+      [pointAt(secondRepeatedHour, { windSpeedKmh: 35, windGustsKmh: 35 })],
+      nowBeforeRepeatedWindow,
+    );
+
+    expect(summary).toBe(
+      'Około 02:00 (czas zimowy) wiatr osiągnie 35 km/h.',
+    );
+  });
+
+  it('qualifies a stable summary ending on a repeated autumn hour', () => {
+    const firstRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 0, 0) / 1000);
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowBeforeRepeatedWindow = Date.UTC(2026, 9, 24, 23, 15);
+
+    const summary = getOutlookSummary(
+      [pointAt(firstRepeatedHour), pointAt(secondRepeatedHour)],
+      nowBeforeRepeatedWindow,
+    );
+
+    expect(summary).toBe(
+      'Między 02:00 (czas letni) a 02:00 (czas zimowy) temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('anchors stable claims to the first and last point when the leading hour is missing', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [point(19), point(20)],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+    expect(summary).not.toContain('Do 20:00');
+    expect(summary).not.toContain('17:00');
+    expect(summary).not.toContain('18:00');
+  });
+
+  it('bases stable dryness on the intervals covering the named span', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(19, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: null,
+        }),
+        point(20),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('does not claim broad weather stability when conditions change from clear to fog', () => {
+    const afternoonNow = Math.floor(Date.UTC(2026, 0, 15, 16, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(18, { weatherCode: 0 }),
+        point(19, { weatherCode: 45 }),
+      ],
+      afternoonNow,
+    );
+
+    expect(summary).toBe(
+      'Między 18:00 a 19:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+    expect(summary).not.toContain('pogody');
+  });
+
+  it('does not block narrow facts when a weather code is unavailable', () => {
+    const afternoonNow = Math.floor(Date.UTC(2026, 0, 15, 16, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(18, { weatherCode: null }),
+        point(19, { weatherCode: null, precipitationProbabilityPercent: 5 }),
+      ],
+      afternoonNow,
+    );
+
+    expect(summary).toBe(
+      'Między 18:00 a 19:00 temperatura i wiatr bez większych zmian. Mała szansa opadów.',
+    );
+    expect(summary).not.toContain('pogody');
+  });
+
+  it('applies the temperature threshold consistently to decimal boundaries', () => {
+    const cooling = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 8.2 }),
+        point(14, { temperatureCelsius: 4.2 }),
+      ],
+      NOW_MS,
+    );
+    const warming = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 4.2 }),
+        point(14, { temperatureCelsius: 8.2 }),
+      ],
+      NOW_MS,
+    );
+    const below = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 8.2 }),
+        point(14, { temperatureCelsius: 4.21 }),
+      ],
+      NOW_MS,
+    );
+    const above = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 4.2 }),
+        point(14, { temperatureCelsius: 8.3 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(cooling).toContain('temperatura spadnie z 8,2 do 4,2°C');
+    expect(warming).toContain('temperatura wzrośnie z 4,2 do 8,2°C');
+    expect(below).not.toMatch(/temperatura (spadnie|wzrośnie)/);
+    expect(below).toContain('temperatura i wiatr bez większych zmian');
+    expect(above).toContain('temperatura wzrośnie z 4,2 do 8,3°C');
+  });
+
+  it('applies stable wind range limits consistently at decimal boundaries', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 22.4, windGustsKmh: 30 }),
+        point(14, { windSpeedKmh: 12.4, windGustsKmh: 20 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('keeps a stable span crossing midnight explicit', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 21, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [point(23), point(0, {}, 16), point(1, {}, 16)],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 23:00 a 01:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('treats the exact hour boundary as a fully future interval and marks only later instants as ongoing', () => {
+    const hourly = [
+      point(13, {
+        precipitationProbabilityPercent: 70,
+        precipitationMillimetres: 0.5,
+      }),
+    ];
+    const intervalStartMs = warsawUnix(12) * 1000;
+
+    expect(getOutlookSummary(hourly, intervalStartMs)).toBe(
+      'Między 12:00 a 13:00 szansa opadów wynosi 70%.',
+    );
+    expect(getOutlookSummary(hourly, intervalStartMs + 1000)).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('applies the 20-point probability change boundaries exactly', () => {
+    const riseExactly = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 30 }),
+        point(14, { precipitationProbabilityPercent: 50 }),
+      ],
+      NOW_MS,
+    );
+    const riseBelow = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 31 }),
+        point(14, { precipitationProbabilityPercent: 50 }),
+      ],
+      NOW_MS,
+    );
+    const fallExactly = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 50 }),
+        point(14, { precipitationProbabilityPercent: 69 }),
+        point(15, { precipitationProbabilityPercent: 49 }),
+      ],
+      NOW_MS,
+    );
+    const fallToNotable = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 55 }),
+        point(14, { precipitationProbabilityPercent: 70 }),
+        point(15, { precipitationProbabilityPercent: 50 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(riseExactly).toBe(
+      'Między 13:00 a 14:00 szansa opadów wzrasta do 50%.',
+    );
+    expect(riseBelow).toBe('Między 13:00 a 14:00 szansa opadów wynosi 50%.');
+    expect(fallExactly).toBe(
+      'Między 13:00 a 14:00 szansa opadów wynosi 69%, potem spada do 49%.',
+    );
+    expect(fallToNotable).toBe('Między 13:00 a 14:00 szansa opadów wynosi 70%.');
+  });
+
+  it('keeps exact decimal wind and gust ranges stable despite representation noise', () => {
+    // 16.1 - 6.1 and 16.1 - 1.1 land a few ulps above the exact decimal 10
+    // and 15 limits in binary floating point; the decimal intent is exactly at
+    // the inclusive limit and must stay classified as stable.
+    const windRange = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 6.1, windGustsKmh: 6.1 }),
+        point(14, { windSpeedKmh: 16.1, windGustsKmh: 16.1 }),
+      ],
+      NOW_MS,
+    );
+    const gustRange = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 1.1, windGustsKmh: 1.1 }),
+        point(14, { windSpeedKmh: 1.1, windGustsKmh: 16.1 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(windRange).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+    expect(gustRange).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('reads exactly ten percent as a low chance and more as no precipitation claim', () => {
+    const lowChance = getOutlookSummary(
+      [point(13), point(14, { precipitationProbabilityPercent: 10 })],
+      NOW_MS,
+    );
+    const aboveLowChance = getOutlookSummary(
+      [point(13), point(14, { precipitationProbabilityPercent: 11 })],
+      NOW_MS,
+    );
+
+    expect(lowChance).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian. Mała szansa opadów.',
+    );
+    expect(aboveLowChance).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian.',
+    );
+  });
+
+  it('uses the one-millimetre sum boundary without rounding smaller sums up', () => {
+    const atBoundary = getOutlookSummary(
+      [
+        point(13),
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 1,
+        }),
+      ],
+      NOW_MS,
+    );
+    const belowBoundary = getOutlookSummary(
+      [
+        point(13),
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0.9,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(atBoundary).toBe(
+      'Między 13:00 a 14:00 prognozowana suma opadów 1 mm.',
+    );
+    expect(belowBoundary).toBe(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian.',
+    );
+    expect(belowBoundary).not.toMatch(/mm|suma/);
+  });
+});

@@ -70,13 +70,13 @@ export function getWeatherPresentation({
       statusTone = 'error';
     }
   } else if (stale) {
-    statusText = 'Dane są nieaktualne. Mają ponad 30 minut.';
+    statusText = 'Nieaktualne (ponad 30 min)';
     statusTone = 'stale';
   } else if (hasUnavailableSupplementary) {
     statusText = 'Część danych jest niedostępna';
     statusTone = 'partial';
   } else {
-    statusText = 'Dane aktualne';
+    statusText = 'Aktualne';
     statusTone = 'fresh';
   }
 

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
+  captureRefreshButtonAppearance,
   captureRefreshLayout,
+  expectRefreshButtonAppearanceRestored,
   expectRefreshLayoutUnchanged,
 } from './support/geometry';
 import {
@@ -70,6 +72,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
 
   expect(await iconAnimation()).toMatchObject({ iconName: 'none', dotName: 'none' });
   const before = await captureRefreshLayout(page);
+  const beforeAppearance = await captureRefreshButtonAppearance(page);
 
   await page.keyboard.press('Enter');
   await expect(refreshButton).toHaveAttribute('aria-disabled', 'true');
@@ -78,8 +81,9 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await expect.poll(() => mock.requests()).toBe(2);
 
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   await expect(refreshButton).toBeFocused();
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' })).toHaveCount(1);
   expect(await iconAnimation()).toMatchObject({
     iconName: 'refresh-spin',
@@ -98,6 +102,15 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' })).toHaveCount(0);
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
+  await expect(page.locator('.refresh-feedback')).toHaveText(
+    'Sprawdzono dane.',
+  );
+  await expect(page.locator('.refresh-feedback')).toHaveAttribute(
+    'aria-live',
+    'polite',
+  );
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   expect(await iconAnimation()).toMatchObject({ iconName: 'none', dotName: 'none' });
   await expect(refreshButton).toBeFocused();
   expect(mock.requests()).toBe(2);
@@ -146,13 +159,118 @@ test('keeps the failure notice stable during a manual retry and then applies cha
   await expect(page.getByRole('alert')).toHaveCount(1);
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), beforeRetry);
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.locator('.refresh-feedback')).toHaveText('');
 
   releaseRetry?.();
 
   await expect(page.getByText('3,1', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Dane aktualne');
+  await expect(page.locator('.refresh-feedback')).toHaveText(
+    'Sprawdzono dane.',
+  );
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
+  expect(mock.requests()).toBe(3);
+});
+
+test('updates a forecast-only change while keeping the source timestamp and freshness separate', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    const probability = requestCount === 1 ? 20 : 75;
+    const temperature = requestCount === 1 ? -2 : 4.5;
+    await fulfillWeather(
+      route,
+      weatherPayload({
+        hourly: hourlyForecast([
+          {
+            at: HOUR_13,
+            temperature,
+            code: requestCount === 1 ? 3 : 61,
+            probability,
+            apparentTemperature: temperature - 2,
+            precipitation: requestCount === 1 ? 0 : 1.5,
+            windSpeed: 12,
+            windGusts: 24,
+          },
+          {
+            at: HOUR_14,
+            temperature,
+            code: 3,
+            probability: 10,
+            apparentTemperature: temperature - 2,
+            precipitation: 0,
+            windSpeed: 10,
+            windGusts: 20,
+          },
+        ]),
+      }),
+    );
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.locator('.observed')).toContainText('15 stycznia 2026, 12:30');
+
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await refreshButton.click();
+
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await expect(page.locator('.observed')).toContainText('15 stycznia 2026, 12:30');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.locator('.refresh-feedback')).not.toHaveText(
+    'Pobrano nowszy odczyt.',
+  );
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').first().locator('.forecast-probability')).toContainText(
+    'Szansa opadów: 75',
+  );
+  await expect(page.getByRole('listitem').first().locator('.forecast-temp')).toContainText(
+    'Temperatura: 4,5',
+  );
+  await expect(page.locator('.outlook-text')).toContainText('75%');
+  expect(mock.requests()).toBe(2);
+});
+
+test('keeps current weather visible and reports a neutral check when a refresh loses and restores the forecast', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 2) {
+      await fulfillWeather(route, weatherPayload({ hourly: null }));
+      return;
+    }
+    await fulfillWeather(route, completePayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await refreshButton.click();
+
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(
+    page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.locator('.observed')).toContainText('15 stycznia 2026, 12:30');
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await expect(page.locator('.refresh-feedback')).not.toHaveText(
+    'Zaktualizowano prognozę.',
+  );
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
+
+  await refreshButton.click();
+
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(
+    page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await expect(page.getByRole('status')).toHaveText('Aktualne');
   expect(mock.requests()).toBe(3);
 });
 

@@ -81,6 +81,14 @@ function readHourlyVariable<T>(
   return Array.from(values, (value) => parseValue(value));
 }
 
+/**
+ * Validates hourly arrays against the provider contract. `temperature_2m`,
+ * `apparent_temperature` and `wind_speed_10m` are instantaneous at their
+ * timestamp; `precipitation_probability`, `precipitation` (sum) and
+ * `wind_gusts_10m` (maximum) describe the preceding hour; `weather_code` is
+ * instant for clouds/fog and preceding-hour for precipitation. Every variable
+ * is associated strictly with `time` by index and degrades independently.
+ */
 function parseHourlyForecast(
   payload: Record<string, unknown>,
   nowMs: number,
@@ -130,6 +138,14 @@ function parseHourlyForecast(
     length,
     (value) => (isFiniteNumber(value) ? value : null),
   );
+  const apparentTemperatures = readHourlyVariable(
+    hourly,
+    units,
+    'apparent_temperature',
+    '°C',
+    length,
+    (value) => (isFiniteNumber(value) ? value : null),
+  );
   const weatherCodes = readHourlyVariable(
     hourly,
     units,
@@ -146,6 +162,30 @@ function parseHourlyForecast(
     length,
     (value) => (isFiniteNumber(value) && value >= 0 && value <= 100 ? value : null),
   );
+  const precipitationAmounts = readHourlyVariable(
+    hourly,
+    units,
+    'precipitation',
+    'mm',
+    length,
+    (value) => (isNonNegativeNumber(value) ? value : null),
+  );
+  const windSpeeds = readHourlyVariable(
+    hourly,
+    units,
+    'wind_speed_10m',
+    'km/h',
+    length,
+    (value) => (isNonNegativeNumber(value) ? value : null),
+  );
+  const windGusts = readHourlyVariable(
+    hourly,
+    units,
+    'wind_gusts_10m',
+    'km/h',
+    length,
+    (value) => (isNonNegativeNumber(value) ? value : null),
+  );
   const dayFlags = readHourlyVariable(
     hourly,
     units,
@@ -158,8 +198,12 @@ function parseHourlyForecast(
   const points = timestamps.map((atUnixSeconds, index) => ({
     atUnixSeconds,
     temperatureCelsius: temperatures?.[index] ?? null,
-    weatherCode: weatherCodes?.[index] ?? null,
+    apparentTemperatureCelsius: apparentTemperatures?.[index] ?? null,
+    windSpeedKmh: windSpeeds?.[index] ?? null,
     precipitationProbabilityPercent: probabilities?.[index] ?? null,
+    precipitationMillimetres: precipitationAmounts?.[index] ?? null,
+    windGustsKmh: windGusts?.[index] ?? null,
+    weatherCode: weatherCodes?.[index] ?? null,
     isDay: dayFlags?.[index] ?? null,
   }));
 

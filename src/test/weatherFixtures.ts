@@ -43,8 +43,12 @@ const DEFAULT_CURRENT_UNITS = {
 const DEFAULT_HOURLY_UNITS = {
   time: 'unixtime',
   temperature_2m: '°C',
+  apparent_temperature: '°C',
   weather_code: 'wmo code',
   precipitation_probability: '%',
+  precipitation: 'mm',
+  wind_speed_10m: 'km/h',
+  wind_gusts_10m: 'km/h',
   is_day: '',
 };
 

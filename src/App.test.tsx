@@ -37,7 +37,7 @@ describe('App', () => {
     expectMainTemperature('2,4');
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('heading', { level: 1, name: 'BBcast' })).toBeInTheDocument();
     expect(screen.getByText('Bielsko-Biała', { exact: true })).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('App', () => {
       screen.getByRole('heading', { level: 2, name: 'Aktualna pogoda' }),
     ).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
-    expectMeasurement('Opady', /^0,2\s*mm\s*Suma z 1 godz\. przed odczytem$/);
+    expectMeasurement('Opady', /^0,2\s*mm\s*Z 1 godz\. przed odczytem$/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
   });
 
@@ -94,11 +94,11 @@ describe('App', () => {
     expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
     expectMainTemperature('0');
     expectMeasurement('Odczuwalna', /^0\s*°C$/);
-    expectMeasurement('Opady', /^0\s*mm\s*Suma z 15 min przed odczytem$/);
+    expectMeasurement('Opady', /^0\s*mm\s*Z 15 min przed odczytem$/);
     expectMeasurement('Wiatr', /^0\s*km\/h$/);
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
     expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
   });
 
   it('keeps a valid core visible when every supplementary value is unavailable', async () => {
@@ -137,7 +137,7 @@ describe('App', () => {
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
     expect(screen.queryByText('mm')).not.toBeInTheDocument();
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Suma z/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/przed odczytem/)).not.toBeInTheDocument();
   });
 
   it('renders the Polish condition as text next to a decorative icon', async () => {
@@ -171,7 +171,7 @@ describe('App', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true');
     expect(icon?.childElementCount).toBeGreaterThan(0);
     expect(screen.queryByText('Bezchmurnie')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
   });
 
   it('shows no condition icon or clear-sky wording when the weather code is unavailable', async () => {
@@ -211,7 +211,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Dane aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

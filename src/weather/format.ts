@@ -118,6 +118,78 @@ export function formatHourlyTimeZoneNote(atUnixSeconds: number): string {
   return zone ?? '';
 }
 
+/**
+ * Returns the zone name for a local wall-clock hour that occurs twice during
+ * the autumn daylight-saving fold, or null for an unambiguous hour. Checked
+ * by comparing the local label against the neighbouring absolute hours rather
+ * than relying on which rows happen to be displayed.
+ */
+export function getHourlyTimeZoneQualifier(atUnixSeconds: number): string | null {
+  const label = formatHourlyTime(atUnixSeconds);
+  const repeats =
+    formatHourlyTime(atUnixSeconds - 3600) === label ||
+    formatHourlyTime(atUnixSeconds + 3600) === label;
+  if (!repeats) {
+    return null;
+  }
+  const zone = formatHourlyTimeZoneNote(atUnixSeconds);
+  return zone === '' ? null : zone;
+}
+
+export function formatHourlyTimeWithZoneQualifier(atUnixSeconds: number): string {
+  const time = formatHourlyTime(atUnixSeconds);
+  const qualifier = getHourlyTimeZoneQualifier(atUnixSeconds);
+  return qualifier === null ? time : `${time} (${qualifier})`;
+}
+
+export interface HourlyRangeEndpoint {
+  time: string;
+  qualifier: string | null;
+}
+
+export interface HourlyRangeEndpoints {
+  start: HourlyRangeEndpoint;
+  end: HourlyRangeEndpoint;
+}
+
+/**
+ * Resolves the display pieces for an hourly window in Europe/Warsaw. Across a
+ * daylight-saving transition both zone names are shown, and an endpoint in
+ * the repeated autumn hour is qualified even when the other endpoint is in
+ * the same zone. Callers render the pieces as plain text or as semantic
+ * <time> elements without reimplementing the qualifier rules.
+ */
+export function getHourlyRangeEndpoints(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+): HourlyRangeEndpoints {
+  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
+  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
+  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+
+  return {
+    start: {
+      time: formatHourlyTime(startUnixSeconds),
+      qualifier: crossesZones ? startZone : getHourlyTimeZoneQualifier(startUnixSeconds),
+    },
+    end: {
+      time: formatHourlyTime(endUnixSeconds),
+      qualifier: crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds),
+    },
+  };
+}
+
+export function formatHourlyTimeRange(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+): string {
+  const { start, end } = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
+  const startText = start.qualifier === null ? start.time : `${start.time} (${start.qualifier})`;
+  const endText = end.qualifier === null ? end.time : `${end.time} (${end.qualifier})`;
+
+  return `${startText}–${endText}`;
+}
+
 export function formatWarsawTime(epochMs: number): string {
   return retryTimeFormatter.format(new Date(epochMs));
 }

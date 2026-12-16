@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { parseWeatherResponse } from './parse';
-import { selectUpcomingHourlyForecast } from './forecast';
+import { isPrecedingHourPartiallyElapsed, selectUpcomingHourlyForecast } from './forecast';
 import type { HourlyForecast } from './types';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -25,8 +25,12 @@ function hourlyPayload(overrides: Record<string, unknown> = {}): Record<string, 
       HOUR_13_WARSAW + 18000,
     ],
     temperature_2m: [2.4, 1.5, 0, -1.25, -2, -3.5, -4],
+    apparent_temperature: [-3.2, -4.5, -6, -8, -9.5, -10, -11],
     weather_code: [61, 71, 73, 3, 2, 0, 45],
     precipitation_probability: [0, 40, 70, 100, 20, 0, 5],
+    precipitation: [0, 0.2, 1.2, 0, 0, 0, 0],
+    wind_speed_10m: [8.5, 12, 14, 18, 22, 26, 9],
+    wind_gusts_10m: [15, 24, 30, 45, 38, 20, 12],
     is_day: [1, 1, 1, 1, 0, 0, 0],
     ...overrides,
   };
@@ -47,8 +51,12 @@ function hourlyWithTimes(
   return {
     time: times,
     temperature_2m: repeat(2.4),
+    apparent_temperature: repeat(-1.5),
     weather_code: repeat(61),
     precipitation_probability: repeat(40),
+    precipitation: repeat(0.5),
+    wind_speed_10m: repeat(10),
+    wind_gusts_10m: repeat(20),
     is_day: repeat(1),
     ...overrides,
   };
@@ -70,50 +78,78 @@ describe('hourly forecast parsing', () => {
       {
         atUnixSeconds: HOUR_12_WARSAW,
         temperatureCelsius: 2.4,
-        weatherCode: 61,
+        apparentTemperatureCelsius: -3.2,
         precipitationProbabilityPercent: 0,
+        precipitationMillimetres: 0,
+        windSpeedKmh: 8.5,
+        windGustsKmh: 15,
+        weatherCode: 61,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW,
         temperatureCelsius: 1.5,
-        weatherCode: 71,
+        apparentTemperatureCelsius: -4.5,
         precipitationProbabilityPercent: 40,
+        precipitationMillimetres: 0.2,
+        windSpeedKmh: 12,
+        windGustsKmh: 24,
+        weatherCode: 71,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 3600,
         temperatureCelsius: 0,
-        weatherCode: 73,
+        apparentTemperatureCelsius: -6,
         precipitationProbabilityPercent: 70,
+        precipitationMillimetres: 1.2,
+        windSpeedKmh: 14,
+        windGustsKmh: 30,
+        weatherCode: 73,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 7200,
         temperatureCelsius: -1.25,
-        weatherCode: 3,
+        apparentTemperatureCelsius: -8,
         precipitationProbabilityPercent: 100,
+        precipitationMillimetres: 0,
+        windSpeedKmh: 18,
+        windGustsKmh: 45,
+        weatherCode: 3,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 10800,
         temperatureCelsius: -2,
-        weatherCode: 2,
+        apparentTemperatureCelsius: -9.5,
         precipitationProbabilityPercent: 20,
+        precipitationMillimetres: 0,
+        windSpeedKmh: 22,
+        windGustsKmh: 38,
+        weatherCode: 2,
         isDay: false,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 14400,
         temperatureCelsius: -3.5,
-        weatherCode: 0,
+        apparentTemperatureCelsius: -10,
         precipitationProbabilityPercent: 0,
+        precipitationMillimetres: 0,
+        windSpeedKmh: 26,
+        windGustsKmh: 20,
+        weatherCode: 0,
         isDay: false,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 18000,
         temperatureCelsius: -4,
-        weatherCode: 45,
+        apparentTemperatureCelsius: -11,
         precipitationProbabilityPercent: 5,
+        precipitationMillimetres: 0,
+        windSpeedKmh: 9,
+        windGustsKmh: 12,
+        weatherCode: 45,
         isDay: false,
       },
     ]);
@@ -187,8 +223,12 @@ describe('hourly forecast parsing', () => {
 
   it.each([
     ['temperature_2m', '°F', 'temperatureCelsius'],
+    ['apparent_temperature', '°F', 'apparentTemperatureCelsius'],
     ['weather_code', '', 'weatherCode'],
     ['precipitation_probability', 'fraction', 'precipitationProbabilityPercent'],
+    ['precipitation', 'inch', 'precipitationMillimetres'],
+    ['wind_speed_10m', 'm/s', 'windSpeedKmh'],
+    ['wind_gusts_10m', 'm/s', 'windGustsKmh'],
     ['is_day', 'boolean', 'isDay'],
   ] as ReadonlyArray<[string, string, keyof HourlyForecast]>)(
     'marks only the %s variable unavailable for an unexpected unit',
@@ -197,15 +237,21 @@ describe('hourly forecast parsing', () => {
 
       expect(snapshot.hourly).not.toBeNull();
       expect(snapshot.hourly?.every((point) => point[field] === null)).toBe(true);
-      const otherFields = [
-        'temperatureCelsius',
-        'weatherCode',
-        'precipitationProbabilityPercent',
-        'isDay',
-      ].filter((candidate) => candidate !== field);
+      const otherFields = (
+        [
+          'temperatureCelsius',
+          'apparentTemperatureCelsius',
+          'weatherCode',
+          'precipitationProbabilityPercent',
+          'precipitationMillimetres',
+          'windSpeedKmh',
+          'windGustsKmh',
+          'isDay',
+        ] as Array<keyof HourlyForecast>
+      ).filter((candidate) => candidate !== field);
       expect(
         snapshot.hourly?.some((point) =>
-          otherFields.some((candidate) => point[candidate as keyof HourlyForecast] !== null),
+          otherFields.some((candidate) => point[candidate] !== null),
         ),
       ).toBe(true);
     },
@@ -252,22 +298,34 @@ describe('hourly forecast parsing', () => {
       {
         atUnixSeconds: HOUR_12_WARSAW,
         temperatureCelsius: null,
-        weatherCode: 61,
+        apparentTemperatureCelsius: null,
         precipitationProbabilityPercent: 0,
+        precipitationMillimetres: null,
+        windSpeedKmh: null,
+        windGustsKmh: null,
+        weatherCode: 61,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW,
         temperatureCelsius: 1.5,
-        weatherCode: 71,
+        apparentTemperatureCelsius: null,
         precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windSpeedKmh: null,
+        windGustsKmh: null,
+        weatherCode: 71,
         isDay: true,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 3600,
         temperatureCelsius: 0,
-        weatherCode: null,
+        apparentTemperatureCelsius: null,
         precipitationProbabilityPercent: 100,
+        precipitationMillimetres: null,
+        windSpeedKmh: null,
+        windGustsKmh: null,
+        weatherCode: null,
         isDay: true,
       },
     ]);
@@ -422,15 +480,23 @@ describe('hourly forecast parsing', () => {
       {
         atUnixSeconds: HOUR_13_WARSAW,
         temperatureCelsius: 1.5,
-        weatherCode: null,
+        apparentTemperatureCelsius: null,
         precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windSpeedKmh: null,
+        windGustsKmh: null,
+        weatherCode: null,
         isDay: false,
       },
       {
         atUnixSeconds: HOUR_13_WARSAW + 3600,
         temperatureCelsius: null,
-        weatherCode: null,
+        apparentTemperatureCelsius: null,
         precipitationProbabilityPercent: 60,
+        precipitationMillimetres: null,
+        windSpeedKmh: null,
+        windGustsKmh: null,
+        weatherCode: null,
         isDay: false,
       },
     ]);
@@ -443,8 +509,12 @@ describe('hourly forecast parsing', () => {
       {
         atUnixSeconds: boundarySeconds,
         temperatureCelsius: 2.4,
-        weatherCode: 61,
+        apparentTemperatureCelsius: -1.5,
         precipitationProbabilityPercent: 40,
+        precipitationMillimetres: 0.5,
+        windSpeedKmh: 10,
+        windGustsKmh: 20,
+        weatherCode: 61,
         isDay: true,
       },
     ]);
@@ -486,14 +556,146 @@ describe('hourly forecast parsing', () => {
     expect(snapshot.current.temperatureCelsius).toBe(2.4);
     expect(snapshot.hourly).toBeNull();
   });
+
+  it('accepts zero and negative values while rejecting only invalid supplemental cells', () => {
+    const times = [
+      HOUR_12_WARSAW,
+      HOUR_13_WARSAW,
+      HOUR_13_WARSAW + 3600,
+      HOUR_13_WARSAW + 7200,
+      HOUR_13_WARSAW + 10800,
+    ];
+    const snapshot = parseHourly({
+      time: times,
+      temperature_2m: [1, 2, 3, 4, 5],
+      apparent_temperature: [-5, 0, 1.5, null, '1'],
+      weather_code: [3, 3, 3, 3, 3],
+      precipitation_probability: [0, 10, 20, 30, 40],
+      precipitation: [0, 0, 0.2, -0.1, null],
+      wind_speed_10m: [0, 5, 10, -1, 11],
+      wind_gusts_10m: [0, 10, 20, 30, 40],
+      is_day: [1, 1, 1, 1, 1],
+    });
+
+    expect(snapshot.hourly?.map((point) => point.apparentTemperatureCelsius)).toEqual([
+      -5, 0, 1.5, null, null,
+    ]);
+    expect(snapshot.hourly?.map((point) => point.precipitationMillimetres)).toEqual([
+      0, 0, 0.2, null, null,
+    ]);
+    expect(snapshot.hourly?.map((point) => point.windSpeedKmh)).toEqual([
+      0, 5, 10, null, 11,
+    ]);
+    expect(snapshot.hourly?.map((point) => point.windGustsKmh)).toEqual([
+      0, 10, 20, 30, 40,
+    ]);
+    expect(snapshot.hourly?.every((point) => point.temperatureCelsius !== null)).toBe(true);
+  });
+
+  it.each([
+    ['missing apparent-temperature array', { omit: { hourly: ['apparent_temperature'] } }, 'apparentTemperatureCelsius'],
+    ['missing precipitation array', { omit: { hourly: ['precipitation'] } }, 'precipitationMillimetres'],
+    ['string wind-speed array', { hourly: { ...hourlyPayload(), wind_speed_10m: '10' } }, 'windSpeedKmh'],
+    ['short wind-gusts array', { hourly: { ...hourlyPayload(), wind_gusts_10m: [10, 20] } }, 'windGustsKmh'],
+    ['long apparent-temperature array', { hourly: { ...hourlyPayload(), apparent_temperature: [1, 2, 3, 4, 5, 6, 7, 8] } }, 'apparentTemperatureCelsius'],
+  ] as ReadonlyArray<[string, WeatherPayloadOptions, keyof HourlyForecast]>)(
+    'degrades only the affected new variable for %s without shifting aligned values',
+    (_label, options, field) => {
+      const snapshot = parseHourly(options.hourly ?? hourlyPayload(), {
+        omit: options.omit,
+      });
+
+      expect(snapshot.current.temperatureCelsius).toBe(2.4);
+      expect(snapshot.hourly).not.toBeNull();
+      expect(snapshot.hourly?.every((point) => point[field] === null)).toBe(true);
+      expect(snapshot.hourly?.[1]).toMatchObject({
+        atUnixSeconds: HOUR_13_WARSAW,
+        temperatureCelsius: 1.5,
+        weatherCode: 71,
+        precipitationProbabilityPercent: 40,
+      });
+    },
+  );
+
+  it('keeps rows whose only useful content is a new hourly variable and omits content-free rows', () => {
+    const times = [
+      HOUR_12_WARSAW,
+      HOUR_13_WARSAW,
+      HOUR_13_WARSAW + 3600,
+      HOUR_13_WARSAW + 7200,
+      HOUR_13_WARSAW + 10800,
+    ];
+    const snapshot = parseHourly({
+      time: times,
+      temperature_2m: [null, null, null, null, null],
+      apparent_temperature: [-2, null, null, null, null],
+      weather_code: [null, null, null, null, null],
+      precipitation_probability: [null, null, null, null, null],
+      precipitation: [null, 0.6, null, null, null],
+      wind_speed_10m: [null, null, 15, null, null],
+      wind_gusts_10m: [null, null, null, 45, null],
+      is_day: [1, 1, 1, 0, 1],
+    });
+
+    expect(snapshot.hourly).toEqual([
+      {
+        atUnixSeconds: HOUR_12_WARSAW,
+        temperatureCelsius: null,
+        apparentTemperatureCelsius: -2,
+        windSpeedKmh: null,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: null,
+        weatherCode: null,
+        isDay: true,
+      },
+      {
+        atUnixSeconds: HOUR_13_WARSAW,
+        temperatureCelsius: null,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: null,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: 0.6,
+        windGustsKmh: null,
+        weatherCode: null,
+        isDay: true,
+      },
+      {
+        atUnixSeconds: HOUR_13_WARSAW + 3600,
+        temperatureCelsius: null,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: 15,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: null,
+        weatherCode: null,
+        isDay: true,
+      },
+      {
+        atUnixSeconds: HOUR_13_WARSAW + 7200,
+        temperatureCelsius: null,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: null,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: 45,
+        weatherCode: null,
+        isDay: false,
+      },
+    ]);
+  });
 });
 
 describe('selectUpcomingHourlyForecast', () => {
   const point = (atUnixSeconds: number, overrides: Partial<HourlyForecast> = {}): HourlyForecast => ({
     atUnixSeconds,
     temperatureCelsius: 1,
-    weatherCode: 3,
+    apparentTemperatureCelsius: -1,
+    windSpeedKmh: 10,
     precipitationProbabilityPercent: 20,
+    precipitationMillimetres: 0,
+    windGustsKmh: 18,
+    weatherCode: 3,
     isDay: true,
     ...overrides,
   });
@@ -551,8 +753,12 @@ describe('selectUpcomingHourlyForecast', () => {
     const hourly = [
       point(HOUR_13_WARSAW, {
         temperatureCelsius: null,
-        weatherCode: null,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: null,
         precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: null,
+        weatherCode: null,
         isDay: true,
       }),
       point(HOUR_13_WARSAW + 3600, { temperatureCelsius: null }),
@@ -562,5 +768,17 @@ describe('selectUpcomingHourlyForecast', () => {
     expect(
       selectUpcomingHourlyForecast(hourly, NOW_MS).map((item) => item.atUnixSeconds),
     ).toEqual([HOUR_13_WARSAW + 3600, HOUR_13_WARSAW + 7200]);
+  });
+});
+
+describe('isPrecedingHourPartiallyElapsed', () => {
+  it('starts at the exact preceding-hour boundary and covers every later instant up to the point', () => {
+    const boundaryStart = (HOUR_13_WARSAW - 3600) * 1000;
+
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, boundaryStart)).toBe(false);
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, boundaryStart + 1)).toBe(true);
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, HOUR_13_WARSAW * 1000 - 1)).toBe(
+      true,
+    );
   });
 });

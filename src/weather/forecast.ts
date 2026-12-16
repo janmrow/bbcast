@@ -1,12 +1,42 @@
 import type { HourlyForecast } from './types';
 
 export const MAX_HOURLY_FORECAST_POINTS = 6;
+export const HOURLY_INTERVAL_SECONDS = 3600;
+
+export interface PrecedingHourRange {
+  startUnixSeconds: number;
+  endUnixSeconds: number;
+}
+
+/**
+ * Provider contract: precipitation probability, precipitation sum and maximum
+ * gusts at timestamp T describe the hour immediately preceding T. The range is
+ * derived from the absolute timestamp, never from whichever earlier row
+ * happens to be available.
+ */
+export function getPrecedingHourRange(atUnixSeconds: number): PrecedingHourRange {
+  return {
+    startUnixSeconds: atUnixSeconds - HOURLY_INTERVAL_SECONDS,
+    endUnixSeconds: atUnixSeconds,
+  };
+}
+
+export function isPrecedingHourPartiallyElapsed(
+  atUnixSeconds: number,
+  nowMs: number,
+): boolean {
+  return getPrecedingHourRange(atUnixSeconds).startUnixSeconds * 1000 < nowMs;
+}
 
 export function isUsefulHourlyForecast(point: HourlyForecast): boolean {
   return (
     point.temperatureCelsius !== null ||
+    point.apparentTemperatureCelsius !== null ||
     point.weatherCode !== null ||
-    point.precipitationProbabilityPercent !== null
+    point.precipitationProbabilityPercent !== null ||
+    point.precipitationMillimetres !== null ||
+    point.windSpeedKmh !== null ||
+    point.windGustsKmh !== null
   );
 }
 

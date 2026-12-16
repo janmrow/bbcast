@@ -11,19 +11,24 @@ import {
   formatTemperatureValue,
   toIsoTimestamp,
 } from './weather/format';
+import { getOutlookSummary } from './weather/outlook';
 import { getWeatherPresentation } from './weather/presentation';
+import { describeRefreshOutcome } from './weather/refresh';
 import { useWeather } from './weather/useWeather';
 import { useWeatherClock } from './weather/useWeatherClock';
 
 function App() {
   const { preference, setPreference } = useAppearance();
-  const { snapshot, failure, isBusy, refresh } = useWeather();
+  const { snapshot, failure, isBusy, refresh, refreshOutcome } = useWeather();
   const reading = snapshot?.current ?? null;
   const retryAt = failure?.kind === 'http' ? failure.retryAtMs : null;
   const now = useWeatherClock(reading, retryAt, snapshot?.hourly ?? null);
   const presentation = getWeatherPresentation({ reading, failure, isBusy, now });
   const { isUnavailable, isUnavailableState } = presentation;
   const { retryNote } = presentation;
+  const outlook = snapshot === null ? null : getOutlookSummary(snapshot.hourly, now);
+  const refreshFeedback =
+    refreshOutcome === null ? null : describeRefreshOutcome(refreshOutcome);
   const busyAnnouncement = isBusy
     ? reading !== null
       ? 'Odświeżanie danych…'
@@ -113,19 +118,30 @@ function App() {
               )}
             </div>
 
-            <div className="reading-condition">
-              {reading === null ? (
-                failure === null ? (
-                  <span className="condition-placeholder" aria-hidden="true" />
-                ) : null
-              ) : condition === null ? (
-                <p className="condition condition--unavailable">Brak opisu pogody</p>
-              ) : (
-                <p className="condition">
-                  <WeatherIcon family={condition.family} isDay={reading.isDay} />
-                  <span>{condition.label}</span>
-                </p>
-              )}
+            <div className="reading-aside">
+              <div className="reading-condition">
+                {reading === null ? (
+                  failure === null ? (
+                    <span className="condition-placeholder" aria-hidden="true" />
+                  ) : null
+                ) : condition === null ? (
+                  <p className="condition condition--unavailable">Brak opisu pogody</p>
+                ) : (
+                  <p className="condition">
+                    <WeatherIcon family={condition.family} isDay={reading.isDay} />
+                    <span>{condition.label}</span>
+                  </p>
+                )}
+              </div>
+
+              {outlook !== null ? (
+                <section className="outlook" aria-labelledby="outlook-heading">
+                  <h3 className="outlook-heading" id="outlook-heading">
+                    W najbliższych godzinach
+                  </h3>
+                  <p className="outlook-text">{outlook}</p>
+                </section>
+              ) : null}
             </div>
           </div>
 
@@ -143,7 +159,7 @@ function App() {
                       </span>{' '}
                       <span className="measurement-unit">mm</span>
                       <span className="measurement-note">
-                        Suma z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
+                        Z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
                         przed odczytem
                       </span>
                     </>
@@ -187,7 +203,7 @@ function App() {
 
               {reading !== null ? (
                 <p className="observed">
-                  <span>Dane z</span>{' '}
+                  <span>Odczyt z</span>{' '}
                   <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
                     {formatObservedAt(reading.observedAtUnixSeconds)}
                   </time>
@@ -219,6 +235,13 @@ function App() {
               </svg>
               <span>Odśwież</span>
             </button>
+            <p
+              className="refresh-feedback"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {refreshFeedback ?? ''}
+            </p>
             <span className="visually-hidden" aria-live="polite" aria-atomic="true">
               {busyAnnouncement}
             </span>
@@ -265,10 +288,18 @@ function App() {
             <section>
               <h3>Jak czytać prognozę?</h3>
               <p>
-                Temperatura dotyczy podanej godziny. Szansa opadów określa prawdopodobieństwo, że
-                w ciągu poprzedzającej godziny spadnie ponad 0,1 mm opadów. Tej samej godziny
-                dotyczą opisy deszczu i śniegu. Procent nie określa intensywności opadów.
-                Poszczególne godziny znikają z listy, gdy ich czas minie.
+                Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej
+                godziny. Szansa opadów, suma opadów i porywy dotyczą godziny poprzedzającej
+                podaną godzinę, np. wpis 14:00 opisuje okres od 13:00 do 14:00; pierwsza
+                widoczna godzina może obejmować czas, który już częściowo minął, ale podane
+                wartości nadal dotyczą całej tej godziny. Porywy to maksimum z tej godziny, a
+                suma opadów to prognozowana ilość w milimetrach. Szansa opadów określa
+                prawdopodobieństwo, że w tej godzinie spadnie ponad 0,1 mm; nie jest
+                intensywnością ani gwarancją. Opis warunków pochodzi z kodu WMO: dla chmur i
+                mgły dotyczy podanej godziny, a dla opadów poprzedzającej godziny. Krótkie
+                podsumowanie najbliższych godzin powstaje z tych samych danych i opisuje tylko
+                to, co z nich wynika. Poszczególne godziny znikają z listy, gdy ich czas
+                minie.
               </p>
             </section>
             <section>
@@ -276,7 +307,9 @@ function App() {
               <p>
                 Odczyt starszy niż 30 minut oznaczamy jako nieaktualny. Dane możesz odświeżyć
                 ręcznie. Jeśli pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie
-                pobrane dane. Wszystkie godziny podajemy według czasu obowiązującego w Polsce.
+                pobrane dane. Po udanym odświeżeniu krótko potwierdzamy sprawdzenie danych, a gdy
+                źródło poda nowszy czas odczytu, informujemy o nowszym odczycie. Wszystkie godziny
+                podajemy według czasu obowiązującego w Polsce.
               </p>
             </section>
           </div>

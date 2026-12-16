@@ -15,9 +15,22 @@ export interface WeatherReading {
 
 export interface HourlyForecast {
   atUnixSeconds: number;
+  /**
+   * Instantaneous values at `atUnixSeconds`: temperature, apparent
+   * temperature and wind speed describe that moment.
+   */
   temperatureCelsius: number | null;
-  weatherCode: number | null;
+  apparentTemperatureCelsius: number | null;
+  windSpeedKmh: number | null;
+  /**
+   * Preceding-hour values: precipitation probability, precipitation sum and
+   * maximum gusts describe the hour ending at `atUnixSeconds`.
+   */
   precipitationProbabilityPercent: number | null;
+  precipitationMillimetres: number | null;
+  windGustsKmh: number | null;
+  /** Mixed provider semantics: instant for clouds/fog, preceding hour for precipitation. */
+  weatherCode: number | null;
   isDay: boolean | null;
 }
 
