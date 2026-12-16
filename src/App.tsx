@@ -21,6 +21,8 @@ import { describeRefreshOutcome } from './weather/refresh';
 import { useWeather } from './weather/useWeather';
 import { useWeatherClock } from './weather/useWeatherClock';
 
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
 function App() {
   const { preference, setPreference } = useAppearance();
   const { snapshot, failure, isBusy, refresh, refreshOutcome } = useWeather();
@@ -57,10 +59,12 @@ function App() {
     reading !== null && conditionDescribesPrecedingPeriod(reading.weatherCode);
   const conditionPeriod =
     conditionPrecedingPeriod && reading.reportingIntervalSeconds !== null
-      ? formatHourlyTimeRange(
-          reading.observedAtUnixSeconds - reading.reportingIntervalSeconds,
-          reading.observedAtUnixSeconds,
-        )
+      ? reading.reportingIntervalSeconds === SECONDS_PER_DAY
+        ? formatReportingInterval(reading.reportingIntervalSeconds)
+        : formatHourlyTimeRange(
+            reading.observedAtUnixSeconds - reading.reportingIntervalSeconds,
+            reading.observedAtUnixSeconds,
+          )
       : null;
   const conditionScope = !conditionPrecedingPeriod
     ? null
