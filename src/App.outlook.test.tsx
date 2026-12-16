@@ -217,7 +217,7 @@ describe('short-term outlook in the running app', () => {
     ).toHaveTextContent('Między 13:00 a 14:00 szansa opadów wzrasta do 75%.');
     expect(
       document.querySelector('.refresh-feedback')?.textContent,
-    ).toBe('Zaktualizowano prognozę.');
+    ).toBe('Sprawdzono dane.');
   });
 
   it('retains the outlook and stale warning after a failed refresh', async () => {
@@ -269,7 +269,7 @@ describe('short-term outlook in the running app', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Nieaktualne (ponad 30 min)',
     );
-    expect(screen.queryByText(/Zaktualizowano|Sprawdzono/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Zaktualizowano|Sprawdzono|Pobrano/)).not.toBeInTheDocument();
   });
 
   it('omits the outlook when the validated forecast has no supported summary', async () => {

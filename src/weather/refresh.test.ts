@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  compareWeatherSnapshots,
-  describeRefreshOutcome,
-} from './refresh';
+import { describeRefreshOutcome, getRefreshOutcome } from './refresh';
 import type { HourlyForecast, WeatherSnapshot } from './types';
 
 const OBSERVED = Date.UTC(2026, 0, 15, 11, 30) / 1000;
@@ -40,94 +37,53 @@ function snapshot(overrides: Partial<WeatherSnapshot> = {}): WeatherSnapshot {
   };
 }
 
-describe('compareWeatherSnapshots', () => {
-  it('reports unchanged only for a fully identical snapshot', () => {
-    expect(compareWeatherSnapshots(snapshot(), snapshot())).toBe('unchanged');
-    expect(describeRefreshOutcome('unchanged')).toBe(
-      'Sprawdzono. Brak nowszych danych.',
-    );
-  });
-
-  it('reports a newer source reading when the observation timestamp advances', () => {
+describe('manual refresh outcome', () => {
+  it('reports a newer source reading only when the validated source timestamp advances', () => {
     const next = snapshot({
       current: { ...snapshot().current, observedAtUnixSeconds: OBSERVED + 180 },
+      hourly: null,
     });
 
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('newer-reading');
+    expect(getRefreshOutcome(snapshot(), next)).toBe('newer-reading');
     expect(describeRefreshOutcome('newer-reading')).toBe('Pobrano nowszy odczyt.');
   });
 
-  it('detects a forecast-only change with the same current source timestamp', () => {
-    const next = snapshot({ hourly: hourly({ precipitationProbabilityPercent: 70 }) });
-
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('forecast-updated');
-    expect(describeRefreshOutcome('forecast-updated')).toBe(
-      'Zaktualizowano prognozę.',
-    );
-  });
-
-  it('detects a change in a new supplementary forecast variable', () => {
-    const next = snapshot({ hourly: hourly({ windGustsKmh: 46 }) });
-
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('forecast-updated');
-  });
-
-  it('detects unavailable forecast appearing or disappearing with the same current reading', () => {
-    expect(compareWeatherSnapshots(snapshot(), snapshot({ hourly: null }))).toBe(
-      'forecast-updated',
-    );
-    expect(
-      compareWeatherSnapshots(snapshot({ hourly: null }), snapshot()),
-    ).toBe('forecast-updated');
-  });
-
-  it('detects current-value changes with the same source timestamp', () => {
-    const next = snapshot({
+  it('uses the neutral check confirmation for identical or same-timestamp snapshots', () => {
+    const changedForecast = snapshot({
+      hourly: hourly({ precipitationProbabilityPercent: 70 }),
+    });
+    const changedCurrentValues = snapshot({
       current: { ...snapshot().current, apparentTemperatureCelsius: -2.5 },
     });
-
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('data-updated');
-    expect(describeRefreshOutcome('data-updated')).toBe(
-      'Zaktualizowano dane.',
-    );
-  });
-
-  it('distinguishes changes to both current data and the forecast', () => {
-    const next = snapshot({
-      current: { ...snapshot().current, windSpeedKmh: 18 },
-      hourly: hourly({ temperatureCelsius: 5 }),
-    });
-
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe(
-      'data-and-forecast-updated',
-    );
-    expect(describeRefreshOutcome('data-and-forecast-updated')).toBe(
-      'Zaktualizowano dane i prognozę.',
-    );
-  });
-
-  it('does not claim newer data when an identical reading has an older timestamp', () => {
-    const next = snapshot({
-      current: { ...snapshot().current, observedAtUnixSeconds: OBSERVED - 60 },
-    });
-
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('unchanged');
-    expect(describeRefreshOutcome('unchanged')).toBe(
-      'Sprawdzono. Brak nowszych danych.',
-    );
-  });
-
-  it('detects forecast ordering or point changes', () => {
-    const next = snapshot({
+    const unavailableForecast = snapshot({ hourly: null });
+    const expiredForecast = snapshot({
       hourly: [
-        ...hourly(),
         {
           ...hourly()[0],
-          atUnixSeconds: OBSERVED + 5400,
+          atUnixSeconds: OBSERVED - 3600,
         },
       ],
     });
 
-    expect(compareWeatherSnapshots(snapshot(), next)).toBe('forecast-updated');
+    for (const next of [
+      snapshot(),
+      changedForecast,
+      changedCurrentValues,
+      unavailableForecast,
+      expiredForecast,
+    ]) {
+      expect(getRefreshOutcome(snapshot(), next)).toBe('checked');
+    }
+    expect(describeRefreshOutcome('checked')).toBe('Sprawdzono dane.');
+  });
+
+  it('does not claim a newer reading when the source timestamp is older or unchanged', () => {
+    const older = snapshot({
+      current: { ...snapshot().current, observedAtUnixSeconds: OBSERVED - 60 },
+      hourly: hourly({ temperatureCelsius: 5 }),
+    });
+
+    expect(getRefreshOutcome(snapshot(), older)).toBe('checked');
+    expect(getRefreshOutcome(snapshot({ hourly: null }), snapshot())).toBe('checked');
   });
 });

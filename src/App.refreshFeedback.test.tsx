@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createResponse, stubFetch } from './test/http';
@@ -8,21 +8,35 @@ import {
   weatherPayload,
 } from './test/weatherFixtures';
 
-const HOUR_13_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 12, 0) / 1000);
+const HOUR_12_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 11, 0) / 1000);
+const HOUR_13_WARSAW = HOUR_12_WARSAW + 3600;
 const HOUR_14_WARSAW = HOUR_13_WARSAW + 3600;
 
-function hourly(probability: number, temperature = 2.8) {
+interface SeriesPoint {
+  at: number;
+  probability: number;
+  temperature: number;
+}
+
+function hourlySeries(points: readonly SeriesPoint[]) {
   return {
-    time: [HOUR_13_WARSAW, HOUR_14_WARSAW],
-    temperature_2m: [temperature, temperature],
-    apparent_temperature: [0, 0],
-    weather_code: [3, 3],
-    precipitation_probability: [probability, probability],
-    precipitation: [0, 0],
-    wind_speed_10m: [10, 10],
-    wind_gusts_10m: [18, 18],
-    is_day: [1, 1],
+    time: points.map((point) => point.at),
+    temperature_2m: points.map((point) => point.temperature),
+    apparent_temperature: points.map(() => 0),
+    weather_code: points.map(() => 3),
+    precipitation_probability: points.map((point) => point.probability),
+    precipitation: points.map(() => 0),
+    wind_speed_10m: points.map(() => 10),
+    wind_gusts_10m: points.map(() => 18),
+    is_day: points.map(() => 1),
   };
+}
+
+function hourly(probability: number, temperature = 2.8) {
+  return hourlySeries([
+    { at: HOUR_13_WARSAW, probability, temperature },
+    { at: HOUR_14_WARSAW, probability, temperature },
+  ]);
 }
 
 function feedbackText(): string {
@@ -50,7 +64,7 @@ describe('manual refresh feedback', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
   });
 
-  it('confirms an identical refresh without claiming the timestamp or freshness changed', async () => {
+  it('confirms an identical refresh neutrally without claiming the timestamp or freshness changed', async () => {
     const { fetchMock } = stubFetch(async () =>
       createResponse(weatherPayload({ hourly: hourly(10) })),
     );
@@ -62,15 +76,16 @@ describe('manual refresh feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByText('Sprawdzono. Brak nowszych danych.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
-    expect(feedbackText()).toBe('Sprawdzono. Brak nowszych danych.');
-    expect(liveText()).toBe('Sprawdzono. Brak nowszych danych.');
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(liveText()).toBe('Sprawdzono dane.');
     expect(observedBefore).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
     expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -102,7 +117,7 @@ describe('manual refresh feedback', () => {
     expect(liveText()).toBe('Pobrano nowszy odczyt.');
   });
 
-  it('reports a forecast-only change with an unchanged source timestamp', async () => {
+  it('updates the visible forecast with an unchanged source timestamp and reports a neutral check', async () => {
     stubFetch(async (_input, _init, callCount) =>
       createResponse(
         weatherPayload({
@@ -117,42 +132,20 @@ describe('manual refresh feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByText('Zaktualizowano prognozę.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
-    expect(screen.getAllByText('6,2').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Sprawdzono. Brak nowszych danych.')).not.toBeInTheDocument();
+    const firstRow = screen.getAllByRole('listitem')[0];
+    expect(firstRow).toHaveTextContent(/Temperatura:\s*6,2\s*°C/);
+    expect(firstRow).toHaveTextContent(/Szansa opadów:\s*70\s*%/);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
   });
 
-  it('reports current-value changes with an unchanged source timestamp', async () => {
-    stubFetch(async (_input, _init, callCount) =>
-      createResponse(
-        callCount === 1
-          ? weatherPayload({ hourly: hourly(10) })
-          : weatherPayload({
-              current: { apparent_temperature: -3.5 },
-              hourly: hourly(10),
-            }),
-      ),
-    );
-
-    render(<App />);
-    expect(await screen.findByText('2,4')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
-
-    expect(
-      await screen.findByText('Zaktualizowano dane.', { selector: '.refresh-feedback' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
-    expect(screen.getByText('-3,5')).toBeInTheDocument();
-  });
-
-  it('reports current values and forecast changing together with an unchanged source timestamp', async () => {
+  it('updates visible current and forecast values with an unchanged source timestamp and reports a neutral check', async () => {
     stubFetch(async (_input, _init, callCount) =>
       createResponse(
         weatherPayload({
@@ -168,20 +161,132 @@ describe('manual refresh feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByText('Zaktualizowano dane i prognozę.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
-    // The combined outcome covers changes without a newer source reading:
-    // the timestamp stays put and no stronger claim is implied.
     expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
     expect(screen.getByText('-3,5')).toBeInTheDocument();
-    expect(screen.getAllByText('6,2').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Sprawdzono. Brak nowszych danych.')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/6,2\s*°C/);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
-    expect(screen.queryByText('Zaktualizowano dane.')).not.toBeInTheDocument();
+    expect(liveText()).toBe('Sprawdzono dane.');
+  });
+
+  it('uses neutral feedback when a same-timestamp refresh removes and then restores the forecast', async () => {
+    const { fetchMock } = stubFetch(async (_input, _init, callCount) => {
+      if (callCount === 1) {
+        return createResponse(weatherPayload({ hourly: hourly(10) }));
+      }
+      if (callCount === 2) {
+        return createResponse(weatherPayload({ hourly: null }));
+      }
+      return createResponse(weatherPayload({ hourly: hourly(70, 6.2) }));
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(
+      await screen.findByText('Prognoza jest chwilowo niedostępna.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(liveText()).toBe('Zaktualizowano dane i prognozę.');
+    expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    });
+    const restoredRows = screen.getAllByRole('listitem');
+    expect(restoredRows[0]).toHaveTextContent(/6,2\s*°C/);
+    expect(screen.queryByText('Prognoza jest chwilowo niedostępna.')).not.toBeInTheDocument();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores changes to expired forecast points when confirming the result', async () => {
+    const { fetchMock } = stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlySeries([
+            {
+              at: HOUR_12_WARSAW,
+              probability: 10,
+              temperature: callCount === 1 ? 1 : 15,
+            },
+            { at: HOUR_13_WARSAW, probability: 10, temperature: 2.8 },
+            { at: HOUR_14_WARSAW, probability: 10, temperature: 2.8 },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const visibleRowsBefore = screen
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    const outlookBefore = document.querySelector('.outlook-text')?.textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(
+      await screen.findByText('Sprawdzono dane.', {
+        selector: '.refresh-feedback',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual(
+      visibleRowsBefore,
+    );
+    expect(document.querySelector('.outlook-text')?.textContent).toBe(outlookBefore);
+    expect(screen.queryByText('15')).not.toBeInTheDocument();
+    expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the scoped expiry message when a same-timestamp refresh returns only expired forecast points', async () => {
+    stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        weatherPayload({
+          hourly:
+            callCount === 1
+              ? hourly(10)
+              : hourlySeries([
+                  { at: HOUR_12_WARSAW, probability: 10, temperature: 1 },
+                ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(
+      await screen.findByText(
+        /Czas podanych godzin już minął\. Odśwież dane, aby zobaczyć prognozę/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
   });
 
   it('clears prior feedback while checking and after a failed refresh, then reports the retry outcome', async () => {
@@ -206,7 +311,7 @@ describe('manual refresh feedback', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
     expect(
-      await screen.findByText('Sprawdzono. Brak nowszych danych.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
@@ -225,6 +330,8 @@ describe('manual refresh feedback', () => {
       'Nie udało się odświeżyć danych.',
     );
     expect(feedbackText()).toBe('');
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(
       document.querySelector('.provenance span[aria-live="polite"]')?.textContent,
     ).toBe('');
@@ -242,7 +349,7 @@ describe('manual refresh feedback', () => {
     });
 
     expect(
-      await screen.findByText('Sprawdzono. Brak nowszych danych.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
@@ -272,7 +379,7 @@ describe('manual refresh feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByText('Sprawdzono. Brak nowszych danych.', {
+      await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();

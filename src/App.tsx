@@ -307,8 +307,8 @@ function App() {
               <p>
                 Odczyt starszy niż 30 minut oznaczamy jako nieaktualny. Dane możesz odświeżyć
                 ręcznie. Jeśli pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie
-                pobrane dane. Po udanym odświeżeniu krótko informujemy, czy pojawił się nowszy
-                odczyt, czy zmieniła się prognoza, czy dane są bez zmian. Wszystkie godziny
+                pobrane dane. Po udanym odświeżeniu krótko potwierdzamy sprawdzenie danych, a gdy
+                źródło poda nowszy czas odczytu, informujemy o nowszym odczycie. Wszystkie godziny
                 podajemy według czasu obowiązującego w Polsce.
               </p>
             </section>

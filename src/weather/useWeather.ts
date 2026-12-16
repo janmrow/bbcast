@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWeather, getWeatherFailure } from './client';
-import { compareWeatherSnapshots, type RefreshOutcome } from './refresh';
+import { getRefreshOutcome, type RefreshOutcome } from './refresh';
 import type { WeatherFailure, WeatherSnapshot } from './types';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -76,7 +76,7 @@ export function useWeather(): WeatherStateView {
           refreshOutcome:
             previous.snapshot === null
               ? null
-              : compareWeatherSnapshots(previous.snapshot, snapshot),
+              : getRefreshOutcome(previous.snapshot, snapshot),
         }));
       } catch (error) {
         if (requestId !== requestSequence.current) {

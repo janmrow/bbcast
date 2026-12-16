@@ -112,6 +112,9 @@ test('replaces the displayed reading and forecast through touch on the refresh c
   await expect(page.getByText(REFRESHED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByText('2,4', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.locator('.refresh-feedback')).toHaveText(
+    'Pobrano nowszy odczyt.',
+  );
 
   // The new snapshot replaces the forecast instead of merging old rows into it.
   const refreshedRows = page.getByRole('listitem');
@@ -173,7 +176,7 @@ test('keeps mobile geometry, scroll position and freshness stable during an iden
   await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
   await expect(page.locator('.refresh-feedback')).toHaveText(
-    'Sprawdzono. Brak nowszych danych.',
+    'Sprawdzono dane.',
   );
   expect(mock.requests()).toBe(2);
 });
@@ -374,10 +377,11 @@ test('keeps the longest refresh outcome geometry stable at 320px with larger tex
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  const mock = await mockWeather(page, (route) =>
+  const mock = await mockWeather(page, (route, requestCount) =>
     fulfillWeather(
       route,
       weatherPayload({
+        current: requestCount > 1 ? { time: OBSERVED_UNIX_SECONDS + 1 } : {},
         hourly: hourlyForecast([
           { at: HOUR_13_WARSAW, temperature: 4.5, code: 61, probability: 70 },
           { at: HOUR_14_WARSAW, temperature: 3.2, code: 3, probability: 30 },
@@ -399,7 +403,7 @@ test('keeps the longest refresh outcome geometry stable at 320px with larger tex
   await refreshButton.tap();
 
   await expect(page.locator('.refresh-feedback')).toHaveText(
-    'Sprawdzono. Brak nowszych danych.',
+    'Pobrano nowszy odczyt.',
   );
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
   expect(mock.requests()).toBe(2);
