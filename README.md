@@ -313,7 +313,7 @@ AGENTS.md is the operational source of truth for agents; this README is the huma
 
 | Path | Purpose |
 | --- | --- |
-| [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness, deterministic outlook, refresh comparison, presentation decisions, weather clock and request lifecycle. |
+| [`src/weather/`](src/weather) | Data boundary, WMO condition mapping, location plausibility, formatting, freshness, deterministic outlook, refresh outcome, presentation decisions, weather clock and request lifecycle. |
 | [`src/App.tsx`](src/App.tsx) | User interface composition, short-term outlook and Polish copy. |
 | [`src/HourlyForecast.tsx`](src/HourlyForecast.tsx) | Responsive upcoming-hours ledger with explicit instant/preceding-hour groups and accessible associations. |
 | [`src/appearance.ts`](src/appearance.ts) | Appearance preference, safe local storage and system colour-scheme handling. |
