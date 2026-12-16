@@ -2,15 +2,16 @@ import { conditionDescribesPrecedingHour } from './conditions';
 import {
   getPrecedingHourRange,
   HOURLY_INTERVAL_SECONDS,
+  isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
 } from './forecast';
 import {
   formatHourlyDayMarker,
-  formatHourlyTime,
+  formatHourlyTimeRange,
   formatHourlyTimeWithZoneQualifier,
-  formatHourlyTimeZoneNote,
   formatMeasurementValue,
-  getHourlyTimeZoneQualifier,
+  getHourlyRangeEndpoints,
+  type HourlyRangeEndpoint,
 } from './format';
 import type { HourlyForecast } from './types';
 
@@ -30,6 +31,23 @@ export const OUTLOOK_TEMPERATURE_CHANGE_CELSIUS = 4;
 export const OUTLOOK_STABLE_WIND_RANGE_KMH = 10;
 export const OUTLOOK_STABLE_GUST_RANGE_KMH = 15;
 
+/**
+ * Provider values are decimal numbers stored as binary floating point, so an
+ * exact decimal difference can land a few units in the last place below or
+ * above a threshold (8.2 - 4.2 === 3.999999999999999). A tiny fixed tolerance
+ * absorbs representation noise without rounding the source values or hiding
+ * meaningful decimal distinctions.
+ */
+const NUMERIC_TOLERANCE = 1e-9;
+
+function isAtLeast(value: number, threshold: number): boolean {
+  return value >= threshold - NUMERIC_TOLERANCE;
+}
+
+function isAtMost(value: number, limit: number): boolean {
+  return value <= limit + NUMERIC_TOLERANCE;
+}
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -45,6 +63,57 @@ function isContiguous(earlier: HourlyForecast, later: HourlyForecast): boolean {
   return later.atUnixSeconds - earlier.atUnixSeconds === HOURLY_INTERVAL_SECONDS;
 }
 
+function isMajorityElapsed(atUnixSeconds: number, nowMs: number): boolean {
+  const { startUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
+  return (
+    nowMs - startUnixSeconds * 1000 >= (HOURLY_INTERVAL_SECONDS / 2) * 1000
+  );
+}
+
+/**
+ * Chooses the strongest point for an interval signal. A qualifying upcoming
+ * interval normally takes precedence over one whose hour is already mostly
+ * elapsed, because the ongoing value may describe weather that has already
+ * happened. If no fully future point qualifies, the ongoing interval is still
+ * reported with its complete window.
+ */
+function selectIntervalPeak(
+  candidates: readonly HourlyForecast[],
+  value: (point: HourlyForecast) => number,
+  nowMs: number,
+): HourlyForecast | null {
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  const ongoing = candidates.find((point) =>
+    isPrecedingHourPartiallyElapsed(point.atUnixSeconds, nowMs),
+  );
+  const preferFuture =
+    ongoing !== undefined && isMajorityElapsed(ongoing.atUnixSeconds, nowMs);
+  const futureCandidates = preferFuture
+    ? candidates.filter(
+        (point) => !isPrecedingHourPartiallyElapsed(point.atUnixSeconds, nowMs),
+      )
+    : [];
+  const pool =
+    preferFuture && futureCandidates.length > 0 ? futureCandidates : candidates;
+
+  let peak = pool[0];
+  for (const candidate of pool) {
+    if (value(candidate) > value(peak)) {
+      peak = candidate;
+    }
+  }
+  return peak;
+}
+
+function formatEndpoint(endpoint: HourlyRangeEndpoint): string {
+  return endpoint.qualifier === null
+    ? endpoint.time
+    : `${endpoint.time} (${endpoint.qualifier})`;
+}
+
 function formatInstantTime(atUnixSeconds: number, nowMs: number): string {
   const time = formatHourlyTimeWithZoneQualifier(atUnixSeconds);
   const marker = formatHourlyDayMarker(atUnixSeconds, nowMs);
@@ -57,18 +126,10 @@ function formatMomentEndpoints(
   startUnixSeconds: number,
   endUnixSeconds: number,
 ): { start: string; end: string } {
-  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
-  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
-  const startQualifier = crossesZones
-    ? startZone
-    : getHourlyTimeZoneQualifier(startUnixSeconds);
-  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
-  const start = formatHourlyTime(startUnixSeconds);
-  const end = formatHourlyTime(endUnixSeconds);
+  const endpoints = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
   return {
-    start: startQualifier === null ? start : `${start} (${startQualifier})`,
-    end: endQualifier === null ? end : `${end} (${endQualifier})`,
+    start: formatEndpoint(endpoints.start),
+    end: formatEndpoint(endpoints.end),
   };
 }
 
@@ -87,18 +148,11 @@ function formatMomentRange(
 function formatPrecedingHourPhrase(atUnixSeconds: number, nowMs: number): string {
   const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
 
-  // The first upcoming point can have a preceding-hour window that is already
-  // partly in the past. Reference only its future end instead of implying the
-  // whole interval is still ahead, while keeping a repeated-hour or DST
-  // transition qualifier on that end.
-  if (startUnixSeconds * 1000 < nowMs) {
-    const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
-    const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-    const endText =
-      startZone !== '' && endZone !== '' && startZone !== endZone
-        ? `${formatHourlyTime(endUnixSeconds)} (${endZone})`
-        : formatHourlyTimeWithZoneQualifier(endUnixSeconds);
-    return `do ${endText}`;
+  // A partially elapsed first window still describes the complete hour. Naming
+  // the whole ongoing interval avoids presenting a full-hour probability, sum
+  // or maximum as a forecast for only the remaining minutes.
+  if (isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs)) {
+    return `w trwającej godzinie ${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)}`;
   }
 
   return formatMomentRange(startUnixSeconds, endUnixSeconds, nowMs);
@@ -112,47 +166,51 @@ function buildPrecipitationStatement(
   upcoming: readonly HourlyForecast[],
   nowMs: number,
 ): string | null {
-  const probabilityCandidates = upcoming
-    .map((point, index) => ({ point, index }))
-    .filter(
-      ({ point }) =>
-        point.precipitationProbabilityPercent !== null &&
-        point.precipitationProbabilityPercent >= OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT,
-    );
+  const probabilityCandidates = upcoming.filter(
+    (point) =>
+      point.precipitationProbabilityPercent !== null &&
+      isAtLeast(
+        point.precipitationProbabilityPercent,
+        OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT,
+      ),
+  );
 
   if (probabilityCandidates.length > 0) {
-    let peak = probabilityCandidates[0];
-    for (const candidate of probabilityCandidates) {
-      if (
-        candidate.point.precipitationProbabilityPercent! >
-        peak.point.precipitationProbabilityPercent!
-      ) {
-        peak = candidate;
-      }
-    }
-
-    const peakProbability = peak.point.precipitationProbabilityPercent!;
-    const previous = peak.index > 0 ? upcoming[peak.index - 1] : null;
+    const peak = selectIntervalPeak(
+      probabilityCandidates,
+      (point) => point.precipitationProbabilityPercent!,
+      nowMs,
+    )!;
+    const peakIndex = upcoming.indexOf(peak);
+    const peakProbability = peak.precipitationProbabilityPercent!;
+    const previous = peakIndex > 0 ? upcoming[peakIndex - 1] : null;
     const rises =
       previous !== null &&
-      isContiguous(previous, peak.point) &&
+      isContiguous(previous, peak) &&
       previous.precipitationProbabilityPercent !== null &&
-      peakProbability - previous.precipitationProbabilityPercent >=
-        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT;
+      isAtLeast(
+        peakProbability - previous.precipitationProbabilityPercent,
+        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
+      );
 
-    const next = upcoming[peak.index + 1];
+    const next = upcoming[peakIndex + 1];
     const laterProbability = next?.precipitationProbabilityPercent ?? null;
     const fallsAfter =
       next !== undefined &&
-      isContiguous(peak.point, next) &&
+      isContiguous(peak, next) &&
       laterProbability !== null &&
-      laterProbability < OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT &&
-      peakProbability - laterProbability >=
-        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT;
+      !isAtLeast(laterProbability, OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT) &&
+      isAtLeast(
+        peakProbability - laterProbability,
+        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
+      );
 
-    const phrase = formatPrecedingHourPhrase(peak.point.atUnixSeconds, nowMs);
+    const phrase = formatPrecedingHourPhrase(peak.atUnixSeconds, nowMs);
+    const fallPhrase = isPrecedingHourPartiallyElapsed(peak.atUnixSeconds, nowMs)
+      ? 'a w następnej godzinie spada do'
+      : 'potem spada do';
     const changeClause = fallsAfter
-      ? `, potem spada do ${formatMeasurementValue(laterProbability!)}%`
+      ? `, ${fallPhrase} ${formatMeasurementValue(laterProbability!)}%`
       : '';
 
     return capitalize(
@@ -163,30 +221,25 @@ function buildPrecipitationStatement(
   // Without a notable probability signal, a substantial forecast sum can
   // still be worth mentioning. A contradictory low probability is not shown
   // as a certainty or dryness claim.
-  const amountCandidates = upcoming
-    .map((point) => point)
-    .filter((point) => {
-      const amount = point.precipitationMillimetres;
-      const probability = point.precipitationProbabilityPercent;
-      if (amount === null || amount < OUTLOOK_PRECIPITATION_AMOUNT_MM) {
-        return false;
-      }
-      return !(
-        probability !== null && probability <= OUTLOOK_DRY_PROBABILITY_PERCENT
-      );
-    });
-
-  if (amountCandidates.length === 0) {
-    return null;
-  }
-
-  let peak = amountCandidates[0];
-  for (const candidate of amountCandidates) {
-    if (
-      candidate.precipitationMillimetres! > peak.precipitationMillimetres!
-    ) {
-      peak = candidate;
+  const amountCandidates = upcoming.filter((point) => {
+    const amount = point.precipitationMillimetres;
+    const probability = point.precipitationProbabilityPercent;
+    if (amount === null || !isAtLeast(amount, OUTLOOK_PRECIPITATION_AMOUNT_MM)) {
+      return false;
     }
+    return !(
+      probability !== null &&
+      isAtMost(probability, OUTLOOK_DRY_PROBABILITY_PERCENT)
+    );
+  });
+
+  const peak = selectIntervalPeak(
+    amountCandidates,
+    (point) => point.precipitationMillimetres!,
+    nowMs,
+  );
+  if (peak === null) {
+    return null;
   }
 
   return capitalize(
@@ -205,19 +258,20 @@ function buildWindStatement(
   upcoming: readonly HourlyForecast[],
   nowMs: number,
 ): string | null {
-  const gustPoints = upcoming.filter(hasPlausibleGust);
-  if (gustPoints.length > 0) {
-    let gustPeak = gustPoints[0];
-    for (const point of gustPoints) {
-      if (point.windGustsKmh! > gustPeak.windGustsKmh!) {
-        gustPeak = point;
-      }
-    }
-    if (gustPeak.windGustsKmh! >= OUTLOOK_GUST_KMH) {
-      return capitalize(
-        `${formatPrecedingHourPhrase(gustPeak.atUnixSeconds, nowMs)} porywy do ${formatMeasurementValue(gustPeak.windGustsKmh!)} km/h.`,
-      );
-    }
+  const gustCandidates = upcoming.filter(
+    (point) =>
+      hasPlausibleGust(point) &&
+      isAtLeast(point.windGustsKmh!, OUTLOOK_GUST_KMH),
+  );
+  const gustPeak = selectIntervalPeak(
+    gustCandidates,
+    (point) => point.windGustsKmh!,
+    nowMs,
+  );
+  if (gustPeak !== null) {
+    return capitalize(
+      `${formatPrecedingHourPhrase(gustPeak.atUnixSeconds, nowMs)} porywy do ${formatMeasurementValue(gustPeak.windGustsKmh!)} km/h.`,
+    );
   }
 
   const windCandidates = upcoming.filter((point) => point.windSpeedKmh !== null);
@@ -231,7 +285,7 @@ function buildWindStatement(
       windPeak = point;
     }
   }
-  if (windPeak.windSpeedKmh! >= OUTLOOK_WIND_KMH) {
+  if (isAtLeast(windPeak.windSpeedKmh!, OUTLOOK_WIND_KMH)) {
     return capitalize(
       `${formatInstantTime(windPeak.atUnixSeconds, nowMs)} wiatr osiągnie ${formatMeasurementValue(windPeak.windSpeedKmh!)} km/h.`,
     );
@@ -297,7 +351,10 @@ function buildTemperatureStatement(
     const max = run.points[maxIndex].temperatureCelsius!;
     const min = run.points[minIndex].temperatureCelsius!;
     const amplitude = max - min;
-    if (amplitude < OUTLOOK_TEMPERATURE_CHANGE_CELSIUS || maxIndex === minIndex) {
+    if (
+      !isAtLeast(amplitude, OUTLOOK_TEMPERATURE_CHANGE_CELSIUS) ||
+      maxIndex === minIndex
+    ) {
       continue;
     }
 
@@ -332,7 +389,10 @@ function valuesComplete(values: readonly (number | null)[]): values is number[] 
   return values.every((value): value is number => value !== null);
 }
 
-function buildStableStatement(upcoming: readonly HourlyForecast[]): string | null {
+function buildStableStatement(
+  upcoming: readonly HourlyForecast[],
+  nowMs: number,
+): string | null {
   if (upcoming.length < 2) {
     return null;
   }
@@ -342,20 +402,33 @@ function buildStableStatement(upcoming: readonly HourlyForecast[]): string | nul
     }
   }
 
-  const drySupported = upcoming.every(
+  // The named span runs between the first and last point instants. Dry
+  // evidence for that span comes from the preceding-hour intervals of the
+  // later contiguous points, which tile it exactly; the first point's earlier
+  // interval lies outside the claim and is never silently bridged.
+  const intervalPoints = upcoming.slice(1);
+  const precipitationSupported = intervalPoints.every(
     (point) =>
       point.precipitationProbabilityPercent !== null &&
-      point.precipitationProbabilityPercent <= OUTLOOK_DRY_PROBABILITY_PERCENT &&
       point.precipitationMillimetres !== null &&
       point.precipitationMillimetres === 0 &&
+      isAtMost(point.precipitationProbabilityPercent, OUTLOOK_DRY_PROBABILITY_PERCENT) &&
       !conditionDescribesPrecedingHour(point.weatherCode),
   );
+  const definitelyDry =
+    precipitationSupported &&
+    intervalPoints.every(
+      (point) => point.precipitationProbabilityPercent === 0,
+    );
+  const lowChance = precipitationSupported && !definitelyDry;
 
   const temperatures = upcoming.map((point) => point.temperatureCelsius);
   const tempStable =
     valuesComplete(temperatures) &&
-    Math.max(...temperatures) - Math.min(...temperatures) <
-      OUTLOOK_TEMPERATURE_CHANGE_CELSIUS;
+    !isAtLeast(
+      Math.max(...temperatures) - Math.min(...temperatures),
+      OUTLOOK_TEMPERATURE_CHANGE_CELSIUS,
+    );
 
   const windSpeeds = upcoming.map((point) => point.windSpeedKmh);
   const windGusts = upcoming.map((point) => point.windGustsKmh);
@@ -363,36 +436,48 @@ function buildStableStatement(upcoming: readonly HourlyForecast[]): string | nul
     valuesComplete(windSpeeds) &&
     valuesComplete(windGusts) &&
     windSpeeds.every((speed, index) => windGusts[index] >= speed) &&
-    Math.max(...windSpeeds) < OUTLOOK_WIND_KMH &&
-    Math.max(...windGusts) < OUTLOOK_GUST_KMH &&
-    Math.max(...windSpeeds) - Math.min(...windSpeeds) <= OUTLOOK_STABLE_WIND_RANGE_KMH &&
-    Math.max(...windGusts) - Math.min(...windGusts) <= OUTLOOK_STABLE_GUST_RANGE_KMH;
+    !isAtLeast(Math.max(...windSpeeds), OUTLOOK_WIND_KMH) &&
+    !isAtLeast(Math.max(...windGusts), OUTLOOK_GUST_KMH) &&
+    isAtMost(
+      Math.max(...windSpeeds) - Math.min(...windSpeeds),
+      OUTLOOK_STABLE_WIND_RANGE_KMH,
+    ) &&
+    isAtMost(
+      Math.max(...windGusts) - Math.min(...windGusts),
+      OUTLOOK_STABLE_GUST_RANGE_KMH,
+    );
 
-  const endTime = formatHourlyTimeWithZoneQualifier(
-    upcoming[upcoming.length - 1].atUnixSeconds,
+  const stabilityClause =
+    tempStable && windStable
+      ? 'temperatura i wiatr bez większych zmian'
+      : tempStable
+        ? 'temperatura bez większych zmian'
+        : windStable
+          ? 'wiatr bez większych zmian'
+          : null;
+
+  const range = capitalize(
+    formatMomentRange(
+      upcoming[0].atUnixSeconds,
+      upcoming[upcoming.length - 1].atUnixSeconds,
+      nowMs,
+    ),
   );
-  const prefix = `Do ${endTime} `;
 
-  if (drySupported && tempStable && windStable) {
-    return `${prefix}bez większych zmian pogody i bez opadów.`;
+  if (stabilityClause !== null) {
+    if (definitelyDry) {
+      return `${range} ${stabilityClause} i bez opadów.`;
+    }
+    if (lowChance) {
+      return `${range} ${stabilityClause}. Mała szansa opadów.`;
+    }
+    return `${range} ${stabilityClause}.`;
   }
-  if (drySupported && tempStable) {
-    return `${prefix}bez opadów i większych zmian temperatury.`;
+  if (definitelyDry) {
+    return `${range} bez opadów.`;
   }
-  if (drySupported && windStable) {
-    return `${prefix}bez opadów i większych zmian wiatru.`;
-  }
-  if (drySupported) {
-    return `${prefix}prognoza nie przewiduje opadów.`;
-  }
-  if (tempStable && windStable) {
-    return `${prefix}temperatura i wiatr bez większych zmian.`;
-  }
-  if (tempStable) {
-    return `${prefix}temperatura bez większych zmian.`;
-  }
-  if (windStable) {
-    return `${prefix}wiatr bez większych zmian.`;
+  if (lowChance) {
+    return `${range} mała szansa opadów.`;
   }
   return null;
 }
@@ -417,6 +502,6 @@ export function getOutlookSummary(
     buildPrecipitationStatement(upcoming, nowMs) ??
     buildWindStatement(upcoming, nowMs) ??
     buildTemperatureStatement(upcoming, nowMs) ??
-    buildStableStatement(upcoming)
+    buildStableStatement(upcoming, nowMs)
   );
 }

@@ -142,26 +142,50 @@ export function formatHourlyTimeWithZoneQualifier(atUnixSeconds: number): string
   return qualifier === null ? time : `${time} (${qualifier})`;
 }
 
+export interface HourlyRangeEndpoint {
+  time: string;
+  qualifier: string | null;
+}
+
+export interface HourlyRangeEndpoints {
+  start: HourlyRangeEndpoint;
+  end: HourlyRangeEndpoint;
+}
+
 /**
- * Formats a preceding-hour window in Europe/Warsaw. Across a daylight-saving
- * transition both zone names are shown, and an endpoint in the repeated
- * autumn hour is qualified even when the other endpoint is in the same zone.
+ * Resolves the display pieces for an hourly window in Europe/Warsaw. Across a
+ * daylight-saving transition both zone names are shown, and an endpoint in
+ * the repeated autumn hour is qualified even when the other endpoint is in
+ * the same zone. Callers render the pieces as plain text or as semantic
+ * <time> elements without reimplementing the qualifier rules.
  */
+export function getHourlyRangeEndpoints(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+): HourlyRangeEndpoints {
+  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
+  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
+  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+
+  return {
+    start: {
+      time: formatHourlyTime(startUnixSeconds),
+      qualifier: crossesZones ? startZone : getHourlyTimeZoneQualifier(startUnixSeconds),
+    },
+    end: {
+      time: formatHourlyTime(endUnixSeconds),
+      qualifier: crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds),
+    },
+  };
+}
+
 export function formatHourlyTimeRange(
   startUnixSeconds: number,
   endUnixSeconds: number,
 ): string {
-  const start = formatHourlyTime(startUnixSeconds);
-  const end = formatHourlyTime(endUnixSeconds);
-  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
-  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
-  const startQualifier = crossesZones
-    ? startZone
-    : getHourlyTimeZoneQualifier(startUnixSeconds);
-  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
-  const startText = startQualifier === null ? start : `${start} (${startQualifier})`;
-  const endText = endQualifier === null ? end : `${end} (${endQualifier})`;
+  const { start, end } = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
+  const startText = start.qualifier === null ? start.time : `${start.time} (${start.qualifier})`;
+  const endText = end.qualifier === null ? end.time : `${end.time} (${end.qualifier})`;
 
   return `${startText}–${endText}`;
 }

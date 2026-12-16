@@ -130,7 +130,9 @@ describe('short-term outlook in the running app', () => {
 
     expect(
       screen.getByRole('region', { name: 'W najbliższych godzinach' }),
-    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 80%, potem spada do 20%.');
+    ).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs);
@@ -143,7 +145,9 @@ describe('short-term outlook in the running app', () => {
     expect(screen.getAllByRole('listitem')[0].querySelector('.forecast-time time')?.textContent).toBe(
       '14:00',
     );
-    expect(screen.queryByText(/Do 13:00 szansa opadów/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/W trwającej godzinie 12:00–13:00 szansa opadów/),
+    ).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -202,7 +206,9 @@ describe('short-term outlook in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
       screen.getByRole('region', { name: 'W najbliższych godzinach' }),
-    ).toHaveTextContent('Do 14:00 bez większych zmian pogody i bez opadów.');
+    ).toHaveTextContent(
+      'Między 13:00 a 14:00 temperatura i wiatr bez większych zmian. Mała szansa opadów.',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
@@ -243,7 +249,9 @@ describe('short-term outlook in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
       screen.getByRole('region', { name: 'W najbliższych godzinach' }),
-    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 70%.');
+    ).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane są nieaktualne. Mają ponad 30 minut.',
     );
@@ -255,7 +263,9 @@ describe('short-term outlook in the running app', () => {
     );
     expect(
       screen.getByRole('region', { name: 'W najbliższych godzinach' }),
-    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 70%.');
+    ).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane są nieaktualne. Mają ponad 30 minut.',
     );

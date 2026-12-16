@@ -21,6 +21,13 @@ export function getPrecedingHourRange(atUnixSeconds: number): PrecedingHourRange
   };
 }
 
+export function isPrecedingHourPartiallyElapsed(
+  atUnixSeconds: number,
+  nowMs: number,
+): boolean {
+  return getPrecedingHourRange(atUnixSeconds).startUnixSeconds * 1000 < nowMs;
+}
+
 export function isUsefulHourlyForecast(point: HourlyForecast): boolean {
   return (
     point.temperatureCelsius !== null ||
