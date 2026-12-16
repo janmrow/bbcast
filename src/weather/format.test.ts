@@ -29,6 +29,8 @@ describe('formatTemperature', () => {
     [21.4, '21,4°C'],
     [-5.2, '-5,2°C'],
     [0, '0°C'],
+    [-0, '0°C'],
+    [-0.0000000001, '-0,0000000001°C'],
     [0.5, '0,5°C'],
     [12.345, '12,345°C'],
   ])('formats %s as %s without rounding away source precision', (source, expected) => {
@@ -43,9 +45,11 @@ describe('formatTemperature', () => {
 describe('formatMeasurementValue', () => {
   it.each([
     [0, '0'],
+    [-0, '0'],
     [0.2, '0,2'],
     [12.6, '12,6'],
     [-1.2, '-1,2'],
+    [-0.0000000001, '-0,0000000001'],
     [12.345, '12,345'],
   ])('formats %s as %s without rounding away source precision', (source, expected) => {
     expect(formatMeasurementValue(source)).toBe(expected);

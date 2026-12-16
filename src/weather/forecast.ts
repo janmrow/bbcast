@@ -73,3 +73,48 @@ export function selectUpcomingHourlyForecast(
   }
   return upcoming;
 }
+
+export type UpcomingForecastEntry =
+  | { kind: 'point'; point: HourlyForecast }
+  | { kind: 'gap'; startUnixSeconds: number; endUnixSeconds: number };
+
+/**
+ * Marks internal missing hourly periods between selected useful points using
+ * absolute Unix timestamps. A gap produces at most one bounded marker instead
+ * of synthetic weather rows, and daylight-saving clock changes remain ordinary
+ * 3600-second steps. Non-hour-aligned jumps are not interpreted as provider
+ * hourly periods; leading and trailing absences are likewise left unmarked.
+ */
+export function buildUpcomingForecastTimeline(
+  upcoming: readonly HourlyForecast[],
+): UpcomingForecastEntry[] {
+  const entries: UpcomingForecastEntry[] = [];
+
+  for (let index = 0; index < upcoming.length; index += 1) {
+    const point = upcoming[index];
+    entries.push({ kind: 'point', point });
+
+    const next = upcoming[index + 1];
+    if (next === undefined) {
+      continue;
+    }
+
+    const differenceSeconds = next.atUnixSeconds - point.atUnixSeconds;
+    if (
+      differenceSeconds <= HOURLY_INTERVAL_SECONDS ||
+      differenceSeconds % HOURLY_INTERVAL_SECONDS !== 0
+    ) {
+      continue;
+    }
+
+    const missingCount = differenceSeconds / HOURLY_INTERVAL_SECONDS - 1;
+    entries.push({
+      kind: 'gap',
+      startUnixSeconds: point.atUnixSeconds + HOURLY_INTERVAL_SECONDS,
+      endUnixSeconds:
+        point.atUnixSeconds + missingCount * HOURLY_INTERVAL_SECONDS,
+    });
+  }
+
+  return entries;
+}

@@ -59,7 +59,7 @@ test('renders a complete Europe/Warsaw reading and measurement associations in t
   );
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   expect(await overflowingElements(page)).toEqual([]);
   expect(mock.requests()).toBe(1);
 });
@@ -113,7 +113,7 @@ test('replaces the displayed reading and forecast through touch on the refresh c
   await expect(page.getByText('7,8', { exact: true })).toBeVisible();
   await expect(page.getByText(REFRESHED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByText('2,4', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Pobrano nowszy odczyt.',
   );
@@ -166,7 +166,7 @@ test('keeps mobile geometry, scroll position and freshness stable during an iden
   await expect.poll(() => mock.requests()).toBe(2);
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
   await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(
     page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' }),
   ).toHaveCount(1);

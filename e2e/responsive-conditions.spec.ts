@@ -99,7 +99,7 @@ test('keeps a partially unavailable reading readable at 320px without horizontal
   await expect(page.getByText('Brak opisu pogody', { exact: true })).toBeVisible();
   await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(3);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Część danych jest niedostępna');
+  await expect(page.getByRole('status')).toHaveText('Część odczytu jest niedostępna');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
 
   expect(await overflowingElements(page)).toEqual([]);

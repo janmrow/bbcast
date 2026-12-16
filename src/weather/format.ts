@@ -44,7 +44,9 @@ const timeZoneNameFormatter = new Intl.DateTimeFormat('pl-PL', {
 });
 
 export function formatMeasurementValue(value: number): string {
-  return numberFormatter.format(value);
+  // Normalize IEEE-754 negative zero at the presentation boundary without
+  // changing nonzero source values or their precision.
+  return numberFormatter.format(value === 0 ? 0 : value);
 }
 
 export function formatTemperatureValue(temperatureCelsius: number): string {

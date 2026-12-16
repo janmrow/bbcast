@@ -219,7 +219,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   // The current overview stays the primary reading of the same snapshot.
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
 
   // The outlook is discoverable in the current overview and summarizes the
   // same peak probability visible in the rows below.
@@ -233,7 +233,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
     page.getByRole('heading', { level: 2, name: 'Godzina po godzinie' }),
   ).toBeVisible();
   await expect(
-    page.getByText('W poprzedzającej godzinie', { exact: true }),
+    page.getByText('W podanym przedziale', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText('O wskazanej godzinie', { exact: true }),
@@ -331,6 +331,11 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   await expect(about).toContainText('ponad 0,1 mm');
   await expect(about).toContainText('nie jest intensywnością ani gwarancją');
   await expect(about).toContainText('Krótkie podsumowanie najbliższych godzin');
+  await expect(about).toContainText(
+    'wskazuje wybrane zmiany pogody. Szczegółowe informacje o opadach znajdziesz w prognozie godzinowej.',
+  );
+  await expect(about).not.toContainText('nie pomija też opadów');
+  await expect(about).toContainText('brakujące wpisy godzinowe');
   await expect(about).toContainText('Odczyt starszy niż 30 minut');
 
   expect(mock.requests()).toBe(1);
@@ -421,12 +426,43 @@ test('keeps a valid current reading with a scoped message when the forecast is u
   await page.goto('/bbcast/');
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(
     page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'W najbliższych godzinach' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(mock.requests()).toBe(1);
+});
+
+test('marks a missing forecast period between valid hours without manufacturing a row', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        hourly: hourlyForecast([
+          { at: HOUR_13, temperature: -2, code: 71, probability: 40 },
+          { at: HOUR_15, temperature: -1, code: 3, probability: 0 },
+          { at: HOUR_16, temperature: -1, code: 3, probability: 0 },
+        ]),
+      }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  const rows = page.getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).locator('.forecast-time time')).toHaveText('13:00');
+  await expect(rows.nth(1)).toContainText('Brak prognozy na 14:00');
+  await expect(rows.nth(2).locator('.forecast-time time')).toHaveText('15:00');
+  await expect(rows.nth(3).locator('.forecast-time time')).toHaveText('16:00');
+  await expect(
+    rows.locator('.forecast-time time').filter({ hasText: '14:00' }),
+  ).toHaveCount(0);
   expect(mock.requests()).toBe(1);
 });

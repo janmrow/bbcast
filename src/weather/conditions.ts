@@ -66,9 +66,11 @@ export function getWeatherCondition(code: number | null): WeatherCondition | nul
 
 /**
  * Provider contract: codes describing precipitation reflect the preceding
- * hour, while clear, cloud and fog codes describe the indicated instant.
+ * reporting period (the preceding hour for hourly data and the provider's
+ * backward-looking interval for current conditions), while clear, cloud and
+ * fog codes describe the indicated instant.
  */
-export function conditionDescribesPrecedingHour(code: number | null): boolean {
+export function conditionDescribesPrecedingPeriod(code: number | null): boolean {
   const condition = getWeatherCondition(code);
   if (condition === null) {
     return false;

@@ -52,7 +52,7 @@ describe('refresh lifecycle', () => {
     expect(busyButton).toHaveAttribute('aria-busy', 'true');
     expect(busyButton).toHaveAttribute('data-busy', 'true');
     expect(busyButton).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByText('Odświeżanie danych…')).toHaveAttribute('aria-live', 'polite');
 
@@ -94,7 +94,7 @@ describe('refresh lifecycle', () => {
     expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
     expectMeasurement('Opady', /^0,2\s*mm\s*Z 15 min przed odczytem$/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     // A retained reading after a failed refresh must not read like a success.
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
@@ -126,7 +126,7 @@ describe('refresh lifecycle', () => {
 
     expect(screen.getByRole('alert')).toBe(alert);
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
@@ -141,7 +141,7 @@ describe('refresh lifecycle', () => {
 
     expect(await screen.findByText('3,2')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -186,7 +186,7 @@ describe('refresh lifecycle', () => {
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
     expect(screen.queryByText(/przed odczytem/)).not.toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Część danych jest niedostępna');
+    expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
   });
 
@@ -222,7 +222,7 @@ describe('refresh lifecycle', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -235,7 +235,7 @@ describe('refresh lifecycle', () => {
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
   });
 
@@ -324,7 +324,7 @@ describe('snapshot replacement', () => {
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByRole('status')).toHaveTextContent('Część danych jest niedostępna');
+    expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
   });
 
@@ -379,7 +379,7 @@ describe('snapshot replacement', () => {
     expect(screen.queryByText(FIRST_LABEL)).not.toBeInTheDocument();
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
     expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -561,7 +561,7 @@ describe('request timeouts', () => {
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

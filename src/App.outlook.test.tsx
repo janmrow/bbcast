@@ -253,7 +253,7 @@ describe('short-term outlook in the running app', () => {
       'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -267,7 +267,7 @@ describe('short-term outlook in the running app', () => {
       'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.queryByText(/Zaktualizowano|Sprawdzono|Pobrano/)).not.toBeInTheDocument();
   });

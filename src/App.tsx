@@ -3,8 +3,12 @@ import { AppearanceControl } from './AppearanceControl';
 import { HourlyForecast } from './HourlyForecast';
 import { useAppearance } from './appearance';
 import { WeatherIcon } from './WeatherIcon';
-import { getWeatherCondition } from './weather/conditions';
 import {
+  conditionDescribesPrecedingPeriod,
+  getWeatherCondition,
+} from './weather/conditions';
+import {
+  formatHourlyTimeRange,
   formatMeasurementValue,
   formatObservedAt,
   formatReportingInterval,
@@ -16,6 +20,8 @@ import { getWeatherPresentation } from './weather/presentation';
 import { describeRefreshOutcome } from './weather/refresh';
 import { useWeather } from './weather/useWeather';
 import { useWeatherClock } from './weather/useWeatherClock';
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
 
 function App() {
   const { preference, setPreference } = useAppearance();
@@ -45,6 +51,32 @@ function App() {
   };
 
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
+  // Open-Meteo builds current conditions from 15-minutely model data; its
+  // current.interval is the validated backward-looking window. By the same
+  // provider contract as hourly data, precipitation weather codes describe
+  // that preceding window while cloud and fog codes describe the instant.
+  const conditionPrecedingPeriod =
+    reading !== null && conditionDescribesPrecedingPeriod(reading.weatherCode);
+  const conditionPeriod =
+    conditionPrecedingPeriod && reading.reportingIntervalSeconds !== null
+      ? reading.reportingIntervalSeconds === SECONDS_PER_DAY
+        ? formatReportingInterval(reading.reportingIntervalSeconds)
+        : formatHourlyTimeRange(
+            reading.observedAtUnixSeconds - reading.reportingIntervalSeconds,
+            reading.observedAtUnixSeconds,
+          )
+      : null;
+  const conditionScope = !conditionPrecedingPeriod
+    ? null
+    : conditionPeriod !== null
+      ? {
+          visible: `${conditionPeriod} przed odczytem`,
+          accessible: `opis dotyczy okresu ${conditionPeriod} przed odczytem`,
+        }
+      : {
+          visible: 'w poprzednim okresie',
+          accessible: 'opis dotyczy okresu poprzedzającego odczyt',
+        };
 
   return (
     <div className="page">
@@ -129,7 +161,20 @@ function App() {
                 ) : (
                   <p className="condition">
                     <WeatherIcon family={condition.family} isDay={reading.isDay} />
-                    <span>{condition.label}</span>
+                    <span className="condition-text">
+                      <span className="condition-label">{condition.label}</span>
+                      {conditionScope !== null ? (
+                        <>
+                          <span className="condition-scope" aria-hidden="true">
+                            {conditionScope.visible}
+                          </span>
+                          <span className="visually-hidden">
+                            {' '}
+                            — {conditionScope.accessible}
+                          </span>
+                        </>
+                      ) : null}
+                    </span>
                   </p>
                 )}
               </div>
@@ -150,17 +195,18 @@ function App() {
               <div className="measurement">
                 <dt>Opady</dt>
                 <dd>
-                  {reading.precipitation === null ? (
+                  {reading.precipitationMillimetres === null ? (
                     <span className="measurement-unavailable">Brak danych</span>
                   ) : (
                     <>
                       <span className="measurement-value">
-                        {formatMeasurementValue(reading.precipitation.millimetres)}
+                        {formatMeasurementValue(reading.precipitationMillimetres)}
                       </span>{' '}
                       <span className="measurement-unit">mm</span>
                       <span className="measurement-note">
-                        Z {formatReportingInterval(reading.precipitation.intervalSeconds)}{' '}
-                        przed odczytem
+                        {reading.reportingIntervalSeconds === null
+                          ? 'Długość okresu nieznana'
+                          : `Z ${formatReportingInterval(reading.reportingIntervalSeconds)} przed odczytem`}
                       </span>
                     </>
                   )}
@@ -203,7 +249,7 @@ function App() {
 
               {reading !== null ? (
                 <p className="observed">
-                  <span>Odczyt z</span>{' '}
+                  <span>Stan na</span>{' '}
                   <time dateTime={toIsoTimestamp(reading.observedAtUnixSeconds)}>
                     {formatObservedAt(reading.observedAtUnixSeconds)}
                   </time>
@@ -280,8 +326,10 @@ function App() {
               <h3>Jak czytać aktualną pogodę?</h3>
               <p>
                 Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej chwili.
-                Opady to suma za wskazany okres, liczona wstecz od odczytu; deszcz lub śnieg mogły
-                już ustać. Opis warunków pochodzi z kodu WMO, a przy opadach odnosi się do
+                Opady to suma za wskazany okres, liczona wstecz od czasu odczytu; deszcz lub
+                śnieg mogły już ustać. Opis warunków pochodzi z kodu WMO, a przy opadach odnosi
+                się do okresu poprzedzającego odczyt. Jeśli znamy jego długość, pokazujemy
+                dokładny przedział przy opisie; w przeciwnym razie wiemy tylko, że opis dotyczy
                 poprzedniego okresu.
               </p>
             </section>
@@ -289,27 +337,31 @@ function App() {
               <h3>Jak czytać prognozę?</h3>
               <p>
                 Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej
-                godziny. Szansa opadów, suma opadów i porywy dotyczą godziny poprzedzającej
-                podaną godzinę, np. wpis 14:00 opisuje okres od 13:00 do 14:00; pierwsza
-                widoczna godzina może obejmować czas, który już częściowo minął, ale podane
-                wartości nadal dotyczą całej tej godziny. Porywy to maksimum z tej godziny, a
-                suma opadów to prognozowana ilość w milimetrach. Szansa opadów określa
-                prawdopodobieństwo, że w tej godzinie spadnie ponad 0,1 mm; nie jest
-                intensywnością ani gwarancją. Opis warunków pochodzi z kodu WMO: dla chmur i
-                mgły dotyczy podanej godziny, a dla opadów poprzedzającej godziny. Krótkie
-                podsumowanie najbliższych godzin powstaje z tych samych danych i opisuje tylko
-                to, co z nich wynika. Poszczególne godziny znikają z listy, gdy ich czas
-                minie.
+                godziny. Szansa opadów, suma opadów i porywy dotyczą podanego przedziału,
+                czyli godziny poprzedzającej podaną godzinę, np. wpis 14:00 opisuje okres od
+                13:00 do 14:00; pierwsza widoczna godzina może obejmować czas, który już
+                częściowo minął, ale podane wartości nadal dotyczą całej tej godziny. Porywy
+                to maksimum z tej godziny, a suma opadów to prognozowana ilość w milimetrach.
+                Szansa opadów określa prawdopodobieństwo, że w tej godzinie spadnie ponad
+                0,1 mm; nie jest intensywnością ani gwarancją. Opis warunków pochodzi z kodu
+                WMO: dla chmur i mgły dotyczy podanej godziny, a dla opadów poprzedzającego
+                przedziału. Krótkie podsumowanie najbliższych godzin powstaje z tych samych
+                danych i wskazuje wybrane zmiany pogody. Szczegółowe informacje o opadach
+                znajdziesz w prognozie godzinowej. Poszczególne godziny znikają z listy, gdy
+                ich czas minie, a brakujące wpisy godzinowe wewnątrz listy są oznaczane jako
+                brak prognozy.
               </p>
             </section>
             <section>
               <h3>Kiedy dane są aktualne?</h3>
               <p>
-                Odczyt starszy niż 30 minut oznaczamy jako nieaktualny. Dane możesz odświeżyć
-                ręcznie. Jeśli pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie
-                pobrane dane. Po udanym odświeżeniu krótko potwierdzamy sprawdzenie danych, a gdy
-                źródło poda nowszy czas odczytu, informujemy o nowszym odczycie. Wszystkie godziny
-                podajemy według czasu obowiązującego w Polsce.
+                Status aktualności dotyczy bieżącego odczytu. Odczyt starszy niż 30 minut
+                oznaczamy jako nieaktualny; niedostępna prognoza godzinowa ma osobny komunikat
+                i nie zmienia tego statusu. Dane możesz odświeżyć ręcznie. Jeśli pobieranie się
+                nie powiedzie, nadal zobaczysz ostatnie poprawnie pobrane dane. Po udanym
+                odświeżeniu krótko potwierdzamy sprawdzenie danych, a gdy źródło poda nowszy
+                czas odczytu, informujemy o nowszym odczycie. Wszystkie godziny podajemy według
+                czasu obowiązującego w Polsce.
               </p>
             </section>
           </div>
