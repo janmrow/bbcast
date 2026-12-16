@@ -85,6 +85,20 @@ describe('getWeatherPresentation', () => {
     });
   });
 
+  it('describes a fresh reading missing only the precipitation sum as partial', () => {
+    expect(present({ reading: { ...READING, precipitationMillimetres: null } })).toMatchObject({
+      statusText: 'Część odczytu jest niedostępna',
+      statusTone: 'partial',
+    });
+  });
+
+  it('describes a fresh reading missing only the reporting interval as partial', () => {
+    expect(present({ reading: { ...READING, reportingIntervalSeconds: null } })).toMatchObject({
+      statusText: 'Część odczytu jest niedostępna',
+      statusTone: 'partial',
+    });
+  });
+
   it('keeps a reading fresh at exactly 30 minutes and stale immediately after', () => {
     const observedMs = OBSERVED_UNIX_SECONDS * 1000;
 

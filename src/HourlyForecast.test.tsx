@@ -260,6 +260,66 @@ describe('HourlyForecast', () => {
     expect(rows[1]).toHaveClass('forecast-gap');
   });
 
+  it('marks a timestamped row without any useful measurement as a missing period', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_14_WARSAW, {
+        temperatureCelsius: null,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: null,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: null,
+        weatherCode: null,
+        isDay: null,
+      }),
+      point(HOUR_15_WARSAW),
+      point(HOUR_16_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows.map(rowTime)).toEqual(['13:00', '', '15:00', '16:00']);
+    expect(rows[1]).toHaveClass('forecast-gap');
+    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00');
+    expect(rowRange(rows[2])).toHaveTextContent('14:00–15:00');
+  });
+
+  it('associates the forecast list with an accessible description of both scopes', () => {
+    renderForecast([point(HOUR_13_WARSAW)]);
+
+    const scopes = document.querySelector('#forecast-scopes');
+    expect(scopes).toHaveTextContent(
+      'Wartości przy podanej godzinie dotyczą tej chwili.',
+    );
+    expect(scopes).toHaveTextContent(
+      'Szansa i suma opadów oraz porywy dotyczą podanego przedziału.',
+    );
+    expect(screen.getByRole('list')).toHaveAttribute('aria-describedby', 'forecast-scopes');
+  });
+
+  it('renders negative zero measurements as plain zero', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW, {
+        temperatureCelsius: -0,
+        apparentTemperatureCelsius: -0,
+        windSpeedKmh: -0,
+        precipitationProbabilityPercent: -0,
+        precipitationMillimetres: -0,
+        windGustsKmh: -0,
+      }),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/Temperatura: 0\s*°C/);
+    expect(rows[0]).toHaveTextContent(/Odczuwalna:.*0\s*°C/);
+    expect(rows[0]).toHaveTextContent(/Wiatr:.*0\s*km\/h/);
+    expect(rows[0]).toHaveTextContent(/Szansa opadów:.*0\s*%/);
+    expect(rows[0]).toHaveTextContent(/Suma opadów:.*0\s*mm/);
+    expect(rows[0]).toHaveTextContent(/Porywy:.*0\s*km\/h/);
+    expect(screen.queryByText('-0')).not.toBeInTheDocument();
+  });
+
   it('shows a scoped unavailable message when forecast data is absent', () => {
     renderForecast(null);
 

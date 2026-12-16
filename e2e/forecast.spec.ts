@@ -430,3 +430,34 @@ test('keeps a valid current reading with a scoped message when the forecast is u
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(mock.requests()).toBe(1);
 });
+
+test('marks a missing forecast period between valid hours without manufacturing a row', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        hourly: hourlyForecast([
+          { at: HOUR_13, temperature: -2, code: 71, probability: 40 },
+          { at: HOUR_15, temperature: -1, code: 3, probability: 0 },
+          { at: HOUR_16, temperature: -1, code: 3, probability: 0 },
+        ]),
+      }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  const rows = page.getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).locator('.forecast-time time')).toHaveText('13:00');
+  await expect(rows.nth(1)).toContainText('Brak prognozy na 14:00');
+  await expect(rows.nth(2).locator('.forecast-time time')).toHaveText('15:00');
+  await expect(rows.nth(3).locator('.forecast-time time')).toHaveText('16:00');
+  await expect(
+    rows.locator('.forecast-time time').filter({ hasText: '14:00' }),
+  ).toHaveCount(0);
+  expect(mock.requests()).toBe(1);
+});

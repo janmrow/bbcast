@@ -497,6 +497,45 @@ describe('getOutlookSummary', () => {
     expect(windBelow).toBeNull();
   });
 
+  it('handles missing wind measurements without suppressing gust or wind facts', () => {
+    const gustWithoutWind = getOutlookSummary(
+      [point(14, { windSpeedKmh: null, windGustsKmh: 45 })],
+      NOW_MS,
+    );
+    const windWithoutGusts = getOutlookSummary(
+      [point(14, { windSpeedKmh: 50, windGustsKmh: null })],
+      NOW_MS,
+    );
+    const stableWithoutGusts = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 12, windGustsKmh: null }),
+        point(14, { windSpeedKmh: 15, windGustsKmh: null }),
+      ],
+      NOW_MS,
+    );
+
+    expect(gustWithoutWind).toBe('Między 13:00 a 14:00 porywy do 45 km/h.');
+    expect(windWithoutGusts).toBe('Około 14:00 wiatr osiągnie 50 km/h.');
+    expect(stableWithoutGusts).toBe(
+      'Między 13:00 a 14:00 temperatura bez większych zmian i bez opadów.',
+    );
+    expect(stableWithoutGusts).not.toContain('wiatr bez większych zmian');
+  });
+
+  it('renders negative zero in a temperature statement as plain zero', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: -0 }),
+        point(14, { temperatureCelsius: 4.2 }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 14:00 temperatura wzrośnie z 0 do 4,2°C.',
+    );
+  });
+
   it('handles non-hour-aligned current time with the upcoming intervals', () => {
     const summary = getOutlookSummary(
       [
@@ -799,6 +838,48 @@ describe('getOutlookSummary', () => {
 
     expect(summary).toBe(
       'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('gates the dry clause at the exact partly-elapsed boundary of the first interval', () => {
+    const hourly = [
+      point(13, {
+        precipitationProbabilityPercent: 40,
+        precipitationMillimetres: 0.4,
+        weatherCode: 61,
+      }),
+      point(14),
+      point(15),
+    ];
+    const intervalStartMs = warsawUnix(12) * 1000;
+
+    // The first interval is still entirely future at its exact start and only
+    // becomes ongoing one instant later.
+    expect(getOutlookSummary(hourly, intervalStartMs)).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+    expect(getOutlookSummary(hourly, intervalStartMs + 1000)).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
+    );
+    expect(getOutlookSummary(hourly, intervalStartMs + 1000)).not.toMatch(/opad|such/);
+  });
+
+  it('restores the dry clause once the signalled ongoing interval expires', () => {
+    const hourly = [
+      point(13, {
+        precipitationProbabilityPercent: 40,
+        precipitationMillimetres: 0.4,
+        weatherCode: 61,
+      }),
+      point(14),
+      point(15),
+    ];
+
+    expect(getOutlookSummary(hourly, NOW_MS)).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
+    );
+    expect(getOutlookSummary(hourly, warsawUnix(13) * 1000)).toBe(
+      'Między 14:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
     );
   });
 
