@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { parseWeatherResponse } from './parse';
-import { selectUpcomingHourlyForecast } from './forecast';
+import { isPrecedingHourPartiallyElapsed, selectUpcomingHourlyForecast } from './forecast';
 import type { HourlyForecast } from './types';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -768,5 +768,17 @@ describe('selectUpcomingHourlyForecast', () => {
     expect(
       selectUpcomingHourlyForecast(hourly, NOW_MS).map((item) => item.atUnixSeconds),
     ).toEqual([HOUR_13_WARSAW + 3600, HOUR_13_WARSAW + 7200]);
+  });
+});
+
+describe('isPrecedingHourPartiallyElapsed', () => {
+  it('starts at the exact preceding-hour boundary and covers every later instant up to the point', () => {
+    const boundaryStart = (HOUR_13_WARSAW - 3600) * 1000;
+
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, boundaryStart)).toBe(false);
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, boundaryStart + 1)).toBe(true);
+    expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, HOUR_13_WARSAW * 1000 - 1)).toBe(
+      true,
+    );
   });
 });

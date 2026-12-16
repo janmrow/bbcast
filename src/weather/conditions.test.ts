@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  conditionDescribesPrecedingHour,
   getWeatherCondition,
   isSupportedWeatherCode,
   type WeatherIconFamily,
@@ -69,5 +70,27 @@ describe('weather conditions', () => {
   ])('treats %s as unavailable rather than clear weather', (_label, code) => {
     expect(isSupportedWeatherCode(code)).toBe(false);
     expect(getWeatherCondition(code as number | null)).toBeNull();
+  });
+});
+
+describe('weather condition time scope', () => {
+  // Provider contract: precipitation codes describe the preceding hour,
+  // while clear, cloud and fog codes describe the indicated instant.
+  const PRECEDING_HOUR_CODES = [
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 97, 99,
+  ];
+  const INSTANT_CODES = [0, 1, 2, 3, 45, 48];
+
+  it('scopes exactly the precipitation codes to the preceding hour and all other codes to the instant', () => {
+    expect([...PRECEDING_HOUR_CODES, ...INSTANT_CODES].sort((a, b) => a - b)).toEqual([
+      ...DOCUMENTED_WMO_CODES,
+    ]);
+
+    const evaluated = DOCUMENTED_WMO_CODES.filter((code) =>
+      conditionDescribesPrecedingHour(code),
+    );
+    expect(evaluated).toEqual(PRECEDING_HOUR_CODES);
+    expect(conditionDescribesPrecedingHour(null)).toBe(false);
+    expect(conditionDescribesPrecedingHour(52)).toBe(false);
   });
 });
