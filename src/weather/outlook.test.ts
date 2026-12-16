@@ -900,9 +900,37 @@ describe('getOutlookSummary', () => {
     expect(getOutlookSummary(hourly, NOW_MS)).toBe(
       'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
     );
+    // Immediately before the expiry boundary the conflicting interval is
+    // still the nearest available evidence; exactly at expiry it no longer is.
+    expect(getOutlookSummary(hourly, warsawUnix(13) * 1000 - 1)).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
+    );
     expect(getOutlookSummary(hourly, warsawUnix(13) * 1000)).toBe(
       'Między 14:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
     );
+    expect(getOutlookSummary(hourly, warsawUnix(13) * 1000 + 1)).toBe(
+      'Między 14:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    );
+  });
+
+  it('keeps an explicit precipitation warning when the nearest interval is wet and later hours are dry', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 1.5,
+          weatherCode: 61,
+        }),
+        point(14),
+        point(15),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%, a w następnej godzinie spada do 0%.',
+    );
+    expect(summary).not.toMatch(/bez opadów/);
   });
 
   it('does not treat missing evidence on the first available interval as dry even when later covered intervals are dry', () => {
@@ -922,6 +950,61 @@ describe('getOutlookSummary', () => {
       'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian.',
     );
     expect(summary).not.toMatch(/opad|such/);
+  });
+
+  it('does not treat a missing precipitation amount or probability as zero', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
+    const expected = 'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian.';
+
+    // A low probability without an amount, or a zero amount without a
+    // probability, is insufficient evidence for a reassuring clause even on
+    // the contextual first interval alone.
+    const missingFirstAmount = getOutlookSummary(
+      [
+        point(19, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: null,
+        }),
+        point(20),
+      ],
+      lateNow,
+    );
+    const missingFirstProbability = getOutlookSummary(
+      [
+        point(19, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0,
+        }),
+        point(20),
+      ],
+      lateNow,
+    );
+    // The same standard applies to intervals actually covered by the span.
+    const missingCoveredAmount = getOutlookSummary(
+      [
+        point(19),
+        point(20, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: null,
+        }),
+      ],
+      lateNow,
+    );
+    const missingCoveredProbability = getOutlookSummary(
+      [
+        point(19),
+        point(20, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0,
+        }),
+      ],
+      lateNow,
+    );
+
+    expect(missingFirstAmount).toBe(expected);
+    expect(missingFirstProbability).toBe(expected);
+    expect(missingCoveredAmount).toBe(expected);
+    expect(missingCoveredProbability).toBe(expected);
   });
 
   it('keeps a dry claim when only the contextual first interval has a supported low nonzero probability', () => {

@@ -277,6 +277,40 @@ describe('HourlyForecast', () => {
     expect(rows[1]).not.toHaveTextContent('16:00');
   });
 
+  it('stays compact at three missing entries instead of enumerating or sounding like one interval', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_17_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(
+      'Brak 3 wpisów godzinowych (14:00–16:00)',
+    );
+    expect(rows[1]).toHaveClass('forecast-gap');
+    expect(rows[1]).not.toHaveTextContent('15:00');
+    expect(rows[1]).not.toHaveTextContent('Brak prognozy na');
+  });
+
+  it('qualifies a two-entry gap across the spring daylight-saving jump', () => {
+    // 2026-03-29: 02:00 CET jumps to 03:00 CEST, so the two missing entries
+    // read 01:00 (czas zimowy) and 03:00 (czas letni).
+    const beforeGap = Date.UTC(2026, 2, 28, 23, 0) / 1000;
+    const afterGap = Date.UTC(2026, 2, 29, 2, 0) / 1000;
+
+    renderForecast([point(beforeGap), point(afterGap)], {
+      nowMs: Date.UTC(2026, 2, 28, 22, 30),
+    });
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(
+      'Brak 2 wpisów godzinowych (01:00 (czas zimowy), 03:00 (czas letni))',
+    );
+    expect(rows[1]).not.toHaveTextContent('01:00–03:00');
+  });
+
   it('qualifies repeated autumn hours in a two-entry gap', () => {
     const firstRepeatedHour = Date.UTC(2026, 9, 25, 0, 0) / 1000;
     const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;

@@ -367,4 +367,32 @@ describe('App', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent('Open-Meteo');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   });
+
+  it('explains the outlook and gap markers without promising summary completeness', async () => {
+    stubFetch(async () => createResponse(weatherPayload()));
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const section = screen
+      .getByRole('heading', { name: 'Jak czytać prognozę?' })
+      .closest('section');
+    expect(section).not.toBeNull();
+
+    // Instant values, preceding-hour values and the probability definition
+    // keep their precise scopes.
+    expect(section).toHaveTextContent('prędkość wiatru dotyczą podanej godziny');
+    expect(section).toHaveTextContent('czyli godziny poprzedzającej podaną godzinę');
+    expect(section).toHaveTextContent('spadnie ponad 0,1 mm');
+    expect(section).toHaveTextContent('nie jest intensywnością ani gwarancją');
+
+    // The outlook names selected changes and defers precipitation detail to
+    // the hourly rows instead of claiming to cover every interval.
+    expect(section).toHaveTextContent('wskazuje wybrane zmiany pogody');
+    expect(section).toHaveTextContent(
+      'Szczegółowe informacje o opadach znajdziesz w prognozie godzinowej.',
+    );
+    expect(section).toHaveTextContent('brakujące wpisy godzinowe');
+    expect(section).not.toHaveTextContent('nie pomija');
+  });
 });
