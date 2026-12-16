@@ -1,7 +1,7 @@
 import { isSupportedWeatherCode } from './conditions';
 import { isUsefulHourlyForecast } from './forecast';
 import { isPlausibleWeatherLocation } from './location';
-import type { HourlyForecast, PrecipitationReading, WeatherSnapshot } from './types';
+import type { HourlyForecast, WeatherSnapshot } from './types';
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
 const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
@@ -39,17 +39,23 @@ function hasUnit(units: Record<string, unknown>, variable: string, unit: string)
   return units[variable] === unit;
 }
 
-function parsePrecipitation(
+function parsePrecipitationMillimetres(
   current: Record<string, unknown>,
   units: Record<string, unknown>,
-): PrecipitationReading | null {
+): number | null {
   const amount = current.precipitation;
-  const interval = current.interval;
+  return hasUnit(units, 'precipitation', 'mm') && isNonNegativeNumber(amount)
+    ? amount
+    : null;
+}
 
+function parseReportingIntervalSeconds(
+  current: Record<string, unknown>,
+  units: Record<string, unknown>,
+): number | null {
+  const interval = current.interval;
   if (
-    !hasUnit(units, 'precipitation', 'mm') ||
     !hasUnit(units, 'interval', 'seconds') ||
-    !isNonNegativeNumber(amount) ||
     typeof interval !== 'number' ||
     !Number.isSafeInteger(interval) ||
     interval <= 0 ||
@@ -58,7 +64,7 @@ function parsePrecipitation(
     return null;
   }
 
-  return { millimetres: amount, intervalSeconds: interval };
+  return interval;
 }
 
 function readHourlyVariable<T>(
@@ -280,7 +286,8 @@ export function parseWeatherResponse(
       temperatureCelsius: temperature,
       observedAtUnixSeconds: timestamp,
       apparentTemperatureCelsius,
-      precipitation: parsePrecipitation(current, units),
+      precipitationMillimetres: parsePrecipitationMillimetres(current, units),
+      reportingIntervalSeconds: parseReportingIntervalSeconds(current, units),
       windSpeedKmh,
       weatherCode,
       isDay,

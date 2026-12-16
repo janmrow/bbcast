@@ -61,7 +61,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(feedbackText()).toBe('');
     expect(liveText()).toBe('');
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('confirms an identical refresh neutrally without claiming the timestamp or freshness changed', async () => {
@@ -83,7 +83,7 @@ describe('manual refresh feedback', () => {
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(liveText()).toBe('Sprawdzono dane.');
     expect(observedBefore).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -113,7 +113,7 @@ describe('manual refresh feedback', () => {
       await screen.findByText('Pobrano nowszy odczyt.', { selector: '.refresh-feedback' }),
     ).toBeInTheDocument();
     expect(await screen.findByText('15 stycznia 2026, 12:33')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(liveText()).toBe('Pobrano nowszy odczyt.');
   });
 
@@ -142,7 +142,7 @@ describe('manual refresh feedback', () => {
     expect(firstRow).toHaveTextContent(/Szansa opadów:\s*70\s*%/);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('updates visible current and forecast values with an unchanged source timestamp and reports a neutral check', async () => {
@@ -198,7 +198,7 @@ describe('manual refresh feedback', () => {
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
@@ -286,7 +286,7 @@ describe('manual refresh feedback', () => {
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('clears prior feedback while checking and after a failed refresh, then reports the retry outcome', async () => {
@@ -354,7 +354,7 @@ describe('manual refresh feedback', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('keeps freshness separate from a successful check that returned the same stale reading', async () => {
@@ -372,7 +372,7 @@ describe('manual refresh feedback', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
@@ -384,7 +384,7 @@ describe('manual refresh feedback', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();

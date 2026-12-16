@@ -200,7 +200,7 @@ describe('the appearance preference in the running app', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
   });
 

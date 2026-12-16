@@ -107,7 +107,7 @@ describe('forecast integration with the weather snapshot', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(
       screen.getByRole('heading', { name: 'Godzina po godzinie' }),
     ).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe('forecast integration with the weather snapshot', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'W najbliższych godzinach' })).not.toBeInTheDocument();
   });
@@ -290,7 +290,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(rowTime(screen.getByRole('listitem'))).toBe('15:00');
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.queryByText(/Prognoza nie została odświeżona/)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const freshRows = await screen.findAllByRole('listitem');
     expect(freshRows).toHaveLength(2);
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(
       screen.queryByText(/Prognoza nie została odświeżona/),
     ).not.toBeInTheDocument();
@@ -408,7 +408,7 @@ describe('forecast integration with the weather snapshot', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(
       screen.queryByText(/Prognoza nie została odświeżona/),

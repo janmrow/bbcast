@@ -1,9 +1,10 @@
 import { WeatherIcon } from './WeatherIcon';
 import {
-  conditionDescribesPrecedingHour,
+  conditionDescribesPrecedingPeriod,
   getWeatherCondition,
 } from './weather/conditions';
 import {
+  buildUpcomingForecastTimeline,
   getPrecedingHourRange,
   isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
@@ -12,6 +13,7 @@ import {
   formatHourlyDayMarker,
   formatHourlyTime,
   formatHourlyTimeRange,
+  formatHourlyTimeWithZoneQualifier,
   formatMeasurementValue,
   getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
@@ -95,6 +97,7 @@ function PrecedingHourLabel({
 
 export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
   const upcoming = selectUpcomingHourlyForecast(hourly, nowMs);
+  const timeline = buildUpcomingForecastTimeline(upcoming);
   let previousDayMarker: string | null = null;
 
   return (
@@ -113,7 +116,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
       ) : (
         <>
           <p className="forecast-caption" aria-hidden="true">
-            Opady i porywy dotyczą godziny poprzedzającej.
+            Szansa i suma opadów oraz porywy dotyczą podanego przedziału.
           </p>
 
           <div className="forecast-head forecast-head--groups" aria-hidden="true">
@@ -121,7 +124,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
               O wskazanej godzinie
             </span>
             <span className="forecast-head-group forecast-head-group--interval">
-              W poprzedzającej godzinie
+              W podanym przedziale
             </span>
           </div>
 
@@ -138,8 +141,8 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
           </div>
 
           <p className="visually-hidden" id="forecast-scopes">
-            Wartości przy podanej godzinie dotyczą tej chwili. Szansa opadów,
-            suma opadów i porywy dotyczą godziny poprzedzającej.
+            Wartości przy podanej godzinie dotyczą tej chwili. Szansa i suma
+            opadów oraz porywy dotyczą podanego przedziału.
           </p>
 
           <ol
@@ -147,7 +150,26 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
             role="list"
             aria-describedby="forecast-scopes"
           >
-            {upcoming.map((point) => {
+            {timeline.map((entry) => {
+              if (entry.kind === 'gap') {
+                const gapLabel =
+                  entry.startUnixSeconds === entry.endUnixSeconds
+                    ? formatHourlyTimeWithZoneQualifier(entry.startUnixSeconds)
+                    : formatHourlyTimeRange(
+                        entry.startUnixSeconds,
+                        entry.endUnixSeconds,
+                      );
+                return (
+                  <li
+                    className="forecast-gap"
+                    key={`gap-${entry.startUnixSeconds}-${entry.endUnixSeconds}`}
+                  >
+                    Brak prognozy na {gapLabel}
+                  </li>
+                );
+              }
+
+              const point = entry.point;
               const timeLabel = formatHourlyTime(point.atUnixSeconds);
               const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
               const showDayMarker = dayMarker !== null && dayMarker !== previousDayMarker;
@@ -157,7 +179,7 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
               const condition = getWeatherCondition(point.weatherCode);
               const timeZoneNote =
                 getHourlyTimeZoneQualifier(point.atUnixSeconds) ?? '';
-              const conditionPrecedingHour = conditionDescribesPrecedingHour(
+              const conditionPrecedingHour = conditionDescribesPrecedingPeriod(
                 point.weatherCode,
               );
               const conditionRange = conditionPrecedingHour

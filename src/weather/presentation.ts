@@ -54,7 +54,8 @@ export function getWeatherPresentation({
   const hasUnavailableSupplementary =
     reading !== null &&
     (reading.apparentTemperatureCelsius === null ||
-      reading.precipitation === null ||
+      reading.precipitationMillimetres === null ||
+      reading.reportingIntervalSeconds === null ||
       reading.windSpeedKmh === null ||
       reading.weatherCode === null);
 
@@ -70,13 +71,13 @@ export function getWeatherPresentation({
       statusTone = 'error';
     }
   } else if (stale) {
-    statusText = 'Nieaktualne (ponad 30 min)';
+    statusText = 'Nieaktualny odczyt (ponad 30 min)';
     statusTone = 'stale';
   } else if (hasUnavailableSupplementary) {
-    statusText = 'Część danych jest niedostępna';
+    statusText = 'Część odczytu jest niedostępna';
     statusTone = 'partial';
   } else {
-    statusText = 'Aktualne';
+    statusText = 'Aktualny odczyt';
     statusTone = 'fresh';
   }
 

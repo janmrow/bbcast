@@ -34,7 +34,7 @@ describe('freshness from the source timestamp', () => {
     await flushFakeTimerWork();
 
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     act(() => {
@@ -42,7 +42,7 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -60,14 +60,14 @@ describe('freshness from the source timestamp', () => {
     await flushFakeTimerWork();
 
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
 
     act(() => {
       vi.advanceTimersByTime(1);
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -98,7 +98,7 @@ describe('freshness from the source timestamp', () => {
 
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
   });
 
@@ -107,7 +107,7 @@ describe('freshness from the source timestamp', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
 
     vi.setSystemTime(NOW_MS + THIRTY_MINUTES_MS + 60_000);
     act(() => {
@@ -115,7 +115,7 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -129,7 +129,7 @@ describe('freshness from the source timestamp', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
   });
 
@@ -152,7 +152,7 @@ describe('freshness from the source timestamp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('2,4')).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(await screen.findByText('3,2')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('reports the freshness of the reading a successful refresh actually received', async () => {
@@ -182,14 +182,14 @@ describe('freshness from the source timestamp', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('3,2')).toBeInTheDocument();
     expect(screen.getByText(STALE_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).not.toHaveTextContent('Odświeżanie');
     expect(screen.getAllByRole('status')).toHaveLength(1);
@@ -214,7 +214,7 @@ describe('freshness from the source timestamp', () => {
     render(<App />);
     await flushFakeTimerWork();
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
@@ -223,7 +223,7 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
@@ -235,7 +235,7 @@ describe('freshness from the source timestamp', () => {
     });
 
     expect(screen.getByText('2,8')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 });
 
@@ -328,7 +328,7 @@ describe('Retry-After cooldown', () => {
     expect(alert).toHaveTextContent('Open-Meteo ogranicza liczbę zapytań');
     expect(alert).toHaveTextContent('Możesz spróbować ponownie po godz. 12:36:00.');
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
 
     const coolingButton = screen.getByRole('button', { name: 'Odśwież' });

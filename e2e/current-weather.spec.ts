@@ -28,9 +28,9 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
   await expect(measurement(page, 'Opady')).toHaveText(/^0,2\s*mm\s*Z 15 min przed odczytem$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
-  await expect(page.getByText('Odczyt z', { exact: true })).toBeVisible();
+  await expect(page.getByText('Stan na', { exact: true })).toBeVisible();
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(page.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute(
     'href',
     'https://open-meteo.com/',
@@ -61,7 +61,7 @@ test('transitions from loading to a valid result', async ({ page }) => {
   releaseRequest?.();
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
 });
 
 test('recovers from an error through manual retry', async ({ page }) => {
@@ -82,7 +82,7 @@ test('recovers from an error through manual retry', async ({ page }) => {
 
   await expect(page.getByText('-5,2', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   expect(mock.requests()).toBe(2);
 });
 
@@ -116,13 +116,13 @@ test('marks data stale as time passes and never polls the provider', async ({ pa
   const mock = await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
 
   await page.goto('/bbcast/');
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   expect(mock.requests()).toBe(1);
 
   await page.clock.fastForward(26 * 60 * 1000);
 
   await expect(page.getByRole('status')).toHaveText(
-    'Nieaktualne (ponad 30 min)',
+    'Nieaktualny odczyt (ponad 30 min)',
   );
   expect(mock.requests()).toBe(1);
 });
@@ -249,7 +249,7 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await expect(busyButton).toHaveJSProperty('disabled', false);
   await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
   await expect(busyButton).toHaveAttribute('aria-busy', 'true');
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect.poll(() => mock.requests()).toBe(2);
 
   await page.keyboard.press('Enter');
@@ -258,7 +258,7 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
 
   releaseRequests.shift()?.();
 
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(refreshButton).toBeFocused();
   await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(refreshButton).not.toHaveAttribute('aria-busy', 'true');
@@ -276,7 +276,7 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
 
   releaseRequests.shift()?.();
 
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(refreshButton).toBeFocused();
   expect(mock.requests()).toBe(3);
 });
@@ -312,7 +312,7 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
   await page.keyboard.press('Enter');
 
   await expect(page.getByText('3,1', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Odśwież' })).not.toHaveAttribute(
     'aria-disabled',
@@ -350,7 +350,7 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
 
   releaseRequest?.();
 
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(openMeteoLink).toBeFocused();
   await expect(page.getByRole('button', { name: 'Odśwież' })).not.toBeFocused();
   expect(mock.requests()).toBe(2);

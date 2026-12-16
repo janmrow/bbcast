@@ -1,4 +1,4 @@
-import { conditionDescribesPrecedingHour } from './conditions';
+import { conditionDescribesPrecedingPeriod } from './conditions';
 import {
   getPrecedingHourRange,
   HOURLY_INTERVAL_SECONDS,
@@ -247,21 +247,14 @@ function buildPrecipitationStatement(
   );
 }
 
-function hasPlausibleGust(point: HourlyForecast): boolean {
-  return (
-    point.windGustsKmh !== null &&
-    (point.windSpeedKmh === null || point.windGustsKmh >= point.windSpeedKmh)
-  );
-}
-
 function buildWindStatement(
   upcoming: readonly HourlyForecast[],
   nowMs: number,
 ): string | null {
   const gustCandidates = upcoming.filter(
     (point) =>
-      hasPlausibleGust(point) &&
-      isAtLeast(point.windGustsKmh!, OUTLOOK_GUST_KMH),
+      point.windGustsKmh !== null &&
+      isAtLeast(point.windGustsKmh, OUTLOOK_GUST_KMH),
   );
   const gustPeak = selectIntervalPeak(
     gustCandidates,
@@ -405,16 +398,23 @@ function buildStableStatement(
   // The named span runs between the first and last point instants. Dry
   // evidence for that span comes from the preceding-hour intervals of the
   // later contiguous points, which tile it exactly; the first point's earlier
-  // interval lies outside the claim and is never silently bridged.
+  // interval lies outside the claim and is never silently bridged. When that
+  // first interval is still partly elapsed, a dry or low-chance clause about
+  // the later span would be reassuring about the whole outlook, so it is only
+  // shown when the ongoing interval meets the same dry-evidence standard.
+  const supportsDryEvidence = (point: HourlyForecast): boolean =>
+    point.precipitationProbabilityPercent !== null &&
+    point.precipitationMillimetres !== null &&
+    point.precipitationMillimetres === 0 &&
+    isAtMost(point.precipitationProbabilityPercent, OUTLOOK_DRY_PROBABILITY_PERCENT) &&
+    !conditionDescribesPrecedingPeriod(point.weatherCode);
+
+  const upcomingOngoingContext =
+    !isPrecedingHourPartiallyElapsed(upcoming[0].atUnixSeconds, nowMs) ||
+    supportsDryEvidence(upcoming[0]);
   const intervalPoints = upcoming.slice(1);
-  const precipitationSupported = intervalPoints.every(
-    (point) =>
-      point.precipitationProbabilityPercent !== null &&
-      point.precipitationMillimetres !== null &&
-      point.precipitationMillimetres === 0 &&
-      isAtMost(point.precipitationProbabilityPercent, OUTLOOK_DRY_PROBABILITY_PERCENT) &&
-      !conditionDescribesPrecedingHour(point.weatherCode),
-  );
+  const precipitationSupported =
+    upcomingOngoingContext && intervalPoints.every(supportsDryEvidence);
   const definitelyDry =
     precipitationSupported &&
     intervalPoints.every(
@@ -435,7 +435,6 @@ function buildStableStatement(
   const windStable =
     valuesComplete(windSpeeds) &&
     valuesComplete(windGusts) &&
-    windSpeeds.every((speed, index) => windGusts[index] >= speed) &&
     !isAtLeast(Math.max(...windSpeeds), OUTLOOK_WIND_KMH) &&
     !isAtLeast(Math.max(...windGusts), OUTLOOK_GUST_KMH) &&
     isAtMost(

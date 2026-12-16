@@ -9,7 +9,8 @@ const READING: WeatherReading = {
   temperatureCelsius: 2.4,
   observedAtUnixSeconds: OBSERVED_UNIX_SECONDS,
   apparentTemperatureCelsius: -1.2,
-  precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+  precipitationMillimetres: 0.2,
+  reportingIntervalSeconds: 900,
   windSpeedKmh: 12.6,
   weatherCode: 61,
   isDay: true,
@@ -17,7 +18,8 @@ const READING: WeatherReading = {
 const PARTIAL_READING: WeatherReading = {
   ...READING,
   apparentTemperatureCelsius: null,
-  precipitation: null,
+  precipitationMillimetres: null,
+  reportingIntervalSeconds: null,
   windSpeedKmh: null,
   weatherCode: null,
 };
@@ -70,7 +72,7 @@ describe('getWeatherPresentation', () => {
       isUnavailable: false,
       isUnavailableState: false,
       retryNote: null,
-      statusText: 'Aktualne',
+      statusText: 'Aktualny odczyt',
       statusTone: 'fresh',
       failureMessage: null,
     });
@@ -78,7 +80,7 @@ describe('getWeatherPresentation', () => {
 
   it('describes a fresh partial reading', () => {
     expect(present({ reading: PARTIAL_READING })).toMatchObject({
-      statusText: 'Część danych jest niedostępna',
+      statusText: 'Część odczytu jest niedostępna',
       statusTone: 'partial',
     });
   });
@@ -88,7 +90,7 @@ describe('getWeatherPresentation', () => {
 
     expect(present({ now: observedMs + THIRTY_MINUTES_MS }).statusTone).toBe('fresh');
     expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1 })).toMatchObject({
-      statusText: 'Nieaktualne (ponad 30 min)',
+      statusText: 'Nieaktualny odczyt (ponad 30 min)',
       statusTone: 'stale',
     });
   });
@@ -98,14 +100,14 @@ describe('getWeatherPresentation', () => {
 
     expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1, isBusy: true })).toMatchObject({
       isUnavailable: true,
-      statusText: 'Nieaktualne (ponad 30 min)',
+      statusText: 'Nieaktualny odczyt (ponad 30 min)',
       statusTone: 'stale',
     });
   });
 
   it.each([
-    ['complete', READING, 'Aktualne', 'fresh'],
-    ['partial', PARTIAL_READING, 'Część danych jest niedostępna', 'partial'],
+    ['complete', READING, 'Aktualny odczyt', 'fresh'],
+    ['partial', PARTIAL_READING, 'Część odczytu jest niedostępna', 'partial'],
   ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
     'keeps the %s freshness text and tone while refreshing',
     (_label, reading, expectedStatus, expectedTone) => {
@@ -129,7 +131,7 @@ describe('getWeatherPresentation', () => {
   it('mutes a fresh retained reading after a failed refresh', () => {
     expect(present({ failure: { kind: 'network' } })).toMatchObject({
       isUnavailable: false,
-      statusText: 'Aktualne',
+      statusText: 'Aktualny odczyt',
       statusTone: 'muted',
       failureMessage:
         'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.',
@@ -137,12 +139,12 @@ describe('getWeatherPresentation', () => {
   });
 
   it.each([
-    ['partial', PARTIAL_READING, 'partial', 'Część danych jest niedostępna'],
+    ['partial', PARTIAL_READING, 'partial', 'Część odczytu jest niedostępna'],
     [
       'stale',
       READING,
       'stale',
-      'Nieaktualne (ponad 30 min)',
+      'Nieaktualny odczyt (ponad 30 min)',
     ],
   ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
     'keeps the %s status tone after a failed refresh',
@@ -179,7 +181,7 @@ describe('getWeatherPresentation', () => {
       isUnavailable: true,
       isUnavailableState: false,
       retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
-      statusText: 'Aktualne',
+      statusText: 'Aktualny odczyt',
       statusTone: 'muted',
       failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
     });

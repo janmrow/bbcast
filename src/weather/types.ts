@@ -1,13 +1,11 @@
-export interface PrecipitationReading {
-  millimetres: number;
-  intervalSeconds: number;
-}
-
 export interface WeatherReading {
   temperatureCelsius: number;
   observedAtUnixSeconds: number;
   apparentTemperatureCelsius: number | null;
-  precipitation: PrecipitationReading | null;
+  /** Backward-looking precipitation sum; independent of the reporting window. */
+  precipitationMillimetres: number | null;
+  /** Provider reporting window in seconds for backward-looking accumulations. */
+  reportingIntervalSeconds: number | null;
   windSpeedKmh: number | null;
   weatherCode: number | null;
   isDay: boolean | null;

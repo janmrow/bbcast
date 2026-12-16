@@ -438,8 +438,24 @@ main {
   text-wrap: pretty;
 }
 
-.condition > span {
+.condition-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
   min-width: 0;
+}
+
+.condition-label {
+  min-width: 0;
+}
+
+.condition-scope {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-regular);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .condition--unavailable {
@@ -613,6 +629,7 @@ main {
   color: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.4;
+  text-wrap: balance;
 }
 
 .observed time {
@@ -828,8 +845,18 @@ main {
   padding-block: 0.5625rem;
 }
 
-.forecast-row + .forecast-row {
+.forecast-row + .forecast-row,
+.forecast-row + .forecast-gap,
+.forecast-gap + .forecast-row {
   border-top: 1px solid var(--line);
+}
+
+.forecast-gap {
+  padding-block: 0.5625rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.4;
 }
 
 .forecast-time {

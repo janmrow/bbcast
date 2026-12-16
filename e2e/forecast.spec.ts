@@ -219,7 +219,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   // The current overview stays the primary reading of the same snapshot.
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
 
   // The outlook is discoverable in the current overview and summarizes the
   // same peak probability visible in the rows below.
@@ -233,7 +233,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
     page.getByRole('heading', { level: 2, name: 'Godzina po godzinie' }),
   ).toBeVisible();
   await expect(
-    page.getByText('W poprzedzającej godzinie', { exact: true }),
+    page.getByText('W podanym przedziale', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText('O wskazanej godzinie', { exact: true }),
@@ -421,7 +421,7 @@ test('keeps a valid current reading with a scoped message when the forecast is u
   await page.goto('/bbcast/');
 
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Aktualne');
+  await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
   await expect(
     page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
   ).toBeVisible();

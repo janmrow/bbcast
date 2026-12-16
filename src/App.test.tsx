@@ -37,7 +37,7 @@ describe('App', () => {
     expectMainTemperature('2,4');
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('heading', { level: 1, name: 'BBcast' })).toBeInTheDocument();
     expect(screen.getByText('Bielsko-Biała', { exact: true })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('App', () => {
     expectMeasurement('Wiatr', /^0\s*km\/h$/);
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
     expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('keeps a valid core visible when every supplementary value is unavailable', async () => {
@@ -131,7 +131,7 @@ describe('App', () => {
     expectMeasurement('Opady', /^Brak danych$/);
     expectMeasurement('Wiatr', /^Brak danych$/);
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
-    expect(screen.getByRole('status')).toHaveTextContent('Część danych jest niedostępna');
+    expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('App', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true');
     expect(icon?.childElementCount).toBeGreaterThan(0);
     expect(screen.queryByText('Bezchmurnie')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
   it('shows no condition icon or clear-sky wording when the weather code is unavailable', async () => {
@@ -211,7 +211,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualne');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

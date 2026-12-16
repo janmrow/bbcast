@@ -111,10 +111,9 @@ describe('HourlyForecast', () => {
     ]);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Godzina po godzinie' })).toBeInTheDocument();
-    expect(screen.getByText('Opady i porywy dotyczą godziny poprzedzającej.')).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
+    expect(
+      screen.getByText('Szansa i suma opadów oraz porywy dotyczą podanego przedziału.'),
+    ).toHaveAttribute('aria-hidden', 'true');
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(6);
     expect(rowTime(rows[0])).toBe('13:00');
@@ -226,6 +225,39 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(1);
     expect(rowRange(rows[0])).toHaveTextContent('13:00–14:00');
+  });
+
+  it('marks internal missing periods without hiding surrounding forecast rows', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW, { weatherCode: 61, precipitationProbabilityPercent: 40 }),
+      point(HOUR_15_WARSAW),
+      point(HOUR_16_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows.map((row) => row.querySelector('.forecast-time time')?.textContent)).toEqual([
+      '13:00',
+      undefined,
+      '15:00',
+      '16:00',
+    ]);
+    expect(rows[1]).toHaveClass('forecast-gap');
+    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00');
+    expect(rowRange(rows[2])).toHaveTextContent('14:00–15:00');
+    expect(rows[2]).not.toHaveTextContent('Brak prognozy');
+  });
+
+  it('collapses several missing hours into one restrained gap marker', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_16_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00–15:00');
+    expect(rows[1]).toHaveClass('forecast-gap');
   });
 
   it('shows a scoped unavailable message when forecast data is absent', () => {

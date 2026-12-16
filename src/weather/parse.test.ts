@@ -19,7 +19,8 @@ const COMPLETE_READING: WeatherReading = {
   temperatureCelsius: 2.4,
   observedAtUnixSeconds: OBSERVED_SECONDS,
   apparentTemperatureCelsius: -1.2,
-  precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+  precipitationMillimetres: 0.2,
+  reportingIntervalSeconds: 900,
   windSpeedKmh: 12.6,
   weatherCode: 61,
   isDay: true,
@@ -217,7 +218,8 @@ describe('supplementary values are independent', () => {
       expect(result).toMatchObject({
         temperatureCelsius: 2.4,
         apparentTemperatureCelsius: null,
-        precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+        precipitationMillimetres: 0.2,
+        reportingIntervalSeconds: 900,
         windSpeedKmh: 12.6,
         weatherCode: 61,
         isDay: true,
@@ -259,7 +261,8 @@ describe('supplementary values are independent', () => {
       expect(result).toMatchObject({
         temperatureCelsius: 2.4,
         apparentTemperatureCelsius: -1.2,
-        precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+        precipitationMillimetres: 0.2,
+        reportingIntervalSeconds: 900,
         windSpeedKmh: null,
         weatherCode: 61,
         isDay: true,
@@ -293,7 +296,7 @@ describe('supplementary values are independent', () => {
   ];
 
   it.each(intervalCases)(
-    'treats %s reporting interval as %s and keeps the core valid',
+    'treats %s reporting interval as %s and keeps the core and amount valid',
     (_label, interval, available) => {
       const result = parse({ current: { interval } });
 
@@ -302,11 +305,8 @@ describe('supplementary values are independent', () => {
       expect(result.windSpeedKmh).toBe(12.6);
       expect(result.weatherCode).toBe(61);
       expect(result.isDay).toBe(true);
-      if (available) {
-        expect(result.precipitation).toEqual({ millimetres: 0.2, intervalSeconds: interval });
-      } else {
-        expect(result.precipitation).toBeNull();
-      }
+      expect(result.precipitationMillimetres).toBe(0.2);
+      expect(result.reportingIntervalSeconds).toBe(available ? interval : null);
     },
   );
 
@@ -315,11 +315,12 @@ describe('supplementary values are independent', () => {
     ['undefined interval', { current: { interval: undefined } }],
     ['null interval', { current: { interval: null } }],
   ] as ReadonlyArray<[string, WeatherPayloadOptions]>)(
-    'marks precipitation unavailable for a %s without hiding siblings',
+    'marks reporting interval unavailable for a %s without hiding precipitation or siblings',
     (_label, options) => {
       const result = parse(options);
 
-      expect(result.precipitation).toBeNull();
+      expect(result.reportingIntervalSeconds).toBeNull();
+      expect(result.precipitationMillimetres).toBe(0.2);
       expect(result.temperatureCelsius).toBe(2.4);
       expect(result.apparentTemperatureCelsius).toBe(-1.2);
       expect(result.windSpeedKmh).toBe(12.6);
@@ -335,11 +336,12 @@ describe('supplementary values are independent', () => {
     ['a milliseconds unit', { currentUnits: { interval: 'milliseconds' } }],
     ['an empty unit', { currentUnits: { interval: '' } }],
   ] as ReadonlyArray<[string, WeatherPayloadOptions]>)(
-    'marks precipitation unavailable for %s',
+    'marks reporting interval unavailable for %s without hiding the valid amount',
     (_label, options) => {
       const result = parse(options);
 
-      expect(result.precipitation).toBeNull();
+      expect(result.reportingIntervalSeconds).toBeNull();
+      expect(result.precipitationMillimetres).toBe(0.2);
       expect(result.temperatureCelsius).toBe(2.4);
       expect(result.apparentTemperatureCelsius).toBe(-1.2);
       expect(result.windSpeedKmh).toBe(12.6);
@@ -358,14 +360,15 @@ describe('supplementary values are independent', () => {
   ];
 
   it.each(invalidPrecipitationCases)(
-    'marks %s precipitation unavailable without hiding the core or siblings',
+    'marks %s precipitation unavailable without hiding the core, interval or siblings',
     (_label, options) => {
       const result = parse(options);
 
       expect(result).toMatchObject({
         temperatureCelsius: 2.4,
         apparentTemperatureCelsius: -1.2,
-        precipitation: null,
+        precipitationMillimetres: null,
+        reportingIntervalSeconds: 900,
         windSpeedKmh: 12.6,
         weatherCode: 61,
         isDay: true,
@@ -373,13 +376,14 @@ describe('supplementary values are independent', () => {
     },
   );
 
-  it('marks precipitation unavailable for an unexpected unit even at zero', () => {
+  it('marks precipitation unavailable for an unexpected unit even at zero while preserving the interval', () => {
     const result = parse({
       current: { precipitation: 0 },
       currentUnits: { precipitation: 'inch' },
     });
 
-    expect(result.precipitation).toBeNull();
+    expect(result.precipitationMillimetres).toBeNull();
+    expect(result.reportingIntervalSeconds).toBe(900);
     expect(result.temperatureCelsius).toBe(2.4);
     expect(result.windSpeedKmh).toBe(12.6);
   });
@@ -392,13 +396,15 @@ describe('supplementary values are independent', () => {
         expect(result.weatherCode, `code ${code}`).toBe(code);
         expect(result.temperatureCelsius).toBe(2.4);
         expect(result.apparentTemperatureCelsius).toBe(-1.2);
-        expect(result.precipitation).not.toBeNull();
+        expect(result.precipitationMillimetres).toBe(0.2);
+        expect(result.reportingIntervalSeconds).toBe(900);
         expect(result.windSpeedKmh).toBe(12.6);
       } else {
         expect(result.weatherCode, `code ${code}`).toBeNull();
         expect(result.temperatureCelsius).toBe(2.4);
         expect(result.apparentTemperatureCelsius).toBe(-1.2);
-        expect(result.precipitation).not.toBeNull();
+        expect(result.precipitationMillimetres).toBe(0.2);
+        expect(result.reportingIntervalSeconds).toBe(900);
         expect(result.windSpeedKmh).toBe(12.6);
       }
     }
@@ -422,7 +428,8 @@ describe('supplementary values are independent', () => {
       expect(result).toMatchObject({
         temperatureCelsius: 2.4,
         apparentTemperatureCelsius: -1.2,
-        precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+        precipitationMillimetres: 0.2,
+        reportingIntervalSeconds: 900,
         windSpeedKmh: 12.6,
         weatherCode: null,
         isDay: true,
@@ -473,7 +480,8 @@ describe('supplementary values are independent', () => {
       expect(result).toMatchObject({
         temperatureCelsius: 2.4,
         apparentTemperatureCelsius: -1.2,
-        precipitation: { millimetres: 0.2, intervalSeconds: 900 },
+        precipitationMillimetres: 0.2,
+        reportingIntervalSeconds: 900,
         windSpeedKmh: 12.6,
         weatherCode: 61,
         isDay: null,
@@ -496,7 +504,8 @@ describe('supplementary values are independent', () => {
       temperatureCelsius: 2.4,
       observedAtUnixSeconds: OBSERVED_SECONDS,
       apparentTemperatureCelsius: 0,
-      precipitation: { millimetres: 0, intervalSeconds: 900 },
+      precipitationMillimetres: 0,
+      reportingIntervalSeconds: 900,
       windSpeedKmh: 0,
       weatherCode: 0,
       isDay: false,
@@ -508,6 +517,7 @@ describe('supplementary values are independent', () => {
       current: {
         apparent_temperature: null,
         precipitation: null,
+        interval: null,
         wind_speed_10m: -1,
         weather_code: 4,
         is_day: 3,
@@ -524,7 +534,8 @@ describe('supplementary values are independent', () => {
       temperatureCelsius: 2.4,
       observedAtUnixSeconds: OBSERVED_SECONDS,
       apparentTemperatureCelsius: null,
-      precipitation: null,
+      precipitationMillimetres: null,
+      reportingIntervalSeconds: null,
       windSpeedKmh: null,
       weatherCode: null,
       isDay: null,

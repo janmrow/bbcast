@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { parseWeatherResponse } from './parse';
-import { isPrecedingHourPartiallyElapsed, selectUpcomingHourlyForecast } from './forecast';
+import {
+  buildUpcomingForecastTimeline,
+  isPrecedingHourPartiallyElapsed,
+  selectUpcomingHourlyForecast,
+} from './forecast';
 import type { HourlyForecast } from './types';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -768,6 +772,84 @@ describe('selectUpcomingHourlyForecast', () => {
     expect(
       selectUpcomingHourlyForecast(hourly, NOW_MS).map((item) => item.atUnixSeconds),
     ).toEqual([HOUR_13_WARSAW + 3600, HOUR_13_WARSAW + 7200]);
+  });
+});
+
+describe('buildUpcomingForecastTimeline', () => {
+  const point = (atUnixSeconds: number): HourlyForecast => ({
+    atUnixSeconds,
+    temperatureCelsius: 1,
+    apparentTemperatureCelsius: -1,
+    windSpeedKmh: 10,
+    precipitationProbabilityPercent: 20,
+    precipitationMillimetres: 0,
+    windGustsKmh: 18,
+    weatherCode: 3,
+    isDay: true,
+  });
+
+  it('leaves contiguous points unmarked, including across daylight-saving transitions', () => {
+    const springHour = Math.floor(Date.UTC(2026, 2, 29, 1, 0) / 1000);
+    const fallHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+
+    for (const start of [HOUR_13_WARSAW, springHour, fallHour]) {
+      const timeline = buildUpcomingForecastTimeline([
+        point(start),
+        point(start + 3600),
+        point(start + 7200),
+      ]);
+
+      expect(timeline.map((entry) => entry.kind)).toEqual([
+        'point',
+        'point',
+        'point',
+      ]);
+    }
+  });
+
+  it('marks single and multi-hour internal jumps with bounded absolute time ranges', () => {
+    const single = buildUpcomingForecastTimeline([
+      point(HOUR_13_WARSAW),
+      point(HOUR_13_WARSAW + 7200),
+    ]);
+    const multiple = buildUpcomingForecastTimeline([
+      point(HOUR_13_WARSAW),
+      point(HOUR_13_WARSAW + 10800),
+    ]);
+
+    expect(single).toEqual([
+      { kind: 'point', point: point(HOUR_13_WARSAW) },
+      {
+        kind: 'gap',
+        startUnixSeconds: HOUR_13_WARSAW + 3600,
+        endUnixSeconds: HOUR_13_WARSAW + 3600,
+      },
+      { kind: 'point', point: point(HOUR_13_WARSAW + 7200) },
+    ]);
+    expect(multiple[1]).toEqual({
+      kind: 'gap',
+      startUnixSeconds: HOUR_13_WARSAW + 3600,
+      endUnixSeconds: HOUR_13_WARSAW + 7200,
+    });
+  });
+
+  it('does not treat non-hour-aligned jumps or a single huge jump as multiple synthetic rows', () => {
+    const nonHourly = buildUpcomingForecastTimeline([
+      point(HOUR_13_WARSAW),
+      point(HOUR_13_WARSAW + 5400),
+    ]);
+    const huge = buildUpcomingForecastTimeline([
+      point(HOUR_13_WARSAW),
+      point(HOUR_13_WARSAW + 30 * 24 * 3600),
+    ]);
+
+    expect(nonHourly.map((entry) => entry.kind)).toEqual(['point', 'point']);
+    expect(huge).toHaveLength(3);
+    expect(huge[1]).toEqual({
+      kind: 'gap',
+      startUnixSeconds: HOUR_13_WARSAW + 3600,
+      endUnixSeconds: HOUR_13_WARSAW + 29 * 24 * 3600 + 23 * 3600,
+    });
   });
 });
 
