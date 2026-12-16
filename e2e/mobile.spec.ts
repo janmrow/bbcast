@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  captureRefreshButtonAppearance,
   captureRefreshLayout,
   expectAppearanceOptionsWithinViewport,
+  expectRefreshButtonAppearanceRestored,
   expectRefreshLayoutUnchanged,
   overflowingElements,
 } from './support/geometry';
@@ -155,6 +157,7 @@ test('keeps mobile geometry, scroll position and freshness stable during an iden
   await page.evaluate(() => window.scrollTo(0, 200));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
   const before = await captureRefreshLayout(page);
+  const beforeAppearance = await captureRefreshButtonAppearance(page);
 
   const refreshButton = page.getByRole('button', { name: 'Odśwież' });
   await refreshButton.tap();
@@ -162,6 +165,7 @@ test('keeps mobile geometry, scroll position and freshness stable during an iden
   await expect(refreshButton).toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => mock.requests()).toBe(2);
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(
     page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' }),
@@ -175,6 +179,7 @@ test('keeps mobile geometry, scroll position and freshness stable during an iden
   await expect(refreshButton).not.toHaveAttribute('aria-busy', 'true');
   await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Sprawdzono dane.',
   );
@@ -400,12 +405,14 @@ test('keeps the longest refresh outcome geometry stable at 320px with larger tex
   const refreshButton = page.getByRole('button', { name: 'Odśwież' });
   await refreshButton.scrollIntoViewIfNeeded();
   const before = await captureRefreshLayout(page);
+  const beforeAppearance = await captureRefreshButtonAppearance(page);
   await refreshButton.tap();
 
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Pobrano nowszy odczyt.',
   );
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   expect(mock.requests()).toBe(2);
   expect(await overflowingElements(page)).toEqual([]);
 

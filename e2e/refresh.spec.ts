@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
+  captureRefreshButtonAppearance,
   captureRefreshLayout,
+  expectRefreshButtonAppearanceRestored,
   expectRefreshLayoutUnchanged,
 } from './support/geometry';
 import {
@@ -70,6 +72,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
 
   expect(await iconAnimation()).toMatchObject({ iconName: 'none', dotName: 'none' });
   const before = await captureRefreshLayout(page);
+  const beforeAppearance = await captureRefreshButtonAppearance(page);
 
   await page.keyboard.press('Enter');
   await expect(refreshButton).toHaveAttribute('aria-disabled', 'true');
@@ -78,6 +81,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await expect.poll(() => mock.requests()).toBe(2);
 
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   await expect(refreshButton).toBeFocused();
   await expect(page.getByRole('status')).toHaveText('Aktualne');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' })).toHaveCount(1);
@@ -98,6 +102,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Odświeżanie danych…' })).toHaveCount(0);
   expectRefreshLayoutUnchanged(await captureRefreshLayout(page), before);
+  await expectRefreshButtonAppearanceRestored(page, beforeAppearance);
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Sprawdzono dane.',
   );

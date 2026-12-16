@@ -46,9 +46,12 @@ export interface RefreshLayoutSnapshot {
   scrollY: number;
   statusText: string;
   statusTone: string | null;
-  buttonBackground: string;
-  buttonColor: string;
-  buttonBorderColor: string;
+}
+
+export interface RefreshButtonAppearance {
+  background: string;
+  color: string;
+  borderColor: string;
 }
 
 export async function captureRefreshLayout(page: Page): Promise<RefreshLayoutSnapshot> {
@@ -66,7 +69,6 @@ export async function captureRefreshLayout(page: Page): Promise<RefreshLayoutSna
     if (button === null || status === null) {
       throw new Error('Missing refresh or status element.');
     }
-    const buttonStyle = getComputedStyle(button);
     return {
       button: box('.refresh'),
       observed: box('.observed'),
@@ -77,9 +79,19 @@ export async function captureRefreshLayout(page: Page): Promise<RefreshLayoutSna
       scrollY: window.scrollY,
       statusText: status.textContent?.trim() ?? '',
       statusTone: status.getAttribute('data-tone'),
-      buttonBackground: buttonStyle.backgroundColor,
-      buttonColor: buttonStyle.color,
-      buttonBorderColor: buttonStyle.borderColor,
+    };
+  });
+}
+
+export async function captureRefreshButtonAppearance(
+  page: Page,
+): Promise<RefreshButtonAppearance> {
+  return page.locator('.refresh').evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      borderColor: style.borderColor,
     };
   });
 }
@@ -106,9 +118,22 @@ export function expectRefreshLayoutUnchanged(
   expect(actual.scrollY).toBeCloseTo(expected.scrollY, 0);
   expect(actual.statusText).toBe(expected.statusText);
   expect(actual.statusTone).toBe(expected.statusTone);
-  expect(actual.buttonBackground).toBe(expected.buttonBackground);
-  expect(actual.buttonColor).toBe(expected.buttonColor);
-  expect(actual.buttonBorderColor).toBe(expected.buttonBorderColor);
+}
+
+/**
+ * Touch interaction can leave the button transitioning from its transient
+ * :active style, and the control has a short colour transition. Geometry and
+ * status are checked immediately; the resting appearance is polled so a
+ * legitimate transient style is not sampled as final, while a stuck active or
+ * busy style or a persistent visual change still fails.
+ */
+export async function expectRefreshButtonAppearanceRestored(
+  page: Page,
+  expected: RefreshButtonAppearance,
+): Promise<void> {
+  await expect
+    .poll(() => captureRefreshButtonAppearance(page))
+    .toEqual(expected);
 }
 
 export async function expectAppearanceOptionsWithinViewport(
