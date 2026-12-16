@@ -119,9 +119,33 @@ export function formatHourlyTimeZoneNote(atUnixSeconds: number): string {
 }
 
 /**
+ * Returns the zone name for a local wall-clock hour that occurs twice during
+ * the autumn daylight-saving fold, or null for an unambiguous hour. Checked
+ * by comparing the local label against the neighbouring absolute hours rather
+ * than relying on which rows happen to be displayed.
+ */
+export function getHourlyTimeZoneQualifier(atUnixSeconds: number): string | null {
+  const label = formatHourlyTime(atUnixSeconds);
+  const repeats =
+    formatHourlyTime(atUnixSeconds - 3600) === label ||
+    formatHourlyTime(atUnixSeconds + 3600) === label;
+  if (!repeats) {
+    return null;
+  }
+  const zone = formatHourlyTimeZoneNote(atUnixSeconds);
+  return zone === '' ? null : zone;
+}
+
+export function formatHourlyTimeWithZoneQualifier(atUnixSeconds: number): string {
+  const time = formatHourlyTime(atUnixSeconds);
+  const qualifier = getHourlyTimeZoneQualifier(atUnixSeconds);
+  return qualifier === null ? time : `${time} (${qualifier})`;
+}
+
+/**
  * Formats a preceding-hour window in Europe/Warsaw. Across a daylight-saving
- * transition the local clock time is qualified with both zone names so repeated
- * autumn hours and the skipped spring hour remain unambiguous.
+ * transition both zone names are shown, and an endpoint in the repeated
+ * autumn hour is qualified even when the other endpoint is in the same zone.
  */
 export function formatHourlyTimeRange(
   startUnixSeconds: number,
@@ -131,12 +155,15 @@ export function formatHourlyTimeRange(
   const end = formatHourlyTime(endUnixSeconds);
   const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
   const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
+  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+  const startQualifier = crossesZones
+    ? startZone
+    : getHourlyTimeZoneQualifier(startUnixSeconds);
+  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
+  const startText = startQualifier === null ? start : `${start} (${startQualifier})`;
+  const endText = endQualifier === null ? end : `${end} (${endQualifier})`;
 
-  if (startZone !== '' && endZone !== '' && startZone !== endZone) {
-    return `${start} (${startZone})–${end} (${endZone})`;
-  }
-
-  return `${start}–${end}`;
+  return `${startText}–${endText}`;
 }
 
 export function formatWarsawTime(epochMs: number): string {

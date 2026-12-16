@@ -133,7 +133,7 @@ describe('HourlyForecast', () => {
     expect(rowRange(first).querySelector('time[datetime="2026-01-15T12:00:00.000Z"]')).not.toBeNull();
     expect(within(first).getAllByText('13:00')).toHaveLength(2); // row time and interval end
     expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
-    expect(rowRange(rows[1])).not.toHaveTextContent('część minęła');
+    expect(rowRange(rows[1])).not.toHaveTextContent('część już minęła');
 
     // A repeated condition for precipitation carries its temporal scope
     // locally for assistive technology while cloud conditions stay instant.
@@ -201,8 +201,8 @@ describe('HourlyForecast', () => {
 
     const rows = screen.getAllByRole('listitem');
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
-    expect(rowRange(rows[0])).toHaveTextContent('część minęła');
-    expect(rowRange(rows[1])).not.toHaveTextContent('część minęła');
+    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
+    expect(rowRange(rows[1])).not.toHaveTextContent('część już minęła');
   });
 
   it('derives a missing previous hour from the fixed preceding-hour contract rather than the previous available row', () => {
@@ -274,7 +274,7 @@ describe('HourlyForecast', () => {
     expect(rowTime(rows[1])).toBe('02:30');
     expect(within(rows[0]).getByText('czas letni')).toBeInTheDocument();
     expect(within(rows[1]).getByText('czas zimowy')).toBeInTheDocument();
-    expect(rowRange(rows[0])).toHaveTextContent('01:30–02:30');
+    expect(rowRange(rows[0])).toHaveTextContent('01:30–02:30 (czas letni)');
     expect(rowRange(rows[1])).toHaveTextContent('02:30 (czas letni)–02:30 (czas zimowy)');
   });
 
@@ -288,6 +288,51 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rowTime(rows[0])).toBe('03:00');
     expect(rowRange(rows[0])).toHaveTextContent('01:00 (czas zimowy)–03:00 (czas letni)');
+  });
+
+  it('keeps the repeated-hour interval qualified after its twin row expired', () => {
+    // Both "02:00" labels exist in the snapshot, but the first one has
+    // already expired; the remaining row's window still spans the repeated
+    // local hour and must stay qualified without its twin on screen.
+    const firstRepeatedHour = Date.UTC(2026, 9, 25, 0, 0) / 1000;
+    const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+    const afterHour = Date.UTC(2026, 9, 25, 2, 0) / 1000;
+
+    renderForecast(
+      [point(firstRepeatedHour), point(secondRepeatedHour), point(afterHour)],
+      { nowMs: Date.UTC(2026, 9, 25, 0, 30) },
+    );
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rowTime(rows[0])).toBe('02:00');
+    expect(rows[0].querySelector('.forecast-time .forecast-zone')?.textContent).toBe(
+      'czas zimowy',
+    );
+    expect(rowRange(rows[0])).toHaveTextContent(
+      '02:00 (czas letni)–02:00 (czas zimowy)',
+    );
+    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
+    expect(rowRange(rows[1])).toHaveTextContent('02:00 (czas zimowy)–03:00');
+  });
+
+  it('keeps a repeated autumn instant qualified when only one row is available', () => {
+    const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+
+    renderForecast([point(secondRepeatedHour)], {
+      nowMs: Date.UTC(2026, 9, 25, 0, 30),
+    });
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rowTime(rows[0])).toBe('02:00');
+    expect(rows[0].querySelector('.forecast-time .forecast-zone')?.textContent).toBe(
+      'czas zimowy',
+    );
+    expect(rowRange(rows[0])).toHaveTextContent(
+      '02:00 (czas letni)–02:00 (czas zimowy)',
+    );
+    expect(rowRange(rows[0])).toHaveTextContent('część już minęła');
   });
 
   it('keeps long Polish condition descriptions intact', () => {

@@ -12,6 +12,7 @@ import {
   formatHourlyTime,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
+  getHourlyTimeZoneQualifier,
   toIsoTimestamp,
 } from './weather/format';
 import type { HourlyForecast as HourlyForecastPoint } from './weather/types';
@@ -45,21 +46,29 @@ function PrecedingHourLabel({
   const endLabel = formatHourlyTime(endUnixSeconds);
   const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
   const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-  const showZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+  const startQualifier = crossesZones
+    ? startZone
+    : getHourlyTimeZoneQualifier(startUnixSeconds);
+  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
   const partiallyElapsed = startUnixSeconds * 1000 < nowMs;
 
   return (
     <p className="forecast-range">
       <span className="visually-hidden">Poprzednia godzina: </span>
       <time dateTime={toIsoTimestamp(startUnixSeconds)}>{startLabel}</time>
-      {showZones ? <span className="forecast-zone"> ({startZone})</span> : null}
+      {startQualifier !== null ? (
+        <span className="forecast-zone"> ({startQualifier})</span>
+      ) : null}
       <span className="forecast-range-separator" aria-hidden="true">
         –
       </span>
       <time dateTime={toIsoTimestamp(endUnixSeconds)}>{endLabel}</time>
-      {showZones ? <span className="forecast-zone"> ({endZone})</span> : null}
+      {endQualifier !== null ? (
+        <span className="forecast-zone"> ({endQualifier})</span>
+      ) : null}
       {partiallyElapsed ? (
-        <span className="forecast-partial">część minęła</span>
+        <span className="forecast-partial">część już minęła</span>
       ) : null}
     </p>
   );
@@ -105,11 +114,20 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
             <span>Wiatr</span>
             <span>Okres</span>
             <span>Szansa opadów</span>
-            <span>Suma</span>
+            <span>Suma opadów</span>
             <span>Porywy</span>
           </div>
 
-          <ol className="forecast-list" role="list">
+          <p className="visually-hidden" id="forecast-scopes">
+            Wartości przy podanej godzinie dotyczą tej chwili. Szansa opadów,
+            suma opadów i porywy dotyczą godziny poprzedzającej.
+          </p>
+
+          <ol
+            className="forecast-list"
+            role="list"
+            aria-describedby="forecast-scopes"
+          >
             {upcoming.map((point, index) => {
               const timeLabel = timeLabels[index];
               const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
@@ -118,9 +136,11 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
                 previousDayMarker = dayMarker;
               }
               const condition = getWeatherCondition(point.weatherCode);
-              const timeZoneNote = duplicateTimes.has(timeLabel)
-                ? formatHourlyTimeZoneNote(point.atUnixSeconds)
-                : '';
+              const timeZoneNote =
+                getHourlyTimeZoneQualifier(point.atUnixSeconds) ??
+                (duplicateTimes.has(timeLabel)
+                  ? formatHourlyTimeZoneNote(point.atUnixSeconds)
+                  : '');
               const conditionPrecedingHour = conditionDescribesPrecedingHour(
                 point.weatherCode,
               );

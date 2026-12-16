@@ -238,6 +238,9 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   await expect(
     page.getByText('O wskazanej godzinie', { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.locator('.forecast-head--columns').getByText('Suma opadów', { exact: true }),
+  ).toBeVisible();
 
   const forecastRows = page.getByRole('listitem');
   await expect(forecastRows).toHaveCount(6);
@@ -283,7 +286,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
       expected.rangeEndInstant,
     );
     if (expected.partial) {
-      await expect(row.locator('.forecast-partial')).toHaveText('część minęła');
+      await expect(row.locator('.forecast-partial')).toHaveText('część już minęła');
     } else {
       await expect(row.locator('.forecast-partial')).toHaveCount(0);
     }

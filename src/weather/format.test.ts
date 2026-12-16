@@ -4,6 +4,7 @@ import {
   formatHourlyDayMarker,
   formatHourlyTime,
   formatHourlyTimeRange,
+  formatHourlyTimeWithZoneQualifier,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
   formatObservedAt,
@@ -11,6 +12,7 @@ import {
   formatTemperature,
   formatTemperatureValue,
   formatWarsawTime,
+  getHourlyTimeZoneQualifier,
   toIsoTimestamp,
 } from './format';
 
@@ -150,6 +152,26 @@ describe('hourly forecast formatting in Europe/Warsaw', () => {
     );
     expect(formatHourlyTimeRange(springHour - 3600, springHour)).toBe(
       '01:00 (czas zimowy)–03:00 (czas letni)',
+    );
+  });
+
+  it('qualifies a single repeated autumn instant even without its twin', () => {
+    const firstRepeatedHour = Date.UTC(2026, 9, 25, 0, 0) / 1000;
+    const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+    const normalHour = Date.UTC(2026, 0, 15, 12, 0) / 1000;
+
+    expect(getHourlyTimeZoneQualifier(firstRepeatedHour)).toBe('czas letni');
+    expect(getHourlyTimeZoneQualifier(secondRepeatedHour)).toBe('czas zimowy');
+    expect(getHourlyTimeZoneQualifier(normalHour)).toBeNull();
+    expect(formatHourlyTimeWithZoneQualifier(secondRepeatedHour)).toBe(
+      '02:00 (czas zimowy)',
+    );
+    expect(formatHourlyTimeWithZoneQualifier(normalHour)).toBe('13:00');
+    expect(formatHourlyTimeRange(firstRepeatedHour - 3600, firstRepeatedHour)).toBe(
+      '01:00–02:00 (czas letni)',
+    );
+    expect(formatHourlyTimeRange(firstRepeatedHour, firstRepeatedHour + 3600)).toBe(
+      '02:00 (czas letni)–02:00 (czas zimowy)',
     );
   });
 

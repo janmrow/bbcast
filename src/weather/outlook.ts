@@ -7,8 +7,10 @@ import {
 import {
   formatHourlyDayMarker,
   formatHourlyTime,
+  formatHourlyTimeWithZoneQualifier,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
+  getHourlyTimeZoneQualifier,
 } from './format';
 import type { HourlyForecast } from './types';
 
@@ -44,7 +46,7 @@ function isContiguous(earlier: HourlyForecast, later: HourlyForecast): boolean {
 }
 
 function formatInstantTime(atUnixSeconds: number, nowMs: number): string {
-  const time = formatHourlyTime(atUnixSeconds);
+  const time = formatHourlyTimeWithZoneQualifier(atUnixSeconds);
   const marker = formatHourlyDayMarker(atUnixSeconds, nowMs);
   return marker === null
     ? `około ${time}`
@@ -57,15 +59,16 @@ function formatMomentEndpoints(
 ): { start: string; end: string } {
   const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
   const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
-  if (startZone !== '' && endZone !== '' && startZone !== endZone) {
-    return {
-      start: `${formatHourlyTime(startUnixSeconds)} (${startZone})`,
-      end: `${formatHourlyTime(endUnixSeconds)} (${endZone})`,
-    };
-  }
+  const crossesZones = startZone !== '' && endZone !== '' && startZone !== endZone;
+  const startQualifier = crossesZones
+    ? startZone
+    : getHourlyTimeZoneQualifier(startUnixSeconds);
+  const endQualifier = crossesZones ? endZone : getHourlyTimeZoneQualifier(endUnixSeconds);
+  const start = formatHourlyTime(startUnixSeconds);
+  const end = formatHourlyTime(endUnixSeconds);
   return {
-    start: formatHourlyTime(startUnixSeconds),
-    end: formatHourlyTime(endUnixSeconds),
+    start: startQualifier === null ? start : `${start} (${startQualifier})`,
+    end: endQualifier === null ? end : `${end} (${endQualifier})`,
   };
 }
 
@@ -86,9 +89,16 @@ function formatPrecedingHourPhrase(atUnixSeconds: number, nowMs: number): string
 
   // The first upcoming point can have a preceding-hour window that is already
   // partly in the past. Reference only its future end instead of implying the
-  // whole interval is still ahead.
+  // whole interval is still ahead, while keeping a repeated-hour or DST
+  // transition qualifier on that end.
   if (startUnixSeconds * 1000 < nowMs) {
-    return `do ${formatHourlyTime(endUnixSeconds)}`;
+    const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
+    const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
+    const endText =
+      startZone !== '' && endZone !== '' && startZone !== endZone
+        ? `${formatHourlyTime(endUnixSeconds)} (${endZone})`
+        : formatHourlyTimeWithZoneQualifier(endUnixSeconds);
+    return `do ${endText}`;
   }
 
   return formatMomentRange(startUnixSeconds, endUnixSeconds, nowMs);
@@ -358,7 +368,9 @@ function buildStableStatement(upcoming: readonly HourlyForecast[]): string | nul
     Math.max(...windSpeeds) - Math.min(...windSpeeds) <= OUTLOOK_STABLE_WIND_RANGE_KMH &&
     Math.max(...windGusts) - Math.min(...windGusts) <= OUTLOOK_STABLE_GUST_RANGE_KMH;
 
-  const endTime = formatHourlyTime(upcoming[upcoming.length - 1].atUnixSeconds);
+  const endTime = formatHourlyTimeWithZoneQualifier(
+    upcoming[upcoming.length - 1].atUnixSeconds,
+  );
   const prefix = `Do ${endTime} `;
 
   if (drySupported && tempStable && windStable) {

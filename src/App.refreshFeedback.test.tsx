@@ -152,6 +152,38 @@ describe('manual refresh feedback', () => {
     expect(screen.getByText('-3,5')).toBeInTheDocument();
   });
 
+  it('reports current values and forecast changing together with an unchanged source timestamp', async () => {
+    stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        weatherPayload({
+          current: callCount === 1 ? {} : { apparent_temperature: -3.5 },
+          hourly: callCount === 1 ? hourly(10) : hourly(70, 6.2),
+        }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(
+      await screen.findByText('Zaktualizowano dane i prognozę.', {
+        selector: '.refresh-feedback',
+      }),
+    ).toBeInTheDocument();
+    // The combined outcome covers changes without a newer source reading:
+    // the timestamp stays put and no stronger claim is implied.
+    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('-3,5')).toBeInTheDocument();
+    expect(screen.getAllByText('6,2').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Sprawdzono. Brak nowszych danych.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Dane odświeżone.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Zaktualizowano dane.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
+    expect(liveText()).toBe('Zaktualizowano dane i prognozę.');
+  });
+
   it('clears prior feedback while checking and after a failed refresh, then reports the retry outcome', async () => {
     let resolveRetry: ((response: Response) => void) | undefined;
     stubFetch((_input, _init, callCount) => {

@@ -123,13 +123,13 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rows[0]).toHaveTextContent(/Suma opadów:.*0,4\s*mm/);
     expect(rows[0]).toHaveTextContent(/Porywy:.*28\s*km\/h/);
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
-    expect(rows[0]).toHaveTextContent(/część minęła/);
+    expect(rows[0]).toHaveTextContent(/część już minęła/);
 
     expect(rowTime(rows[1])).toBe('14:00');
     expect(rows[1]).toHaveTextContent(/Temperatura: 0\s*°C/);
     expect(rows[1]).toHaveTextContent(/Szansa opadów:.*0\s*%/);
     expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
-    expect(rows[1]).not.toHaveTextContent(/część minęła/);
+    expect(rows[1]).not.toHaveTextContent(/część już minęła/);
     expect(screen.queryByText('99')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

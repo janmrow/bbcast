@@ -14,8 +14,15 @@ function point(
   overrides: Partial<HourlyForecast> = {},
   day = 15,
 ): HourlyForecast {
+  return pointAt(warsawUnix(hour, day), overrides);
+}
+
+function pointAt(
+  atUnixSeconds: number,
+  overrides: Partial<HourlyForecast> = {},
+): HourlyForecast {
   return {
-    atUnixSeconds: warsawUnix(hour, day),
+    atUnixSeconds,
     temperatureCelsius: 5,
     apparentTemperatureCelsius: 2,
     windSpeedKmh: 8,
@@ -366,6 +373,26 @@ describe('getOutlookSummary', () => {
     expect(summary).toBe('Do 13:00 szansa opadów wynosi 70%.');
   });
 
+  it('references only the future end of a partially elapsed first interval across midnight', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 22, 35) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(0, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.5,
+        }, 16),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toContain('Do 00:00');
+    expect(summary).toContain('szansa opadów wynosi 70%');
+    // The 23:00–00:00 window has already begun at 23:35: the summary must
+    // neither cite its elapsed start nor present the window as fully ahead.
+    expect(summary).not.toContain('23:00');
+    expect(summary).not.toContain('Między');
+  });
+
   it('prefixes tomorrow for an interval wholly on the next Warsaw day', () => {
     const lateNow = Math.floor(Date.UTC(2026, 0, 15, 21, 35) / 1000) * 1000;
     const summary = getOutlookSummary(
@@ -446,6 +473,64 @@ describe('getOutlookSummary', () => {
 
     expect(summary).toBe(
       'Między 01:00 (czas zimowy) a 03:00 (czas letni) szansa opadów wynosi 70%.',
+    );
+  });
+
+  it('qualifies a partially elapsed interval ending on a repeated autumn hour', () => {
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowInsideFirstRepeat = Date.UTC(2026, 9, 25, 0, 30);
+
+    const precipitation = getOutlookSummary(
+      [
+        pointAt(secondRepeatedHour, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.4,
+        }),
+      ],
+      nowInsideFirstRepeat,
+    );
+    const gusts = getOutlookSummary(
+      [
+        pointAt(secondRepeatedHour, {
+          windSpeedKmh: 20,
+          windGustsKmh: 45,
+        }),
+      ],
+      nowInsideFirstRepeat,
+    );
+
+    expect(precipitation).toBe(
+      'Do 02:00 (czas zimowy) szansa opadów wynosi 70%.',
+    );
+    expect(gusts).toBe('Do 02:00 (czas zimowy) porywy do 45 km/h.');
+  });
+
+  it('qualifies an instant wind time in a repeated autumn hour', () => {
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowBeforeRepeatedWindow = Date.UTC(2026, 9, 24, 23, 15);
+
+    const summary = getOutlookSummary(
+      [pointAt(secondRepeatedHour, { windSpeedKmh: 35, windGustsKmh: 35 })],
+      nowBeforeRepeatedWindow,
+    );
+
+    expect(summary).toBe(
+      'Około 02:00 (czas zimowy) wiatr osiągnie 35 km/h.',
+    );
+  });
+
+  it('qualifies a stable summary ending on a repeated autumn hour', () => {
+    const firstRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 0, 0) / 1000);
+    const secondRepeatedHour = Math.floor(Date.UTC(2026, 9, 25, 1, 0) / 1000);
+    const nowBeforeRepeatedWindow = Date.UTC(2026, 9, 24, 23, 15);
+
+    const summary = getOutlookSummary(
+      [pointAt(firstRepeatedHour), pointAt(secondRepeatedHour)],
+      nowBeforeRepeatedWindow,
+    );
+
+    expect(summary).toBe(
+      'Do 02:00 (czas zimowy) bez większych zmian pogody i bez opadów.',
     );
   });
 });
