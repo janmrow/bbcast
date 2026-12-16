@@ -6,6 +6,7 @@ import {
 import {
   buildUpcomingForecastTimeline,
   getPrecedingHourRange,
+  HOURLY_INTERVAL_SECONDS,
   isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
 } from './weather/forecast';
@@ -18,6 +19,7 @@ import {
   getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
   toIsoTimestamp,
+  type HourlyRangeEndpoint,
 } from './weather/format';
 import type { HourlyForecast as HourlyForecastPoint } from './weather/types';
 
@@ -62,6 +64,33 @@ function RangeTimes({
       ) : null}
     </>
   );
+}
+
+function formatGapEndpoint(endpoint: HourlyRangeEndpoint): string {
+  return endpoint.qualifier === null
+    ? endpoint.time
+    : `${endpoint.time} (${endpoint.qualifier})`;
+}
+
+/**
+ * Labels missing hourly forecast entries rather than a precipitation
+ * accumulation interval. Short gaps name each missing entry; longer gaps stay
+ * compact with the entry count and the existing range formatter, which keeps
+ * midnight, DST and repeated-hour handling intact.
+ */
+function formatGapLabel(startUnixSeconds: number, endUnixSeconds: number): string {
+  if (startUnixSeconds === endUnixSeconds) {
+    return `Brak prognozy na ${formatHourlyTimeWithZoneQualifier(startUnixSeconds)}`;
+  }
+
+  const missingCount =
+    (endUnixSeconds - startUnixSeconds) / HOURLY_INTERVAL_SECONDS + 1;
+  if (missingCount === 2) {
+    const { start, end } = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
+    return `Brak 2 wpisów godzinowych (${formatGapEndpoint(start)}, ${formatGapEndpoint(end)})`;
+  }
+
+  return `Brak ${missingCount} wpisów godzinowych (${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)})`;
 }
 
 function PrecedingHourLabel({
@@ -152,19 +181,15 @@ export function HourlyForecast({ hourly, nowMs }: HourlyForecastProps) {
           >
             {timeline.map((entry) => {
               if (entry.kind === 'gap') {
-                const gapLabel =
-                  entry.startUnixSeconds === entry.endUnixSeconds
-                    ? formatHourlyTimeWithZoneQualifier(entry.startUnixSeconds)
-                    : formatHourlyTimeRange(
-                        entry.startUnixSeconds,
-                        entry.endUnixSeconds,
-                      );
                 return (
                   <li
                     className="forecast-gap"
                     key={`gap-${entry.startUnixSeconds}-${entry.endUnixSeconds}`}
                   >
-                    Brak prognozy na {gapLabel}
+                    {formatGapLabel(
+                      entry.startUnixSeconds,
+                      entry.endUnixSeconds,
+                    )}
                   </li>
                 );
               }

@@ -346,10 +346,10 @@ function App() {
                 0,1 mm; nie jest intensywnością ani gwarancją. Opis warunków pochodzi z kodu
                 WMO: dla chmur i mgły dotyczy podanej godziny, a dla opadów poprzedzającego
                 przedziału. Krótkie podsumowanie najbliższych godzin powstaje z tych samych
-                danych i opisuje tylko to, co z nich wynika; nie pomija też opadów w trwającym
-                jeszcze przedziale, gdy opisuje późniejsze godziny. Poszczególne godziny
-                znikają z listy, gdy ich czas minie, a brakujące godziny wewnątrz listy są
-                oznaczane jako brak prognozy.
+                danych i wskazuje wybrane zmiany pogody. Szczegółowe informacje o opadach
+                znajdziesz w prognozie godzinowej. Poszczególne godziny znikają z listy, gdy
+                ich czas minie, a brakujące wpisy godzinowe wewnątrz listy są oznaczane jako
+                brak prognozy.
               </p>
             </section>
             <section>

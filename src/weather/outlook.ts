@@ -398,10 +398,11 @@ function buildStableStatement(
   // The named span runs between the first and last point instants. Dry
   // evidence for that span comes from the preceding-hour intervals of the
   // later contiguous points, which tile it exactly; the first point's earlier
-  // interval lies outside the claim and is never silently bridged. When that
-  // first interval is still partly elapsed, a dry or low-chance clause about
-  // the later span would be reassuring about the whole outlook, so it is only
-  // shown when the ongoing interval meets the same dry-evidence standard.
+  // interval lies outside the claim and is never silently bridged. It is still
+  // the nearest available forecast interval, so a dry or low-chance clause is
+  // only shown when that contextual interval and every covered interval meet
+  // the same dry-evidence standard, regardless of when the first interval
+  // starts. Missing or conflicting evidence suppresses the reassuring clause.
   const supportsDryEvidence = (point: HourlyForecast): boolean =>
     point.precipitationProbabilityPercent !== null &&
     point.precipitationMillimetres !== null &&
@@ -409,12 +410,8 @@ function buildStableStatement(
     isAtMost(point.precipitationProbabilityPercent, OUTLOOK_DRY_PROBABILITY_PERCENT) &&
     !conditionDescribesPrecedingPeriod(point.weatherCode);
 
-  const upcomingOngoingContext =
-    !isPrecedingHourPartiallyElapsed(upcoming[0].atUnixSeconds, nowMs) ||
-    supportsDryEvidence(upcoming[0]);
   const intervalPoints = upcoming.slice(1);
-  const precipitationSupported =
-    upcomingOngoingContext && intervalPoints.every(supportsDryEvidence);
+  const precipitationSupported = upcoming.every(supportsDryEvidence);
   const definitelyDry =
     precipitationSupported &&
     intervalPoints.every(

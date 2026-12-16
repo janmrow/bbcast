@@ -248,7 +248,7 @@ describe('HourlyForecast', () => {
     expect(rows[2]).not.toHaveTextContent('Brak prognozy');
   });
 
-  it('collapses several missing hours into one restrained gap marker', () => {
+  it('names two missing hourly entries without implying a single accumulation interval', () => {
     renderForecast([
       point(HOUR_13_WARSAW),
       point(HOUR_16_WARSAW),
@@ -256,8 +256,60 @@ describe('HourlyForecast', () => {
 
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00–15:00');
+    expect(rows[1]).toHaveTextContent(
+      'Brak 2 wpisów godzinowych (14:00, 15:00)',
+    );
     expect(rows[1]).toHaveClass('forecast-gap');
+  });
+
+  it('keeps longer missing hourly gaps compact and bounded', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_18_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(
+      'Brak 4 wpisów godzinowych (14:00–17:00)',
+    );
+    expect(rows[1]).not.toHaveTextContent('15:00');
+    expect(rows[1]).not.toHaveTextContent('16:00');
+  });
+
+  it('qualifies repeated autumn hours in a two-entry gap', () => {
+    const firstRepeatedHour = Date.UTC(2026, 9, 25, 0, 0) / 1000;
+    const secondRepeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+    const beforeGap = firstRepeatedHour - 3600;
+    const afterGap = secondRepeatedHour + 3600;
+
+    renderForecast(
+      [point(beforeGap), point(afterGap)],
+      { nowMs: Date.UTC(2026, 9, 24, 22, 30) },
+    );
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(
+      'Brak 2 wpisów godzinowych (02:00 (czas letni), 02:00 (czas zimowy))',
+    );
+    expect(rows[1]).not.toHaveTextContent('Brak prognozy na 02:00');
+  });
+
+  it('keeps a gap crossing midnight explicit by entry time', () => {
+    const beforeMidnight = Date.UTC(2026, 0, 15, 21, 0) / 1000;
+    const afterGap = Date.UTC(2026, 0, 16, 0, 0) / 1000;
+
+    renderForecast(
+      [point(beforeMidnight), point(afterGap)],
+      { nowMs: Date.UTC(2026, 0, 15, 20, 30) },
+    );
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(
+      'Brak 2 wpisów godzinowych (23:00, 00:00)',
+    );
   });
 
   it('marks a timestamped row without any useful measurement as a missing period', () => {

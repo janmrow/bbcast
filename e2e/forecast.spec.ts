@@ -331,6 +331,11 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
   await expect(about).toContainText('ponad 0,1 mm');
   await expect(about).toContainText('nie jest intensywnością ani gwarancją');
   await expect(about).toContainText('Krótkie podsumowanie najbliższych godzin');
+  await expect(about).toContainText(
+    'wskazuje wybrane zmiany pogody. Szczegółowe informacje o opadach znajdziesz w prognozie godzinowej.',
+  );
+  await expect(about).not.toContainText('nie pomija też opadów');
+  await expect(about).toContainText('brakujące wpisy godzinowe');
   await expect(about).toContainText('Odczyt starszy niż 30 minut');
 
   expect(mock.requests()).toBe(1);

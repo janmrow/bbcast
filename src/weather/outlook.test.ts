@@ -822,7 +822,7 @@ describe('getOutlookSummary', () => {
     );
   });
 
-  it('does not apply the ongoing gate to an entirely future first interval', () => {
+  it('applies the dry-evidence gate to an entirely future first interval', () => {
     const summary = getOutlookSummary(
       [
         point(13, {
@@ -837,11 +837,12 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
     );
+    expect(summary).not.toMatch(/opad|such/);
   });
 
-  it('gates the dry clause at the exact partly-elapsed boundary of the first interval', () => {
+  it('applies the dry-evidence gate consistently around the first interval start boundary', () => {
     const hourly = [
       point(13, {
         precipitationProbabilityPercent: 40,
@@ -852,16 +853,37 @@ describe('getOutlookSummary', () => {
       point(15),
     ];
     const intervalStartMs = warsawUnix(12) * 1000;
+    const expected =
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.';
 
-    // The first interval is still entirely future at its exact start and only
-    // becomes ongoing one instant later.
-    expect(getOutlookSummary(hourly, intervalStartMs)).toBe(
-      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian i bez opadów.',
+    // Before, exactly at, and immediately after the start of the first
+    // available interval, its precipitation evidence remains contextual
+    // evidence and suppresses the reassuring clause.
+    expect(getOutlookSummary(hourly, intervalStartMs - 1)).toBe(expected);
+    expect(getOutlookSummary(hourly, intervalStartMs)).toBe(expected);
+    expect(getOutlookSummary(hourly, intervalStartMs + 1)).toBe(expected);
+    expect(getOutlookSummary(hourly, intervalStartMs)).not.toMatch(/opad|such/);
+    expect(getOutlookSummary(hourly, intervalStartMs + 1)).not.toMatch(/opad|such/);
+  });
+
+  it('suppresses dry reassurance when the nearest available interval is wet after missing leading coverage', () => {
+    const summary = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: 40,
+          precipitationMillimetres: 0.4,
+          weatherCode: 61,
+        }),
+        point(15),
+        point(16),
+      ],
+      NOW_MS,
     );
-    expect(getOutlookSummary(hourly, intervalStartMs + 1000)).toBe(
-      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian.',
+
+    expect(summary).toBe(
+      'Między 14:00 a 16:00 temperatura i wiatr bez większych zmian.',
     );
-    expect(getOutlookSummary(hourly, intervalStartMs + 1000)).not.toMatch(/opad|such/);
+    expect(summary).not.toMatch(/opad|such/);
   });
 
   it('restores the dry clause once the signalled ongoing interval expires', () => {
@@ -883,13 +905,32 @@ describe('getOutlookSummary', () => {
     );
   });
 
-  it('bases stable dryness on the intervals covering the named span', () => {
+  it('does not treat missing evidence on the first available interval as dry even when later covered intervals are dry', () => {
     const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
     const summary = getOutlookSummary(
       [
         point(19, {
           precipitationProbabilityPercent: null,
           precipitationMillimetres: null,
+        }),
+        point(20),
+      ],
+      lateNow,
+    );
+
+    expect(summary).toBe(
+      'Między 19:00 a 20:00 temperatura i wiatr bez większych zmian.',
+    );
+    expect(summary).not.toMatch(/opad|such/);
+  });
+
+  it('keeps a dry claim when only the contextual first interval has a supported low nonzero probability', () => {
+    const lateNow = Math.floor(Date.UTC(2026, 0, 15, 16, 55) / 1000) * 1000;
+    const summary = getOutlookSummary(
+      [
+        point(19, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: 0,
         }),
         point(20),
       ],
