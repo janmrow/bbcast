@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatHourlyDayMarker,
   formatHourlyTime,
+  formatHourlyTimeRange,
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
   formatObservedAt,
@@ -125,7 +126,7 @@ describe('hourly forecast formatting in Europe/Warsaw', () => {
     expect(formatHourlyDayMarker(sameEvening, lateEvening * 1000)).toBeNull();
   });
 
-  it('handles month, year and daylight-saving transitions for the day marker', () => {
+  it('handles midnight, month, year and daylight-saving transitions for the day marker', () => {
     const yearEnd = Date.UTC(2026, 11, 31, 22, 30) / 1000;
     const newYearMidnight = Date.UTC(2026, 11, 31, 23, 0) / 1000;
     const autumnEvening = Date.UTC(2026, 9, 24, 21, 30) / 1000;
@@ -133,6 +134,23 @@ describe('hourly forecast formatting in Europe/Warsaw', () => {
 
     expect(formatHourlyDayMarker(newYearMidnight, yearEnd * 1000)).toBe('Jutro');
     expect(formatHourlyDayMarker(autumnNextMidnight, autumnEvening * 1000)).toBe('Jutro');
+  });
+
+  it('formats preceding-hour windows with midnight and daylight-saving offsets', () => {
+    const hour14 = Date.UTC(2026, 0, 15, 13, 0) / 1000;
+    const midnight = Date.UTC(2026, 0, 15, 23, 0) / 1000;
+    const firstRepeated = Date.UTC(2026, 9, 25, 0, 30) / 1000;
+    const secondRepeated = Date.UTC(2026, 9, 25, 1, 30) / 1000;
+    const springHour = Date.UTC(2026, 2, 29, 1, 0) / 1000;
+
+    expect(formatHourlyTimeRange(hour14 - 3600, hour14)).toBe('13:00–14:00');
+    expect(formatHourlyTimeRange(midnight - 3600, midnight)).toBe('23:00–00:00');
+    expect(formatHourlyTimeRange(firstRepeated, secondRepeated)).toBe(
+      '02:30 (czas letni)–02:30 (czas zimowy)',
+    );
+    expect(formatHourlyTimeRange(springHour - 3600, springHour)).toBe(
+      '01:00 (czas zimowy)–03:00 (czas letni)',
+    );
   });
 
   it('uses an actual Polish date when a point is farther than tomorrow', () => {

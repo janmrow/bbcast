@@ -23,7 +23,8 @@ describe('WEATHER_REQUEST_URL', () => {
       longitude: '19.04',
       current:
         'temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,is_day',
-      hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+      hourly:
+        'temperature_2m,apparent_temperature,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,is_day',
       forecast_hours: '7',
       temperature_unit: 'celsius',
       wind_speed_unit: 'kmh',

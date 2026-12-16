@@ -63,3 +63,21 @@ export function isSupportedWeatherCode(value: unknown): value is number {
 export function getWeatherCondition(code: number | null): WeatherCondition | null {
   return code !== null && isSupportedWeatherCode(code) ? WEATHER_CONDITIONS[code] : null;
 }
+
+/**
+ * Provider contract: codes describing precipitation reflect the preceding
+ * hour, while clear, cloud and fog codes describe the indicated instant.
+ */
+export function conditionDescribesPrecedingHour(code: number | null): boolean {
+  const condition = getWeatherCondition(code);
+  if (condition === null) {
+    return false;
+  }
+  return (
+    condition.family === 'drizzle' ||
+    condition.family === 'freezing' ||
+    condition.family === 'rain' ||
+    condition.family === 'snow' ||
+    condition.family === 'thunderstorm'
+  );
+}

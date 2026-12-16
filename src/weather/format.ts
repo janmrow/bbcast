@@ -118,6 +118,27 @@ export function formatHourlyTimeZoneNote(atUnixSeconds: number): string {
   return zone ?? '';
 }
 
+/**
+ * Formats a preceding-hour window in Europe/Warsaw. Across a daylight-saving
+ * transition the local clock time is qualified with both zone names so repeated
+ * autumn hours and the skipped spring hour remain unambiguous.
+ */
+export function formatHourlyTimeRange(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+): string {
+  const start = formatHourlyTime(startUnixSeconds);
+  const end = formatHourlyTime(endUnixSeconds);
+  const startZone = formatHourlyTimeZoneNote(startUnixSeconds);
+  const endZone = formatHourlyTimeZoneNote(endUnixSeconds);
+
+  if (startZone !== '' && endZone !== '' && startZone !== endZone) {
+    return `${start} (${startZone})–${end} (${endZone})`;
+  }
+
+  return `${start}–${end}`;
+}
+
 export function formatWarsawTime(epochMs: number): string {
   return retryTimeFormatter.format(new Date(epochMs));
 }

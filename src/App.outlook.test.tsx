@@ -1,0 +1,293 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './App';
+import { createResponse, stubFetch } from './test/http';
+import {
+  FIXED_NOW_MS as NOW_MS,
+  OBSERVED_UNIX_SECONDS,
+  weatherPayload,
+} from './test/weatherFixtures';
+
+const HOUR_13_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 12, 0) / 1000);
+const HOUR_14_WARSAW = HOUR_13_WARSAW + 3600;
+
+interface ForecastPoint {
+  at: number;
+  temperature: number | null;
+  code: number | null;
+  probability: number | null;
+  isDay?: number | null;
+  apparentTemperature?: number | null;
+  precipitation?: number | null;
+  windSpeed?: number | null;
+  windGusts?: number | null;
+}
+
+function hourlyForecastData(points: readonly ForecastPoint[]): Record<string, unknown> {
+  return {
+    time: points.map((point) => point.at),
+    temperature_2m: points.map((point) => point.temperature),
+    apparent_temperature: points.map((point) => point.apparentTemperature ?? null),
+    weather_code: points.map((point) => point.code),
+    precipitation_probability: points.map((point) => point.probability),
+    precipitation: points.map((point) => point.precipitation ?? null),
+    wind_speed_10m: points.map((point) => point.windSpeed ?? null),
+    wind_gusts_10m: points.map((point) => point.windGusts ?? null),
+    is_day: points.map((point) => (point.isDay === undefined ? 1 : point.isDay)),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW_MS);
+});
+
+describe('short-term outlook in the running app', () => {
+  it('shows an outlook derived from the same forecast and clock as the visible rows', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 2.8,
+              code: 3,
+              probability: 30,
+              apparentTemperature: 0,
+              precipitation: 0,
+              windSpeed: 10,
+              windGusts: 18,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 1.9,
+              code: 61,
+              probability: 70,
+              apparentTemperature: -1.5,
+              precipitation: 1.2,
+              windSpeed: 16,
+              windGusts: 32,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const outlookRegion = screen.getByRole('region', {
+      name: 'W najbliższych godzinach',
+    });
+    expect(
+      outlookRegion.querySelector('.outlook-text')?.textContent,
+    ).toBe('Między 13:00 a 14:00 szansa opadów wzrasta do 70%.');
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[1].querySelector('.forecast-range')?.textContent).toContain(
+      '13:00–14:00',
+    );
+    expect(rows[1]).toHaveTextContent(/suma opadów.*1,2\s*mm/i);
+    expect(rows[1]).toHaveTextContent(/szansa opadów.*70\s*%/i);
+  });
+
+  it('recomputes and drops expired evidence at the exact forecast boundary without polling', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const startMs = NOW_MS + 7_000;
+    vi.setSystemTime(startMs);
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 5,
+              code: 61,
+              probability: 80,
+              precipitation: 1,
+              windSpeed: 10,
+              windGusts: 20,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 5,
+              code: 2,
+              probability: 20,
+              precipitation: 0,
+              windSpeed: 10,
+              windGusts: 20,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(
+      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 80%, potem spada do 20%.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs);
+    });
+
+    expect(
+      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getAllByRole('listitem')[0].querySelector('.forecast-time time')?.textContent).toBe(
+      '14:00',
+    );
+    expect(screen.queryByText(/Do 13:00 szansa opadów/)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the outlook when a refreshed snapshot changes the forecast', async () => {
+    stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        callCount === 1
+          ? weatherPayload({
+              hourly: hourlyForecastData([
+                {
+                  at: HOUR_13_WARSAW,
+                  temperature: 5,
+                  code: 3,
+                  probability: 10,
+                  precipitation: 0,
+                  windSpeed: 10,
+                  windGusts: 20,
+                },
+                {
+                  at: HOUR_14_WARSAW,
+                  temperature: 5,
+                  code: 3,
+                  probability: 10,
+                  precipitation: 0,
+                  windSpeed: 10,
+                  windGusts: 20,
+                },
+              ]),
+            })
+          : weatherPayload({
+              hourly: hourlyForecastData([
+                {
+                  at: HOUR_13_WARSAW,
+                  temperature: 5,
+                  code: 3,
+                  probability: 10,
+                  precipitation: 0,
+                  windSpeed: 10,
+                  windGusts: 20,
+                },
+                {
+                  at: HOUR_14_WARSAW,
+                  temperature: 5,
+                  code: 61,
+                  probability: 75,
+                  precipitation: 2,
+                  windSpeed: 10,
+                  windGusts: 20,
+                },
+              ]),
+            }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent('Do 14:00 bez większych zmian pogody i bez opadów.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(
+      await screen.findByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent('Między 13:00 a 14:00 szansa opadów wzrasta do 75%.');
+    expect(
+      document.querySelector('.refresh-feedback')?.textContent,
+    ).toBe('Zaktualizowano prognozę.');
+  });
+
+  it('retains the outlook and stale warning after a failed refresh', async () => {
+    const staleObservedSeconds = OBSERVED_UNIX_SECONDS - 31 * 60;
+    stubFetch(async (_input, _init, callCount) => {
+      if (callCount === 1) {
+        return createResponse(
+          weatherPayload({
+            current: { time: staleObservedSeconds },
+            hourly: hourlyForecastData([
+              {
+                at: HOUR_13_WARSAW,
+                temperature: 5,
+                code: 61,
+                probability: 70,
+                precipitation: 1.2,
+                windSpeed: 10,
+                windGusts: 20,
+              },
+            ]),
+          }),
+        );
+      }
+      throw new TypeError('Failed to fetch');
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 70%.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane są nieaktualne. Mają ponad 30 minut.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nie udało się odświeżyć danych.',
+    );
+    expect(
+      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent('Do 13:00 szansa opadów wynosi 70%.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane są nieaktualne. Mają ponad 30 minut.',
+    );
+    expect(screen.queryByText(/Zaktualizowano|Sprawdzono/)).not.toBeInTheDocument();
+  });
+
+  it('omits the outlook when the validated forecast has no supported summary', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 5,
+              code: 3,
+              probability: null,
+              precipitation: null,
+              windSpeed: null,
+              windGusts: null,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(
+      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/bez opadów|nie przewiduje opadów/)).not.toBeInTheDocument();
+  });
+});

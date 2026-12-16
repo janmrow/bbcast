@@ -42,6 +42,7 @@ export interface RefreshLayoutSnapshot {
   forecastHeading: ElementBox;
   firstRow: ElementBox;
   status: ElementBox;
+  feedback: ElementBox;
   scrollY: number;
   statusText: string;
   statusTone: string | null;
@@ -72,6 +73,7 @@ export async function captureRefreshLayout(page: Page): Promise<RefreshLayoutSna
       forecastHeading: box('.forecast-heading'),
       firstRow: box('.forecast-row'),
       status: box('.status'),
+      feedback: box('.refresh-feedback'),
       scrollY: window.scrollY,
       statusText: status.textContent?.trim() ?? '',
       statusTone: status.getAttribute('data-tone'),
@@ -86,7 +88,14 @@ export function expectRefreshLayoutUnchanged(
   actual: RefreshLayoutSnapshot,
   expected: RefreshLayoutSnapshot,
 ): void {
-  for (const key of ['button', 'observed', 'forecastHeading', 'firstRow', 'status'] as const) {
+  for (const key of [
+    'button',
+    'observed',
+    'forecastHeading',
+    'firstRow',
+    'status',
+    'feedback',
+  ] as const) {
     for (const property of ['x', 'y', 'width', 'height'] as const) {
       expect(actual[key][property], `${key}.${property}`).toBeCloseTo(
         expected[key][property],
