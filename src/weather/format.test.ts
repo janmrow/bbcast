@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  formatForecastRangeLabels,
   formatHourlyDayMarker,
   formatHourlyTime,
   formatHourlyTimeRange,
@@ -8,12 +9,15 @@ import {
   formatHourlyTimeZoneNote,
   formatMeasurementValue,
   formatObservedAt,
+  formatObservedTimestamp,
+  formatPrecipitationPeriod,
   formatReportingInterval,
   formatTemperature,
   formatTemperatureValue,
   formatWarsawTime,
   getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
+  isSameWarsawDay,
   toIsoTimestamp,
 } from './format';
 
@@ -201,5 +205,96 @@ describe('hourly forecast formatting in Europe/Warsaw', () => {
     const later = Date.UTC(2026, 0, 17, 12, 0) / 1000;
 
     expect(formatHourlyDayMarker(later, now * 1000)).toBe('17 stycznia');
+  });
+});
+
+describe('compact current and forecast presentation', () => {
+  it('compares calendar days in Europe/Warsaw rather than UTC', () => {
+    const lateWarsaw = Date.UTC(2026, 0, 15, 23, 30) / 1000; // 16 Jan 00:30 Warsaw
+    const earlierSameWarsawDay = Date.UTC(2026, 0, 15, 0, 30) / 1000; // 15 Jan 01:30 Warsaw
+
+    expect(isSameWarsawDay(lateWarsaw, Date.UTC(2026, 0, 16, 0, 15))).toBe(true);
+    expect(isSameWarsawDay(lateWarsaw, earlierSameWarsawDay * 1000)).toBe(false);
+  });
+
+  it('shows only the clock time for a same-day reading and a full date otherwise', () => {
+    const observed = Date.UTC(2026, 0, 15, 11, 30) / 1000;
+    const sameDayNow = Date.UTC(2026, 0, 15, 11, 35);
+    const nextDayNow = Date.UTC(2026, 0, 16, 0, 5);
+
+    expect(formatObservedTimestamp(observed, sameDayNow)).toBe('12:30');
+    expect(formatObservedTimestamp(observed, nextDayNow)).toBe(
+      '15 stycznia 2026, 12:30',
+    );
+    expect(
+      formatObservedTimestamp(
+        AUTUMN_TRANSITION_CET,
+        Date.UTC(2026, 9, 25, 1, 30, 30),
+      ),
+    ).toBe('25 października 2026, 02:30 (czas zimowy)');
+    // The fold qualifier also survives on an older-day reading viewed later.
+    expect(
+      formatObservedTimestamp(
+        AUTUMN_TRANSITION_CEST,
+        Date.UTC(2026, 9, 26, 10, 0),
+      ),
+    ).toBe('25 października 2026, 02:30 (czas letni)');
+    expect(
+      formatObservedTimestamp(
+        AUTUMN_TRANSITION_CET,
+        Date.UTC(2026, 9, 26, 10, 0),
+      ),
+    ).toBe('25 października 2026, 02:30 (czas zimowy)');
+  });
+
+  it('formats current precipitation windows with context only when needed', () => {
+    const noon = Date.UTC(2026, 0, 15, 11, 30) / 1000;
+    const justAfterMidnight = Date.UTC(2026, 0, 15, 23, 5) / 1000; // 16 Jan 00:05 Warsaw
+
+    expect(formatPrecipitationPeriod(noon, 900)).toBe('12:15–12:30');
+    expect(formatPrecipitationPeriod(noon, 86_400)).toBe(
+      '24 godz. przed odczytem',
+    );
+    expect(formatPrecipitationPeriod(noon, null)).toBe('w poprzednim okresie');
+    expect(formatPrecipitationPeriod(justAfterMidnight, 900)).toBe(
+      '23:50–00:05 przed odczytem',
+    );
+    // A window crossing a DST transition keeps both zone qualifiers, and a
+    // window spanning the repeated autumn hour is not collapsed to one
+    // ambiguous clock range.
+    const springAfter = Date.UTC(2026, 2, 29, 1, 30) / 1000; // 03:30 CEST
+    expect(formatPrecipitationPeriod(springAfter, 3600)).toBe(
+      '01:30 (czas zimowy)–03:30 (czas letni)',
+    );
+    const autumnSecond = Date.UTC(2026, 9, 25, 1, 15) / 1000; // 02:15 CET, second occurrence
+    expect(formatPrecipitationPeriod(autumnSecond, 3600)).toBe(
+      '02:15 (czas letni)–02:15 (czas zimowy)',
+    );
+  });
+
+  it('abbreviates whole-hour forecast ranges but keeps ambiguous ranges full', () => {
+    const hour13 = Date.UTC(2026, 0, 15, 12, 0) / 1000;
+    const hour14 = hour13 + 3600;
+    const midnight = Date.UTC(2026, 0, 15, 23, 0) / 1000;
+    const halfPast = Date.UTC(2026, 0, 15, 12, 30) / 1000;
+    const firstRepeated = Date.UTC(2026, 9, 25, 0, 0) / 1000;
+    const secondRepeated = Date.UTC(2026, 9, 25, 1, 0) / 1000;
+
+    expect(formatForecastRangeLabels(hour13, hour14)).toEqual({
+      full: '13:00–14:00',
+      compact: '13–14',
+    });
+    expect(formatForecastRangeLabels(midnight - 3600, midnight)).toEqual({
+      full: '23:00–00:00',
+      compact: '23–00',
+    });
+    expect(formatForecastRangeLabels(halfPast - 3600, halfPast)).toEqual({
+      full: '12:30–13:30',
+      compact: '12:30–13:30',
+    });
+    expect(formatForecastRangeLabels(firstRepeated, secondRepeated)).toEqual({
+      full: '02:00 (czas letni)–02:00 (czas zimowy)',
+      compact: '02:00 (czas letni)–02:00 (czas zimowy)',
+    });
   });
 });

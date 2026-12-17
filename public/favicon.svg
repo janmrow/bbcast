@@ -1,13 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1c1a16" />
-  <text
-    x="32"
-    y="45"
-    text-anchor="middle"
-    font-family="system-ui, sans-serif"
-    font-size="38"
-    font-weight="700"
-    letter-spacing="-2"
-    fill="#f3efe6"
-  >BB</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#101a24" />
+  <g
+    transform="translate(2.24 6.54) scale(0.86)"
+    fill="none"
+    stroke="#8bd1fb"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d="M2 18 10 6l8 12" />
+    <path d="M15 14 21.5 4 30 18h-6.5" />
+  </g>
 </svg>

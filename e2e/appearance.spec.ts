@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAppearanceOptionsWithinViewport } from './support/geometry';
+import { expectAppearanceToggleWithinViewport } from './support/geometry';
 import {
   fulfillWeather,
   mockWeather,
@@ -8,11 +8,11 @@ import {
 } from './support/weather';
 
 /**
- * Production-build scenarios for the appearance preference: the theme is
- * applied before application content renders, the control works from the
- * keyboard, the rendered palette changes with the selected theme, the choice
- * survives a reload and no extra request leaves the browser when the theme
- * changes.
+ * Production-build scenarios for the single appearance action: dark is the
+ * default before application content renders even on a light OS, stored
+ * explicit light/dark choices apply before React without a flash, legacy or
+ * invalid values resolve to dark without being rewritten, system changes do
+ * not alter the app theme, and toggle choices survive reloads.
  */
 async function mockDefaultWeather(page: Page) {
   return mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
@@ -27,16 +27,16 @@ interface RenderedTheme {
 
 const EXPECTED_THEME: Record<'light' | 'dark', RenderedTheme> = {
   light: {
-    background: 'rgb(243, 239, 230)',
-    foreground: 'rgb(28, 26, 22)',
+    background: 'rgb(244, 239, 230)',
+    foreground: 'rgb(20, 39, 55)',
     colorScheme: 'light',
-    themeColor: '#f3efe6',
+    themeColor: '#f4efe6',
   },
   dark: {
-    background: 'rgb(25, 22, 19)',
-    foreground: 'rgb(241, 237, 228)',
+    background: 'rgb(16, 26, 36)',
+    foreground: 'rgb(244, 246, 250)',
     colorScheme: 'dark',
-    themeColor: '#191613',
+    themeColor: '#101a24',
   },
 };
 
@@ -54,11 +54,6 @@ async function readRenderedTheme(page: Page): Promise<RenderedTheme> {
   });
 }
 
-/**
- * Verifies the theme actually changes the rendered palette rather than only
- * the attribute and metadata: computed colours, effective colour scheme and
- * theme-color agreement.
- */
 async function expectRenderedTheme(page: Page, expected: 'light' | 'dark'): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-theme', expected);
   expect(await readRenderedTheme(page)).toEqual(EXPECTED_THEME[expected]);
@@ -76,17 +71,15 @@ declare global {
   }
 }
 
-test.beforeEach(async ({ page }) => {
-  await setupWeatherPage(page);
-});
-
-test('applies the stored theme before the application renders', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
-
-  // The probe records the first moment the theme attribute appears and how
-  // much of the application was rendered at that time.
-  await page.addInitScript(() => {
-    window.localStorage.setItem('bbcast:appearance', 'dark');
+async function installThemeProbe(page: Page, storedValue?: string): Promise<void> {
+  await page.addInitScript((stored) => {
+    if (stored !== undefined) {
+      try {
+        window.localStorage.setItem('bbcast:appearance', stored);
+      } catch {
+        // Storage failure cases are exercised separately.
+      }
+    }
     const probe: ThemeProbe = {
       theme: null,
       themeColor: null,
@@ -115,57 +108,172 @@ test('applies the stored theme before the application renders', async ({ page })
       attributes: true,
       attributeFilter: ['data-theme'],
     });
-  });
+  }, storedValue);
+}
 
-  await mockDefaultWeather(page);
+async function readThemeProbe(page: Page): Promise<ThemeProbe | undefined> {
+  return page.evaluate(() => window.__bbcastThemeProbe);
+}
+
+test.beforeEach(async ({ page }) => {
+  await setupWeatherPage(page);
+});
+
+test('starts dark before React on a fresh light-OS visit and writes no preference', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await installThemeProbe(page);
+
+  const mock = await mockDefaultWeather(page);
   await page.goto('/bbcast/');
 
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
   await expectRenderedTheme(page, 'dark');
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
 
-  const probe = await page.evaluate(() => window.__bbcastThemeProbe);
+  const probe = await readThemeProbe(page);
   expect(probe?.theme).toBe('dark');
-  // The theme was in place before the application rendered any content.
+  expect(probe?.themeColor).toBe('#101a24');
   expect(probe?.renderedElementsAtThemeChange).toBeLessThanOrEqual(0);
-
-  // The early theme and the running application agree on the browser colour.
   const finalThemeColor = await page
     .locator('meta[name="theme-color"]')
     .getAttribute('content');
   expect(probe?.themeColor).toBe(finalThemeColor);
+
+  // The root CSS fallback itself is dark, matching the bootstrap default.
+  const fallback = await page.evaluate(() => {
+    document.documentElement.removeAttribute('data-theme');
+    const root = getComputedStyle(document.documentElement);
+    return {
+      colorScheme: root.colorScheme,
+      background: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+  expect(fallback).toEqual({
+    colorScheme: 'dark',
+    background: EXPECTED_THEME.dark.background,
+  });
+  expect(mock.requests()).toBe(1);
 });
 
-test('changes the theme from the keyboard without another request', async ({ page }) => {
+test('applies stored light before React on a dark OS without rewriting or following OS changes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await installThemeProbe(page, 'light');
+
+  await mockDefaultWeather(page);
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('2,4')).toBeVisible();
+  await expectRenderedTheme(page, 'light');
+  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe('light');
+  expect(await page.evaluate(() => localStorage.length)).toBe(1);
+
+  const probe = await readThemeProbe(page);
+  expect(probe?.theme).toBe('light');
+  expect(probe?.themeColor).toBe('#f4efe6');
+  expect(probe?.renderedElementsAtThemeChange).toBeLessThanOrEqual(0);
+  const finalThemeColor = await page
+    .locator('meta[name="theme-color"]')
+    .getAttribute('content');
+  expect(probe?.themeColor).toBe(finalThemeColor);
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectRenderedTheme(page, 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectRenderedTheme(page, 'light');
+});
+
+test('treats legacy system and invalid stored values as dark without rewriting them', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  for (const storedValue of ['system', 'sepia']) {
+    await installThemeProbe(page, storedValue);
+    const mock = await mockDefaultWeather(page);
+    await page.goto('/bbcast/');
+
+    await expect(page.getByText('2,4')).toBeVisible();
+    await expectRenderedTheme(page, 'dark');
+    await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe(
+      storedValue,
+    );
+
+    const probe = await readThemeProbe(page);
+    expect(probe?.theme).toBe('dark');
+    expect(probe?.themeColor).toBe('#101a24');
+    expect(probe?.renderedElementsAtThemeChange).toBeLessThanOrEqual(0);
+    expect(mock.requests()).toBe(1);
+  }
+});
+
+test('ignores system colour-scheme changes without storing an inferred choice', async ({
+  page,
+}) => {
+  const mock = await mockDefaultWeather(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4')).toBeVisible();
+  await expectRenderedTheme(page, 'dark');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches))
+    .toBe(true);
+  await expectRenderedTheme(page, 'dark');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches))
+    .toBe(false);
+  await expectRenderedTheme(page, 'dark');
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(mock.requests()).toBe(1);
+});
+
+test('shows the next action and toggles from the keyboard without another request', async ({
+  page,
+}) => {
   const requestedUrls: string[] = [];
   page.on('request', (request) => {
     requestedUrls.push(request.url());
   });
 
   const mock = await mockDefaultWeather(page);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
 
   await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
   await expectRenderedTheme(page, 'dark');
+
+  const toLight = page.getByRole('button', { name: 'Włącz jasny motyw' });
+  await expect(toLight).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeFocused();
+  await expect(toLight).toBeFocused();
 
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Jasny' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Jasny' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expectRenderedTheme(page, 'light');
+  expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe('light');
+  const toDark = page.getByRole('button', { name: 'Włącz ciemny motyw' });
+  await expect(toDark).toBeVisible();
+  await expect(toDark).toBeFocused();
 
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expectRenderedTheme(page, 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe('dark');
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
 
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('radio', { name: 'Jasny' })).toBeChecked();
-  await expectRenderedTheme(page, 'light');
-
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
   expect(mock.requests()).toBe(1);
 
   const appOrigin = new URL(page.url()).origin;
@@ -179,123 +287,103 @@ test('changes the theme from the keyboard without another request', async ({ pag
   ).toEqual([]);
 });
 
-test('restores the stored theme after a reload', async ({ page }) => {
+test('restores explicit choices after reload in both directions', async ({ page }) => {
   const mock = await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'light' });
 
   await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
+  await expectRenderedTheme(page, 'dark');
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+
+  await page.getByRole('button', { name: 'Włącz jasny motyw' }).click();
+  await expectRenderedTheme(page, 'light');
+  expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe('light');
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeVisible();
+  await expectRenderedTheme(page, 'light');
+  await expect(page.getByText('2,4')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Włącz ciemny motyw' }).click();
+  await expectRenderedTheme(page, 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('bbcast:appearance'))).toBe('dark');
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
+  await expectRenderedTheme(page, 'dark');
+  await expect(page.getByText('2,4')).toBeVisible();
+  expect(mock.requests()).toBe(3);
+});
+
+test('falls back to dark and toggles in memory when storage is unavailable', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = () => {
+      throw new DOMException('Blocked', 'SecurityError');
+    };
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    };
+  });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockDefaultWeather(page);
+
+  await page.goto('/bbcast/');
+  await expect(page.getByText('2,4')).toBeVisible();
+  await expectRenderedTheme(page, 'dark');
+
+  await page.getByRole('button', { name: 'Włącz jasny motyw' }).click();
   await expectRenderedTheme(page, 'light');
 
-  await page.getByText('Ciemny', { exact: true }).click();
+  await page.getByRole('button', { name: 'Włącz ciemny motyw' }).click();
   await expectRenderedTheme(page, 'dark');
 
   await page.reload();
-
-  await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
   await expectRenderedTheme(page, 'dark');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(mock.requests()).toBe(2);
 });
 
-test('follows a system colour-scheme change while the system preference is selected', async ({
-  page,
-}) => {
-  const mock = await mockDefaultWeather(page);
-  await page.emulateMedia({ colorScheme: 'light' });
-
-  await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expectRenderedTheme(page, 'light');
-
-  await page.emulateMedia({ colorScheme: 'dark' });
-
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expectRenderedTheme(page, 'dark');
-  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(mock.requests()).toBe(1);
-});
-
-test('ignores a system colour-scheme change while an explicit choice is active', async ({
-  page,
-}) => {
-  const mock = await mockDefaultWeather(page);
-  await page.emulateMedia({ colorScheme: 'dark' });
-
-  await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  await expectRenderedTheme(page, 'dark');
-
-  await page.getByText('Ciemny', { exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
-  await expectRenderedTheme(page, 'dark');
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect
-    .poll(() => page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches))
-    .toBe(false);
-
-  await expectRenderedTheme(page, 'dark');
-  await expect(page.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
-  expect(mock.requests()).toBe(1);
-});
-
-test('keeps the selected appearance visible and distinct from focus in forced-colors mode', async ({
+test('keeps the single appearance action visible and distinct from focus in forced-colors mode', async ({
   page,
 }) => {
   await mockDefaultWeather(page);
   await page.emulateMedia({ colorScheme: 'light', forcedColors: 'active' });
 
   await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
 
-  const labelStyle = (label: string) =>
-    page.getByText(label, { exact: true }).evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
-        backgroundColor: style.backgroundColor,
-        textDecorationLine: style.textDecorationLine,
-      };
-    });
-
-  const optionOutline = (name: string) =>
-    page.getByRole('radio', { name }).evaluate((input) => {
-      const option = input.closest('.appearance-option');
-      if (option === null) {
-        throw new Error('appearance option wrapper not found');
-      }
-      const style = getComputedStyle(option);
-      return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
-    });
-
-  const selected = await labelStyle('Systemowy');
-  const unselected = await labelStyle('Jasny');
-  expect(selected.backgroundColor).not.toBe(unselected.backgroundColor);
-  expect(selected.textDecorationLine).toContain('underline');
+  const toggle = page.locator('.appearance-toggle');
+  const style = await toggle.evaluate((button) => {
+    const computed = getComputedStyle(button);
+    return {
+      width: button.getBoundingClientRect().width,
+      height: button.getBoundingClientRect().height,
+      borderStyle: computed.borderTopStyle,
+      label: button.getAttribute('aria-label'),
+    };
+  });
+  expect(style.width).toBeGreaterThanOrEqual(44);
+  expect(style.height).toBeGreaterThanOrEqual(44);
+  expect(style.borderStyle).not.toBe('none');
+  expect(style.label).toBe('Włącz jasny motyw');
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('radio', { name: 'Systemowy' })).toBeFocused();
-  expect((await optionOutline('Systemowy')).outlineStyle).not.toBe('none');
+  await expect(toggle).toBeFocused();
+  const outline = await toggle.evaluate((button) => {
+    const computed = getComputedStyle(button);
+    return { style: computed.outlineStyle, width: computed.outlineWidth };
+  });
+  expect(outline.style).not.toBe('none');
+  expect(outline.width).not.toBe('0px');
 
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Jasny' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Jasny' })).toBeFocused();
-  const selectedJasny = await labelStyle('Jasny');
-  expect(selectedJasny.backgroundColor).not.toBe((await labelStyle('Systemowy')).backgroundColor);
-  expect(selectedJasny.textDecorationLine).toContain('underline');
-  expect((await optionOutline('Jasny')).outlineStyle).not.toBe('none');
-
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
-  expect((await optionOutline('Jasny')).outlineStyle).toBe('none');
-  const selectedWithoutFocus = await labelStyle('Jasny');
-  expect(selectedWithoutFocus.backgroundColor).toBe(selectedJasny.backgroundColor);
-  expect(selectedWithoutFocus.textDecorationLine).toContain('underline');
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-label', 'Włącz ciemny motyw');
+  await expect(toggle).toBeFocused();
 });
 
-test('keeps appearance options on one row within pointer targets and viewport at 320px with larger text', async ({
+test('keeps the appearance action within the viewport at 320px with larger text', async ({
   page,
 }) => {
   await mockDefaultWeather(page);
@@ -303,17 +391,17 @@ test('keeps appearance options on one row within pointer targets and viewport at
   await page.emulateMedia({ colorScheme: 'light' });
 
   await page.goto('/bbcast/');
-  await expect(page.getByText('2,4', { exact: true })).toBeVisible();
+  await expect(page.getByText('2,4')).toBeVisible();
 
   const largerText = await page.addStyleTag({ content: ':root { font-size: 125%; }' });
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
     .toBe('20px');
 
-  await expectAppearanceOptionsWithinViewport(page, 320);
+  await expectAppearanceToggleWithinViewport(page, 320);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expectAppearanceOptionsWithinViewport(page, 390);
+  await expectAppearanceToggleWithinViewport(page, 390);
 
   await largerText.evaluate((element) => {
     element.parentNode?.removeChild(element);
@@ -321,5 +409,5 @@ test('keeps appearance options on one row within pointer targets and viewport at
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
     .toBe('16px');
-  await expectAppearanceOptionsWithinViewport(page, 390);
+  await expectAppearanceToggleWithinViewport(page, 390);
 });

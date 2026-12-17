@@ -1,34 +1,41 @@
-import {
-  APPEARANCE_OPTIONS,
-  type AppearancePreference,
-} from './appearance';
+import type { Appearance } from './appearance';
 
 interface AppearanceControlProps {
-  preference: AppearancePreference;
-  onChange: (preference: AppearancePreference) => void;
+  theme: Appearance;
+  onToggle: () => void;
 }
 
-export function AppearanceControl({ preference, onChange }: AppearanceControlProps) {
+export function AppearanceControl({ theme, onToggle }: AppearanceControlProps) {
+  const isDark = theme === 'dark';
+  const label = isDark ? 'Włącz jasny motyw' : 'Włącz ciemny motyw';
+
   return (
-    <fieldset className="appearance" aria-labelledby="appearance-label">
-      <span className="appearance-label" id="appearance-label">
-        Motyw
-      </span>
-      <div className="appearance-options">
-        {APPEARANCE_OPTIONS.map((option) => (
-          <label className="appearance-option" key={option.value}>
-            <input
-              className="visually-hidden"
-              type="radio"
-              name="appearance"
-              value={option.value}
-              checked={preference === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            <span className="appearance-option-label">{option.label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <button
+      type="button"
+      className="appearance-toggle"
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {isDark ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
+          </>
+        ) : (
+          <path d="M20.3 14.1A8.4 8.4 0 0 1 9.9 3.7a8.5 8.5 0 1 0 10.4 10.4Z" />
+        )}
+      </svg>
+    </button>
   );
 }

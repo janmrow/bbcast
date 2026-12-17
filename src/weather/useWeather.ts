@@ -4,6 +4,7 @@ import { getRefreshOutcome, type RefreshOutcome } from './refresh';
 import type { WeatherFailure, WeatherSnapshot } from './types';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
+export const REFRESH_FEEDBACK_DURATION_MS = 4_000;
 
 type WeatherPhase = 'loading' | 'ready' | 'refreshing' | 'error';
 
@@ -12,9 +13,14 @@ interface WeatherState {
   phase: WeatherPhase;
   failure: WeatherFailure | null;
   refreshOutcome: RefreshOutcome | null;
+  refreshOutcomeId: number;
 }
 
-export interface WeatherStateView extends WeatherState {
+export interface WeatherStateView {
+  snapshot: WeatherSnapshot | null;
+  phase: WeatherPhase;
+  failure: WeatherFailure | null;
+  refreshOutcome: RefreshOutcome | null;
   isBusy: boolean;
   refresh: () => void;
 }
@@ -24,6 +30,7 @@ const initialState: WeatherState = {
   phase: 'loading',
   failure: null,
   refreshOutcome: null,
+  refreshOutcomeId: 0,
 };
 
 export function useWeather(): WeatherStateView {
@@ -61,7 +68,7 @@ export function useWeather(): WeatherStateView {
 
         if (controller.signal.aborted) {
           setState((previous) => ({
-            snapshot: previous.snapshot,
+            ...previous,
             phase: 'error',
             failure: { kind: 'timeout' },
             refreshOutcome: null,
@@ -69,15 +76,22 @@ export function useWeather(): WeatherStateView {
           return;
         }
 
-        setState((previous) => ({
-          snapshot,
-          phase: 'ready',
-          failure: null,
-          refreshOutcome:
+        setState((previous) => {
+          const refreshOutcome =
             previous.snapshot === null
               ? null
-              : getRefreshOutcome(previous.snapshot, snapshot),
-        }));
+              : getRefreshOutcome(previous.snapshot, snapshot);
+          return {
+            snapshot,
+            phase: 'ready',
+            failure: null,
+            refreshOutcome,
+            refreshOutcomeId:
+              refreshOutcome === null
+                ? previous.refreshOutcomeId
+                : previous.refreshOutcomeId + 1,
+          };
+        });
       } catch (error) {
         if (requestId !== requestSequence.current) {
           return;
@@ -88,7 +102,7 @@ export function useWeather(): WeatherStateView {
         }
 
         setState((previous) => ({
-          snapshot: previous.snapshot,
+          ...previous,
           phase: 'error',
           failure: didTimeout ? { kind: 'timeout' } : getWeatherFailure(error),
           refreshOutcome: null,
@@ -112,8 +126,28 @@ export function useWeather(): WeatherStateView {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    if (state.refreshOutcome === null) {
+      return;
+    }
+    const outcomeId = state.refreshOutcomeId;
+    const timeoutId = window.setTimeout(() => {
+      setState((previous) =>
+        previous.refreshOutcomeId === outcomeId && previous.refreshOutcome !== null
+          ? { ...previous, refreshOutcome: null }
+          : previous,
+      );
+    }, REFRESH_FEEDBACK_DURATION_MS);
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [state.refreshOutcome, state.refreshOutcomeId]);
+
   return {
-    ...state,
+    snapshot: state.snapshot,
+    phase: state.phase,
+    failure: state.failure,
+    refreshOutcome: state.refreshOutcome,
     isBusy: state.phase === 'loading' || state.phase === 'refreshing',
     refresh,
   };
