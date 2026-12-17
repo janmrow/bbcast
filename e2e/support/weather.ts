@@ -10,8 +10,11 @@ export { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload };
 export const API_URL = 'https://api.open-meteo.com/**';
 export const FIXED_NOW = new Date(FIXED_NOW_MS);
 
-export async function setupWeatherPage(page: Page): Promise<void> {
-  await page.clock.install({ time: FIXED_NOW });
+export async function setupWeatherPage(
+  page: Page,
+  now: Date = FIXED_NOW,
+): Promise<void> {
+  await page.clock.install({ time: now });
   // Safety net: an unmocked weather request fails instead of reaching the live API.
   await page.route(API_URL, (route) => route.abort('failed'));
 }

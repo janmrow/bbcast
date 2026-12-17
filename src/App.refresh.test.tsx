@@ -21,6 +21,12 @@ async function flushFakeTimerWork(): Promise<void> {
   });
 }
 
+function expectCurrentConditionLine(expected: string | RegExp): void {
+  const line = document.querySelector('.condition-line');
+  expect(line).not.toBeNull();
+  expect(line).toHaveTextContent(expected);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
@@ -92,7 +98,7 @@ describe('refresh lifecycle', () => {
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
-    expectMeasurement('Opady', /^0,2\s*mm\s*Z 15 min przed odczytem$/);
+    expectCurrentConditionLine(/12:15–12:30·Słaby deszcz·Opady: 0,2\s*mm/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
     expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     // A retained reading after a failed refresh must not read like a success.
@@ -311,7 +317,7 @@ describe('snapshot replacement', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-4,5\s*°C$/);
-    expectMeasurement('Opady', /^2,7\s*mm\s*Z 15 min przed odczytem$/);
+    expectCurrentConditionLine(/12:15–12:30·Burza·Opady: 2,7\s*mm/);
     expectMeasurement('Wiatr', /^17,3\s*km\/h$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -371,10 +377,10 @@ describe('snapshot replacement', () => {
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^1,2\s*°C$/);
-    expectMeasurement('Opady', /^0,4\s*mm\s*Z 30 min przed odczytem$/);
+    expectMeasurement('Opady', /^0,4\s*mm\s*12:15–12:45$/);
     expectMeasurement('Wiatr', /^8,8\s*km\/h$/);
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
-    expect(screen.queryByText('Z 15 min przed odczytem')).not.toBeInTheDocument();
+    expect(screen.queryByText('12:15–12:30')).not.toBeInTheDocument();
     expect(screen.getByText(SECOND_LABEL)).toBeInTheDocument();
     expect(screen.queryByText(FIRST_LABEL)).not.toBeInTheDocument();
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
@@ -418,14 +424,14 @@ describe('snapshot replacement', () => {
     expect(screen.getByText('2,7')).toBeInTheDocument();
     expect(screen.getByText('17,3')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
-    expect(screen.getByText('Z 15 min przed odczytem')).toBeInTheDocument();
+    expect(screen.getByText('12:15–12:30')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^Brak danych$/);
-    expectMeasurement('Opady', /^3\s*mm\s*Z 1 godz\. przed odczytem$/);
+    expectMeasurement('Opady', /^3\s*mm\s*11:45–12:45$/);
     expectMeasurement('Wiatr', /^5\s*km\/h$/);
 
     // Nothing of the previous reading may survive the refresh.
@@ -433,7 +439,7 @@ describe('snapshot replacement', () => {
     expect(screen.queryByText('2,7')).not.toBeInTheDocument();
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.queryByText('Burza')).not.toBeInTheDocument();
-    expect(screen.queryByText('Z 15 min przed odczytem')).not.toBeInTheDocument();
+    expect(screen.queryByText('12:15–12:30')).not.toBeInTheDocument();
     expect(screen.queryByText(FIRST_LABEL)).not.toBeInTheDocument();
     expect(screen.getByText(SECOND_LABEL)).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(1);

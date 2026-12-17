@@ -54,9 +54,8 @@ test('renders a complete Europe/Warsaw reading and measurement associations in t
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
-  await expect(measurement(page, 'Opady')).toHaveText(
-    /^0,2\s*mm\s*Z 15 min przed odczytem$/,
-  );
+  await expect(page.locator('.condition-line')).toContainText('12:15–12:30');
+  await expect(page.locator('.condition-line')).toContainText('0,2 mm');
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
@@ -241,30 +240,39 @@ test('keeps appearance options on one row and forecast rows readable within coar
   await expect(forecastRows.nth(0)).toContainText('Temperatura: -12,4');
   await expect(forecastRows.nth(0)).toContainText('Odczuwalna: -20');
   await expect(forecastRows.nth(0)).toContainText('Wiatr: 5');
-  await expect(forecastRows.nth(0)).toContainText('Pogoda: Słaba marznąca mżawka');
+  await expect(forecastRows.nth(0)).toContainText(
+    'Pogoda w poprzedniej godzinie: Słaba marznąca mżawka',
+  );
   await expect(forecastRows.nth(0)).toContainText('Szansa opadów: 0');
   await expect(forecastRows.nth(0)).toContainText('Suma opadów: 0');
-  await expect(forecastRows.nth(0)).toContainText('Porywy: 12');
+  await expect(forecastRows.nth(0)).toContainText('Porywy do: 12');
   await expect(forecastRows.nth(1)).toContainText('Temperatura: Brak danych');
   await expect(forecastRows.nth(1)).toContainText('Odczuwalna: Brak danych');
   await expect(forecastRows.nth(1)).toContainText('Wiatr: Brak danych');
-  await expect(forecastRows.nth(1)).toContainText('Pogoda: Mgła osadzająca szadź');
-  await expect(forecastRows.nth(2)).toContainText('Pogoda: Silny przelotny śnieg');
+  await expect(forecastRows.nth(1)).toContainText(
+    'Pogoda o wskazanej godzinie: Mgła osadzająca szadź',
+  );
+  await expect(forecastRows.nth(2)).toContainText(
+    'Pogoda w poprzedniej godzinie: Silny przelotny śnieg',
+  );
   await expect(forecastRows.nth(2)).toContainText('Szansa opadów: 100');
   await expect(forecastRows.nth(2)).toContainText('Suma opadów: 3,4');
-  await expect(forecastRows.nth(2)).toContainText('Porywy: 48');
+  await expect(forecastRows.nth(2)).toContainText('Porywy do: 48');
 
-  // Preceding-hour precipitation descriptions carry a visible scope tag;
-  // the instantaneous fog row does not.
-  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toBeVisible();
-  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toContainText(
-    '12:00–13:00',
+  // Preceding-hour precipitation descriptions stay in the interval group with
+  // their range; the instantaneous fog description stays in the instant group.
+  await expect(forecastRows.nth(0).locator('.forecast-condition--interval')).toBeVisible();
+  await expect(forecastRows.nth(0).locator('.forecast-condition--interval')).toContainText(
+    'Słaba marznąca mżawka',
   );
-  await expect(forecastRows.nth(1).locator('.forecast-condition-scope')).toHaveCount(0);
-  await expect(forecastRows.nth(2).locator('.forecast-condition-scope')).toBeVisible();
-  await expect(forecastRows.nth(2).locator('.forecast-condition-scope')).toContainText(
-    '14:00–15:00',
+  await expect(forecastRows.nth(0).locator('.forecast-range')).toContainText('12:00–13:00');
+  await expect(forecastRows.nth(1).locator('.forecast-condition--instant')).toBeVisible();
+  await expect(forecastRows.nth(1).locator('.forecast-condition--interval')).toHaveCount(0);
+  await expect(forecastRows.nth(2).locator('.forecast-condition--interval')).toBeVisible();
+  await expect(forecastRows.nth(2).locator('.forecast-condition--interval')).toContainText(
+    'Silny przelotny śnieg',
   );
+  await expect(forecastRows.nth(2).locator('.forecast-range')).toContainText('14:00–15:00');
 
   const largerText = await page.addStyleTag({ content: ':root { font-size: 125%; }' });
   await expect
@@ -453,21 +461,32 @@ test('keeps a qualified autumn-fold precipitation scope inside its cell at 320px
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.addStyleTag({ content: ':root { font-size: 125%; }' });
 
-  const scope = page.locator('.forecast-condition-scope');
-  await expect(scope).toHaveClass(/forecast-condition-scope--qualified/);
-  await expect(scope).toHaveText(/^·\s*02:00 \(czas letni\)–02:00 \(czas zimowy\)$/);
+  const header = page.locator('.forecast-interval-header');
+  await expect(header).toContainText('02:00 (czas letni)–02:00 (czas zimowy)');
+  await expect(header.locator('.forecast-condition--interval')).toContainText(
+    'Słaby deszcz',
+  );
 
-  const [scopeBox, conditionBox, tempBox] = await Promise.all([
-    scope.boundingBox(),
+  const [rowBox, rangeBox, conditionBox, tempBox] = await Promise.all([
+    page.locator('.forecast-row').boundingBox(),
+    page.locator('.forecast-range').boundingBox(),
     page.locator('.forecast-condition').boundingBox(),
     page.locator('.forecast-temp').boundingBox(),
   ]);
-  expect(scopeBox).not.toBeNull();
-  expect(conditionBox).not.toBeNull();
-  expect(tempBox).not.toBeNull();
-  expect(scopeBox!.x).toBeGreaterThanOrEqual(conditionBox!.x);
-  expect(scopeBox!.x + scopeBox!.width).toBeLessThanOrEqual(conditionBox!.x + conditionBox!.width + 1);
-  expect(conditionBox!.x + conditionBox!.width).toBeLessThanOrEqual(tempBox!.x + 1);
+  for (const candidate of [rowBox, rangeBox, conditionBox, tempBox]) {
+    expect(candidate).not.toBeNull();
+  }
+  expect(rangeBox!.x).toBeGreaterThanOrEqual(rowBox!.x);
+  expect(rangeBox!.x + rangeBox!.width).toBeLessThanOrEqual(
+    rowBox!.x + rowBox!.width + 1,
+  );
+  expect(conditionBox!.x).toBeGreaterThanOrEqual(rowBox!.x);
+  expect(conditionBox!.x + conditionBox!.width).toBeLessThanOrEqual(
+    rowBox!.x + rowBox!.width + 1,
+  );
+  expect(tempBox!.x + tempBox!.width).toBeLessThanOrEqual(
+    rowBox!.x + rowBox!.width + 1,
+  );
   expect(await overflowingElements(page)).toEqual([]);
 });
 
@@ -577,21 +596,45 @@ test('reveals outlook, refresh and the start of the forecast earlier on represen
     const refreshButton = page.getByRole('button', { name: 'Odśwież' });
     const refreshBox = await refreshButton.boundingBox();
     const outlookBox = await outlook.boundingBox();
-    const measurementsBox = await page.locator('.measurements').boundingBox();
+    const factsBox = await page.locator('.reading-facts').boundingBox();
+    const conditionBox = await page.locator('.condition').boundingBox();
+    const observedBox = await page.locator('.observed').boundingBox();
     const firstRowBox = await page.getByRole('listitem').first().boundingBox();
+    const firstIntervalBox = await page
+      .getByRole('listitem')
+      .first()
+      .locator('.forecast-interval-values')
+      .boundingBox();
     expect(refreshBox).not.toBeNull();
     expect(outlookBox).not.toBeNull();
-    expect(measurementsBox).not.toBeNull();
+    expect(factsBox).not.toBeNull();
+    expect(conditionBox).not.toBeNull();
+    expect(observedBox).not.toBeNull();
     expect(firstRowBox).not.toBeNull();
+    expect(firstIntervalBox).not.toBeNull();
 
-    // First-screen priority: outlook -> current measurements -> freshness/refresh -> forecast.
-    expect(outlookBox!.y).toBeLessThan(measurementsBox!.y);
-    expect(measurementsBox!.y).toBeLessThan(refreshBox!.y);
+    // First-screen priority: current reading and refresh, then forecast
+    // outlook and rows. The numbers/units of the first interval stay visible.
+    expect(factsBox!.y + factsBox!.height).toBeLessThanOrEqual(refreshBox!.y + 66);
+    expect(conditionBox!.y + conditionBox!.height).toBeLessThanOrEqual(
+      refreshBox!.y + refreshBox!.height + 1,
+    );
+    expect(observedBox!.y + observedBox!.height).toBeLessThanOrEqual(
+      refreshBox!.y + refreshBox!.height + 1,
+    );
+    expect(refreshBox!.y + refreshBox!.height).toBeLessThanOrEqual(
+      outlookBox!.y + outlookBox!.height,
+    );
+    expect(outlookBox!.y + outlookBox!.height).toBeLessThanOrEqual(
+      firstRowBox!.y + 1,
+    );
     expect(refreshBox!.y + refreshBox!.height).toBeLessThanOrEqual(viewport.height + 1);
     expect(outlookBox!.y + outlookBox!.height).toBeLessThanOrEqual(viewport.height);
 
     if (viewport.expectForecastRow) {
-      expect(firstRowBox!.y).toBeLessThan(viewport.height);
+      expect(firstIntervalBox!.y + firstIntervalBox!.height).toBeLessThanOrEqual(
+        viewport.height + 1,
+      );
     }
     expect(await overflowingElements(page)).toEqual([]);
   }

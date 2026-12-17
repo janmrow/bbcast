@@ -45,12 +45,44 @@ export function isUsefulHourlyForecast(point: HourlyForecast): boolean {
  * A forecast timestamp equal to or before the current instant represents an
  * hour that has already started, so only strictly future points are shown.
  */
-export function getNextHourlyExpiryMs(
+/**
+ * Returns the end of an uncovered leading stretch before the first usable
+ * upcoming hour when that point's preceding-hour interval starts after now.
+ * The returned instant is the first covered interval start, so callers warn
+ * "do HH:MM" about the uncovered gap rather than about the point timestamp.
+ */
+export function getLeadingForecastGapEndUnixSeconds(
   hourly: readonly HourlyForecast[] | null,
   nowMs: number,
 ): number | null {
-  const nextPoint = selectUpcomingHourlyForecast(hourly, nowMs)[0];
-  return nextPoint === undefined ? null : nextPoint.atUnixSeconds * 1000;
+  const firstPoint = selectUpcomingHourlyForecast(hourly, nowMs)[0];
+  if (firstPoint === undefined) {
+    return null;
+  }
+
+  const coverageStartUnixSeconds = firstPoint.atUnixSeconds - HOURLY_INTERVAL_SECONDS;
+  return coverageStartUnixSeconds * 1000 > nowMs
+    ? coverageStartUnixSeconds
+    : null;
+}
+
+/**
+ * Next instant when the visible forecast state can change without a fetch:
+ * the start of coverage for a leading gap, or the expiry of the first point.
+ */
+export function getNextForecastChangeMs(
+  hourly: readonly HourlyForecast[] | null,
+  nowMs: number,
+): number | null {
+  const firstPoint = selectUpcomingHourlyForecast(hourly, nowMs)[0];
+  if (firstPoint === undefined) {
+    return null;
+  }
+
+  const gapEndUnixSeconds = getLeadingForecastGapEndUnixSeconds(hourly, nowMs);
+  return gapEndUnixSeconds !== null
+    ? gapEndUnixSeconds * 1000
+    : firstPoint.atUnixSeconds * 1000;
 }
 
 export function selectUpcomingHourlyForecast(

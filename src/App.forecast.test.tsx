@@ -121,7 +121,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rows[0]).toHaveTextContent(/Wiatr:.*12\s*km\/h/);
     expect(rows[0]).toHaveTextContent(/Szansa opadów:.*40\s*%/);
     expect(rows[0]).toHaveTextContent(/Suma opadów:.*0,4\s*mm/);
-    expect(rows[0]).toHaveTextContent(/Porywy:.*28\s*km\/h/);
+    expect(rows[0]).toHaveTextContent(/Porywy do:.*28\s*km\/h/);
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
     expect(rows[0]).toHaveTextContent(/w trakcie/);
 
@@ -361,6 +361,56 @@ describe('forecast integration with the weather snapshot', () => {
     expect(remainingRows).toHaveLength(1);
     expect(rowTime(remainingRows[0])).toBe('14:00');
     expect(screen.getAllByRole('listitem').map(rowTime)).not.toContain('13:00');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a leading coverage warning at the covered interval start without a request', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    const startMs = Date.UTC(2026, 0, 15, 11, 45);
+    vi.setSystemTime(startMs);
+    const hour14 = Math.floor(Date.UTC(2026, 0, 15, 13, 0) / 1000);
+    const hour15 = hour14 + 3600;
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          { at: hour14, temperature: 3, code: 3, probability: 10 },
+          { at: hour15, temperature: 4, code: 2, probability: 0 },
+        ]),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    const warning = screen.getByText('Brak prognozy godzinowej do 13:00.');
+    const outlook = screen.getByRole('region', { name: 'W najbliższych godzinach' });
+    expect(
+      warning.compareDocumentPosition(outlook) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(/Brak prognozy godzinowej do 14:00/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(rowTime(screen.getAllByRole('listitem')[0])).toBe('14:00');
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveTextContent('w trakcie');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    });
+
+    expect(screen.queryByText(/Brak prognozy godzinowej/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveTextContent('w trakcie');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60 * 1000);
+    });
+
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('w trakcie');
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('cała godzina');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
