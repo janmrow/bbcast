@@ -98,9 +98,14 @@ describe('App', () => {
       ),
     );
 
-    render(<App />);
+    const { container } = render(<App />);
 
     expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
+    expectWeatherIconMeaning(
+      container.querySelector('.current-column .weather-icon'),
+      'clear',
+      false,
+    );
     expectMainTemperature('0');
     expectMeasurement('Odczuwalna', /^0° Celsjusza$/);
     expectMeasurement('Opady', /^0\s*mm, okres 12:15–12:30$/);
@@ -244,6 +249,11 @@ describe('App', () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText('Mgła')).toBeInTheDocument();
+    expectWeatherIconMeaning(
+      container.querySelector('.current-column .weather-icon'),
+      'fog',
+      true,
+    );
     expect(container.querySelector('.condition-block')?.textContent).toBe('Mgła');
     expect(container.querySelector('.condition-block--precip')).toBeNull();
     expect(container.querySelector('.condition-block .visually-hidden')).toBeNull();
@@ -267,9 +277,14 @@ describe('App', () => {
       ),
     );
 
-    render(<App />);
+    const { container } = render(<App />);
 
     expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
+    expectWeatherIconMeaning(
+      container.querySelector('.current-column .weather-icon'),
+      'clear',
+      true,
+    );
     expectMainTemperature('0');
     expectMeasurement('Odczuwalna', /^0° Celsjusza$/);
     expectMeasurement('Opady', /^0\s*mm, okres 12:15–12:30$/);
