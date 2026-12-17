@@ -15,7 +15,8 @@ export interface WeatherPresentation {
   isUnavailable: boolean;
   isUnavailableState: boolean;
   retryNote: string | null;
-  statusText: string;
+  /** Non-routine status only; null when the current reading needs no status line. */
+  statusText: string | null;
   statusTone: WeatherStatusTone;
   failureMessage: string | null;
 }
@@ -59,7 +60,7 @@ export function getWeatherPresentation({
       reading.windSpeedKmh === null ||
       reading.weatherCode === null);
 
-  let statusText: string;
+  let statusText: string | null;
   let statusTone: WeatherStatusTone;
 
   if (reading === null) {
@@ -71,13 +72,13 @@ export function getWeatherPresentation({
       statusTone = 'error';
     }
   } else if (stale) {
-    statusText = 'Nieaktualny odczyt (ponad 30 min)';
+    statusText = 'Dane sprzed ponad 30 min';
     statusTone = 'stale';
   } else if (hasUnavailableSupplementary) {
     statusText = 'Część odczytu jest niedostępna';
     statusTone = 'partial';
   } else {
-    statusText = 'Aktualny odczyt';
+    statusText = null;
     statusTone = 'fresh';
   }
 

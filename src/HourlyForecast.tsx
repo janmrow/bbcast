@@ -1,3 +1,4 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { WeatherIcon } from './WeatherIcon';
 import {
   conditionDescribesPrecedingPeriod,
@@ -11,7 +12,9 @@ import {
   isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
 } from './weather/forecast';
+import { getForecastRowNotes } from './weather/forecastRow';
 import {
+  formatForecastRangeLabels,
   formatHourlyDayMarker,
   formatHourlyTime,
   formatHourlyTimeRange,
@@ -27,18 +30,6 @@ interface HourlyForecastProps {
   hourly: readonly HourlyForecastPoint[] | null;
   nowMs: number;
   outlook?: string | null;
-}
-
-function ForecastValue({ value, unit }: { value: number | null; unit: string }) {
-  if (value === null) {
-    return <span className="forecast-unavailable">Brak danych</span>;
-  }
-  return (
-    <span className="forecast-number">
-      <span className="forecast-value">{formatMeasurementValue(value)}</span>
-      <span className="forecast-unit">{unit}</span>
-    </span>
-  );
 }
 
 function RangeTimes({
@@ -63,6 +54,25 @@ function RangeTimes({
       {end.qualifier !== null ? (
         <span className="forecast-zone"> ({end.qualifier})</span>
       ) : null}
+    </>
+  );
+}
+
+function DetailValue({
+  value,
+  unit,
+}: {
+  value: number | null;
+  unit: string;
+}) {
+  if (value === null) {
+    return <span className="measurement-unavailable">Brak danych</span>;
+  }
+  return (
+    <>
+      {formatMeasurementValue(value)}
+      {unit === '%' ? '' : ' '}
+      {unit}
     </>
   );
 }
@@ -97,32 +107,298 @@ function formatCoverageGapEnd(endUnixSeconds: number, nowMs: number): string {
   return marker === 'Jutro' ? `jutra, ${time}` : `${marker}, ${time}`;
 }
 
-function PrecedingHourRange({
-  atUnixSeconds,
-  nowMs,
-}: {
-  atUnixSeconds: number;
+interface ForecastRowProps {
+  point: HourlyForecastPoint;
   nowMs: number;
-}) {
-  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
-  const partiallyElapsed = isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs);
+  open: boolean;
+  onToggle: (endpoint: number, open: boolean) => void;
+  onSummaryFocus: (endpoint: number) => void;
+  registerSummary: (endpoint: number, element: HTMLElement | null) => void;
+}
+
+function ForecastRow({
+  point,
+  nowMs,
+  open,
+  onToggle,
+  onSummaryFocus,
+  registerSummary,
+}: ForecastRowProps) {
+  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(
+    point.atUnixSeconds,
+  );
+  const rangeLabels = formatForecastRangeLabels(
+    startUnixSeconds,
+    endUnixSeconds,
+  );
+  const timeLabel = formatHourlyTime(point.atUnixSeconds);
+  const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
+  const timeZoneQualifier = getHourlyTimeZoneQualifier(point.atUnixSeconds);
+  const condition = getWeatherCondition(point.weatherCode);
+  const conditionPrecedingHour = conditionDescribesPrecedingPeriod(point.weatherCode);
+  const instantCondition =
+    condition !== null && !conditionPrecedingHour ? condition : null;
+  const ongoing = isPrecedingHourPartiallyElapsed(point.atUnixSeconds, nowMs);
+  const notes = getForecastRowNotes(point, nowMs);
+  const conditionInNotes = notes.some(
+    (note) => note.kind === 'condition' || note.kind === 'missing-condition',
+  );
+
+  const probabilityValue =
+    point.precipitationProbabilityPercent === null
+      ? null
+      : `${formatMeasurementValue(point.precipitationProbabilityPercent)}%`;
+  const probabilityAccessible = probabilityValue ?? 'Brak danych';
+  const temperatureValue =
+    point.temperatureCelsius === null
+      ? null
+      : `${formatMeasurementValue(point.temperatureCelsius)}°`;
+  const temperatureAccessible =
+    point.temperatureCelsius === null
+      ? 'Brak danych'
+      : `${formatMeasurementValue(point.temperatureCelsius)} stopni Celsjusza`;
+  const hiddenInstantCondition =
+    instantCondition !== null && !conditionInNotes
+      ? `, ${instantCondition.label}`
+      : '';
 
   return (
-    <p className="forecast-range">
-      <span className="forecast-range-text">
-        <span className="visually-hidden">Poprzednia godzina: </span>
-        <RangeTimes
-          startUnixSeconds={startUnixSeconds}
-          endUnixSeconds={endUnixSeconds}
-        />
-      </span>
-      {partiallyElapsed ? (
-        <span className="forecast-ongoing">
-          <span className="forecast-partial">w trakcie</span>
-          <span className="forecast-whole-hour">· cała godzina</span>
-        </span>
-      ) : null}
-    </p>
+    <li className="forecast-item">
+      <details
+        className="forecast-row"
+        data-endpoint={point.atUnixSeconds}
+        open={open}
+      >
+        <summary
+          className="forecast-summary"
+          ref={(element) => registerSummary(point.atUnixSeconds, element)}
+          onFocus={() => onSummaryFocus(point.atUnixSeconds)}
+          onClick={(event) => {
+            event.preventDefault();
+            onToggle(point.atUnixSeconds, !open);
+          }}
+        >
+          <span className="forecast-range-cell">
+            <span className="forecast-range-compact" aria-hidden="true">
+              {rangeLabels.compact}
+            </span>
+            <span className="visually-hidden">
+              Godzina {rangeLabels.full}
+            </span>
+          </span>
+
+          <span className="forecast-probability-cell">
+            <span className="forecast-probability-cluster" aria-hidden="true">
+              {conditionPrecedingHour && condition !== null ? (
+                <span className="forecast-interval-icon">
+                  <WeatherIcon
+                    family={condition.family}
+                    isDay={point.isDay}
+                    compact
+                  />
+                </span>
+              ) : null}
+              <span
+                className={`forecast-probability-value${probabilityValue === null ? ' forecast-probability-value--unavailable' : ''}`}
+              >
+                {probabilityValue ?? 'Brak danych'}
+              </span>
+            </span>
+            <span className="visually-hidden">
+              Szansa opadów {probabilityAccessible}
+            </span>
+          </span>
+
+          <span className="forecast-endpoint-cell">
+            <span className="forecast-endpoint-cluster" aria-hidden="true">
+              <span className="forecast-at">o {timeLabel}</span>
+              <span className="forecast-endpoint-icon">
+                {instantCondition !== null ? (
+                  <WeatherIcon
+                    family={instantCondition.family}
+                    isDay={point.isDay}
+                    compact
+                  />
+                ) : null}
+              </span>
+              <span
+                className={`forecast-temperature${temperatureValue === null ? ' forecast-temperature--unavailable' : ''}`}
+              >
+                {temperatureValue ?? 'Brak danych'}
+              </span>
+            </span>
+            <span className="visually-hidden">O godzinie {timeLabel}</span>
+            <span className="visually-hidden">
+              , temperatura {temperatureAccessible}
+              {hiddenInstantCondition}
+            </span>
+          </span>
+
+          <span className="forecast-chevron" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              focusable="false"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+
+          {notes.length > 0 ? (
+            <span className="forecast-note">
+              {notes.map((note, index) => (
+                <span
+                  className={`forecast-note-item forecast-note-item--${note.kind}`}
+                  key={`${note.kind}-${index}`}
+                >
+                  {index > 0 ? (
+                    <span className="forecast-note-separator" aria-hidden="true">
+                      {' '}
+                      ·{' '}
+                    </span>
+                  ) : null}
+                  {note.text}
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </summary>
+
+        <div className="forecast-details">
+          <div className="forecast-detail-group">
+            <p className="forecast-detail-heading">
+              <RangeTimes
+                startUnixSeconds={startUnixSeconds}
+                endUnixSeconds={endUnixSeconds}
+              />
+              {ongoing ? (
+                <span className="forecast-detail-ongoing"> · pełna godzina</span>
+              ) : null}
+            </p>
+
+            {conditionPrecedingHour ? (
+              condition === null ? (
+                <p className="forecast-detail-condition forecast-detail-condition--unavailable">
+                  <span className="visually-hidden">
+                    Pogoda w poprzedniej godzinie:{' '}
+                  </span>
+                  <span className="measurement-unavailable">Brak danych</span>
+                </p>
+              ) : (
+                <p className="forecast-detail-condition">
+                  <span className="visually-hidden">
+                    Pogoda w poprzedniej godzinie:{' '}
+                  </span>
+                  <WeatherIcon
+                    family={condition.family}
+                    isDay={point.isDay}
+                    compact
+                  />
+                  <span>{condition.label}</span>
+                </p>
+              )
+            ) : null}
+
+            <dl className="forecast-detail-facts">
+              <div className="forecast-detail-fact">
+                <dt>Szansa opadów</dt>
+                <dd>
+                  <DetailValue
+                    value={point.precipitationProbabilityPercent}
+                    unit="%"
+                  />
+                </dd>
+              </div>
+              <div className="forecast-detail-fact">
+                <dt>Suma opadów</dt>
+                <dd>
+                  <DetailValue
+                    value={point.precipitationMillimetres}
+                    unit="mm"
+                  />
+                </dd>
+              </div>
+              <div className="forecast-detail-fact">
+                <dt>Porywy do</dt>
+                <dd>
+                  <DetailValue value={point.windGustsKmh} unit="km/h" />
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="forecast-detail-group">
+            <p className="forecast-detail-heading">
+              {dayMarker !== null ? (
+                <>
+                  <span>{dayMarker}</span>
+                  <span aria-hidden="true"> · </span>
+                </>
+              ) : null}
+              <span>O </span>
+              <time dateTime={toIsoTimestamp(point.atUnixSeconds)}>
+                {timeLabel}
+              </time>
+              {timeZoneQualifier !== null ? (
+                <span className="forecast-zone"> ({timeZoneQualifier})</span>
+              ) : null}
+            </p>
+
+            {instantCondition !== null ? (
+              <p className="forecast-detail-condition">
+                <span className="visually-hidden">
+                  Pogoda o wskazanej godzinie:{' '}
+                </span>
+                <WeatherIcon
+                  family={instantCondition.family}
+                  isDay={point.isDay}
+                  compact
+                />
+                <span>{instantCondition.label}</span>
+              </p>
+            ) : condition === null ? (
+              <p className="forecast-detail-condition forecast-detail-condition--unavailable">
+                <span className="visually-hidden">
+                  Pogoda o wskazanej godzinie:{' '}
+                </span>
+                <span className="measurement-unavailable">Brak danych</span>
+              </p>
+            ) : null}
+
+            <dl className="forecast-detail-facts">
+              <div className="forecast-detail-fact">
+                <dt>Temperatura</dt>
+                <dd>
+                  <DetailValue
+                    value={point.temperatureCelsius}
+                    unit="°C"
+                  />
+                </dd>
+              </div>
+              <div className="forecast-detail-fact">
+                <dt>Odczuwalna</dt>
+                <dd>
+                  <DetailValue
+                    value={point.apparentTemperatureCelsius}
+                    unit="°C"
+                  />
+                </dd>
+              </div>
+              <div className="forecast-detail-fact">
+                <dt>Wiatr</dt>
+                <dd>
+                  <DetailValue value={point.windSpeedKmh} unit="km/h" />
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -130,12 +406,83 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
   const upcoming = selectUpcomingHourlyForecast(hourly, nowMs);
   const timeline = buildUpcomingForecastTimeline(upcoming);
   const leadingGapEndUnixSeconds = getLeadingForecastGapEndUnixSeconds(hourly, nowMs);
-  let previousDayMarker: string | null = null;
+  const [openEndpoints, setOpenEndpoints] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const summaryRefs = useRef(new Map<number, HTMLElement>());
+  const focusedEndpointRef = useRef<number | null>(null);
+
+  const pointEndpoints = timeline
+    .filter(
+      (
+        entry,
+      ): entry is { kind: 'point'; point: HourlyForecastPoint } =>
+        entry.kind === 'point',
+    )
+    .map((entry) => entry.point.atUnixSeconds);
+  const pointEndpointsKey = pointEndpoints.join(',');
+
+  const registerSummary = useCallback(
+    (endpoint: number, element: HTMLElement | null) => {
+      if (element === null) {
+        summaryRefs.current.delete(endpoint);
+      } else {
+        summaryRefs.current.set(endpoint, element);
+      }
+    },
+    [],
+  );
+
+  const handleToggle = useCallback((endpoint: number, open: boolean) => {
+    setOpenEndpoints((previous) => {
+      if (previous.has(endpoint) === open) {
+        return previous;
+      }
+      const next = new Set(previous);
+      if (open) {
+        next.add(endpoint);
+      } else {
+        next.delete(endpoint);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSummaryFocus = useCallback((endpoint: number) => {
+    focusedEndpointRef.current = endpoint;
+  }, []);
+
+  useLayoutEffect(() => {
+    const focusedEndpoint = focusedEndpointRef.current;
+    if (focusedEndpoint === null) {
+      return;
+    }
+    if (summaryRefs.current.has(focusedEndpoint)) {
+      return;
+    }
+
+    focusedEndpointRef.current = null;
+    const activeElement = document.activeElement;
+    if (activeElement !== null && activeElement !== document.body) {
+      return;
+    }
+
+    const endpoints = pointEndpointsKey === '' ? [] : pointEndpointsKey.split(',').map(Number);
+    const nextEndpoint =
+      endpoints.find((endpoint) => endpoint > focusedEndpoint) ??
+      endpoints[endpoints.length - 1];
+    if (nextEndpoint !== undefined) {
+      summaryRefs.current.get(nextEndpoint)?.focus();
+    } else {
+      headingRef.current?.focus();
+    }
+  }, [pointEndpointsKey]);
 
   return (
     <section className="forecast" aria-labelledby="forecast-heading">
-      <h2 className="forecast-heading" id="forecast-heading">
-        Godzina po godzinie
+      <h2 className="forecast-heading" id="forecast-heading" ref={headingRef} tabIndex={-1}>
+        Najbliższe godziny
       </h2>
 
       {hourly === null ? (
@@ -163,29 +510,18 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
             </section>
           ) : null}
 
-          <div className="forecast-head forecast-head--groups" aria-hidden="true">
-            <span className="forecast-head-group forecast-head-group--interval">
-              W podanym przedziale
-            </span>
-            <span className="forecast-head-group forecast-head-group--instant">
-              O wskazanej godzinie
-            </span>
-          </div>
-
-          <div className="forecast-head forecast-head--columns" aria-hidden="true">
-            <span>Okres</span>
+          <div className="forecast-column-head" aria-hidden="true">
+            <span>Godzina</span>
             <span>Szansa opadów</span>
-            <span>Porywy do</span>
-            <span>Suma opadów</span>
-            <span>O godzinie</span>
             <span>Temperatura</span>
-            <span>Odczuwalna</span>
-            <span>Wiatr</span>
+            <span />
           </div>
 
           <p className="visually-hidden" id="forecast-scopes">
-            Wartości o godzinie podanej po „O” dotyczą tej chwili. Szansa opadów, suma
-            opadów i porywy dotyczą pełnej podanej godziny, także gdy już się rozpoczęła.
+            Każdy wiersz pokazuje zakres i szansę opadów po lewej oraz temperaturę o
+            wskazanej godzinie po prawej. Rozwiń wiersz, aby zobaczyć szczegóły. Wartości
+            o godzinie podanej po „O” dotyczą tej chwili. Szansa opadów, suma opadów i
+            porywy dotyczą pełnej podanej godziny, także gdy już się rozpoczęła.
           </p>
 
           <ol
@@ -209,151 +545,16 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
               }
 
               const point = entry.point;
-              const timeLabel = formatHourlyTime(point.atUnixSeconds);
-              const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
-              const showDayMarker = dayMarker !== null && dayMarker !== previousDayMarker;
-              if (dayMarker !== null) {
-                previousDayMarker = dayMarker;
-              }
-              const condition = getWeatherCondition(point.weatherCode);
-              const timeZoneNote =
-                getHourlyTimeZoneQualifier(point.atUnixSeconds) ?? '';
-              const conditionPrecedingHour = conditionDescribesPrecedingPeriod(
-                point.weatherCode,
-              );
-
               return (
-                <li className="forecast-row" key={point.atUnixSeconds}>
-                  <div className="forecast-interval-group">
-                    <div className="forecast-interval-header">
-                      <PrecedingHourRange
-                        atUnixSeconds={point.atUnixSeconds}
-                        nowMs={nowMs}
-                      />
-                      {conditionPrecedingHour && condition !== null ? (
-                        <p className="forecast-condition forecast-condition--interval">
-                          <span className="visually-hidden">
-                            Pogoda w poprzedniej godzinie:{' '}
-                          </span>
-                          <WeatherIcon
-                            family={condition.family}
-                            isDay={point.isDay}
-                            compact
-                          />
-                          <span className="forecast-condition-text">
-                            {condition.label}
-                          </span>
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="forecast-interval-values">
-                      <p className="forecast-probability">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Szansa opadów
-                        </span>
-                        <span className="visually-hidden">Szansa opadów: </span>
-                        <ForecastValue
-                          value={point.precipitationProbabilityPercent}
-                          unit="%"
-                        />
-                      </p>
-
-                      <p className="forecast-gusts">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Porywy do
-                        </span>
-                        <span className="visually-hidden">Porywy do: </span>
-                        <ForecastValue value={point.windGustsKmh} unit="km/h" />
-                      </p>
-
-                      <p className="forecast-precipitation">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Suma opadów
-                        </span>
-                        <span className="visually-hidden">Suma opadów: </span>
-                        <ForecastValue
-                          value={point.precipitationMillimetres}
-                          unit="mm"
-                        />
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="forecast-instant-group">
-                    <div className="forecast-instant-header">
-                      <p className="forecast-time">
-                        <span className="forecast-time-prefix" aria-hidden="true">
-                          O{' '}
-                        </span>
-                        <span className="visually-hidden">O godzinie </span>
-                        <time dateTime={toIsoTimestamp(point.atUnixSeconds)}>
-                          {timeLabel}
-                        </time>
-                        {dayMarker !== null ? (
-                          <span
-                            className={showDayMarker ? 'forecast-day' : 'visually-hidden'}
-                          >
-                            {dayMarker}
-                          </span>
-                        ) : null}
-                        {timeZoneNote !== '' ? (
-                          <span className="forecast-zone">{timeZoneNote}</span>
-                        ) : null}
-                      </p>
-
-                      {condition === null ? (
-                        <p className="forecast-condition forecast-condition--instant forecast-condition--unavailable">
-                          <span className="visually-hidden">Pogoda: </span>
-                          <span className="forecast-unavailable">Brak danych</span>
-                        </p>
-                      ) : !conditionPrecedingHour ? (
-                        <p className="forecast-condition forecast-condition--instant">
-                          <span className="visually-hidden">
-                            Pogoda o wskazanej godzinie:{' '}
-                          </span>
-                          <WeatherIcon
-                            family={condition.family}
-                            isDay={point.isDay}
-                            compact
-                          />
-                          <span className="forecast-condition-text">
-                            {condition.label}
-                          </span>
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="forecast-instant-values">
-                      <p className="forecast-temp">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Temperatura
-                        </span>
-                        <span className="visually-hidden">Temperatura: </span>
-                        <ForecastValue value={point.temperatureCelsius} unit="°C" />
-                      </p>
-
-                      <p className="forecast-apparent">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Odczuwalna
-                        </span>
-                        <span className="visually-hidden">Odczuwalna: </span>
-                        <ForecastValue
-                          value={point.apparentTemperatureCelsius}
-                          unit="°C"
-                        />
-                      </p>
-
-                      <p className="forecast-wind">
-                        <span className="forecast-mobile-label" aria-hidden="true">
-                          Wiatr
-                        </span>
-                        <span className="visually-hidden">Wiatr: </span>
-                        <ForecastValue value={point.windSpeedKmh} unit="km/h" />
-                      </p>
-                    </div>
-                  </div>
-                </li>
+                <ForecastRow
+                  key={point.atUnixSeconds}
+                  point={point}
+                  nowMs={nowMs}
+                  open={openEndpoints.has(point.atUnixSeconds)}
+                  onToggle={handleToggle}
+                  onSummaryFocus={handleSummaryFocus}
+                  registerSummary={registerSummary}
+                />
               );
             })}
           </ol>

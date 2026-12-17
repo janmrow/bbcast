@@ -3,17 +3,12 @@ import { overflowingElements } from './support/geometry';
 import {
   fulfillWeather,
   hourlyForecast,
+  measurement,
   mockWeather,
   setupWeatherPage,
   weatherPayload,
 } from './support/weather';
 
-/**
- * Focused responsive checks for the current-weather overview and the upcoming
- * forecast rows: long Polish descriptions, negative double-digit temperatures,
- * zero measurements and partially unavailable values use real element bounds,
- * not scrollWidth.
- */
 test.beforeEach(async ({ page }) => {
   await setupWeatherPage(page);
 });
@@ -49,24 +44,23 @@ for (const viewport of VIEWPORTS) {
 
     const condition = page.getByText('Umiarkowany przelotny deszcz', { exact: true });
     await expect(condition).toBeVisible();
-    await expect(page.getByText('-12,4', { exact: true })).toBeVisible();
-    await expect(page.getByText('-18,7', { exact: true })).toBeVisible();
-
-    // Zero measurements are values, not absences.
-    await expect(page.getByText('0', { exact: true })).toHaveCount(2);
+    await expect(condition).toHaveJSProperty('tagName', 'P');
+    await expect(page.locator('.temperature-value')).toHaveText('-12,4');
+    await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-18,7°\s*Celsjusza$/);
+    await expect(measurement(page, 'Wiatr')).toHaveText(/^0\s*km\/h$/);
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('Z 15 min przed odczytem', { exact: true })).toHaveCount(0);
-    const sharedCondition = page.locator('.condition-shared');
-    await expect(sharedCondition).toContainText('12:15–12:30 przed odczytem');
-    await expect(sharedCondition).toContainText('Umiarkowany przelotny deszcz');
-    await expect(sharedCondition).toContainText(/0\s*mm/);
+
+    const shared = page.locator('.condition-block--precip');
+    await expect(shared).toContainText('12:15–12:30');
+    await expect(shared).toContainText('Umiarkowany przelotny deszcz');
+    await expect(shared).toContainText(/0\s*mm/);
+    await expect(shared).toContainText('przed odczytem');
+
+    const box = await condition.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
-
-    const conditionBox = await condition.boundingBox();
-    expect(conditionBox).not.toBeNull();
-    expect(conditionBox!.x).toBeGreaterThanOrEqual(0);
-    expect(conditionBox!.x + conditionBox!.width).toBeLessThanOrEqual(viewport.width + 1);
-
     expect(await overflowingElements(page)).toEqual([]);
   });
 }
@@ -99,17 +93,15 @@ test('keeps a partially unavailable reading readable at 320px without horizontal
 
   await page.goto('/bbcast/');
 
-  await expect(page.getByText('-12,4', { exact: true })).toBeVisible();
+  await expect(page.locator('.temperature-value')).toHaveText('-12,4');
   await expect(page.getByText('Brak opisu pogody', { exact: true })).toBeVisible();
   await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(3);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Część odczytu jest niedostępna');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
-
   expect(await overflowingElements(page)).toEqual([]);
 });
 
-// Future Warsaw hours relative to the fixed 12:35 Warsaw clock.
 const HOUR_13_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 12, 0) / 1000);
 const HOUR_14_WARSAW = HOUR_13_WARSAW + 3600;
 const HOUR_15_WARSAW = HOUR_14_WARSAW + 3600;
@@ -123,7 +115,7 @@ const FORECAST_VIEWPORTS = [
 ];
 
 for (const viewport of FORECAST_VIEWPORTS) {
-  test(`keeps long forecast rows readable at ${viewport.width}px without horizontal overflow`, async ({
+  test(`keeps long forecast rows and expanded details readable at ${viewport.width}px without horizontal overflow`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -168,44 +160,139 @@ for (const viewport of FORECAST_VIEWPORTS) {
     );
 
     await page.goto('/bbcast/');
+    const rows = page.getByRole('listitem');
+    await expect(rows).toHaveCount(3);
 
-    const forecastRows = page.getByRole('listitem');
-    await expect(forecastRows).toHaveCount(3);
-
-    // Long Polish descriptions wrap inside their rows instead of widening them.
-    await expect(page.getByText('Silny przelotny śnieg', { exact: true })).toBeVisible();
-    await expect(page.getByText('Słaba marznąca mżawka', { exact: true })).toBeVisible();
-    await expect(page.getByText('Mgła osadzająca szadź', { exact: true })).toBeVisible();
-
-    // Zero is a value; a missing measurement is an honest absence.
-    const firstRow = forecastRows.nth(0);
-    await expect(firstRow.locator('.forecast-temp')).toContainText('Temperatura: -12,4');
-    await expect(firstRow.locator('.forecast-apparent')).toContainText('Odczuwalna: -20');
-    await expect(firstRow.locator('.forecast-wind')).toContainText('Wiatr: 5');
-    await expect(firstRow.locator('.forecast-probability')).toContainText('Szansa opadów: 0');
-    await expect(firstRow.locator('.forecast-precipitation')).toContainText('Suma opadów: 0');
-    await expect(firstRow.locator('.forecast-gusts')).toContainText('Porywy do: 12');
-    await expect(firstRow.locator('.forecast-range')).toContainText('12:00–13:00');
-
-    const secondRow = forecastRows.nth(1);
-    await expect(secondRow.locator('.forecast-temp')).toContainText('Temperatura: Brak danych');
-    await expect(secondRow.locator('.forecast-apparent')).toContainText('Odczuwalna: Brak danych');
-    await expect(secondRow.locator('.forecast-wind')).toContainText('Wiatr: Brak danych');
-    await expect(secondRow.locator('.forecast-probability')).toContainText(
-      'Szansa opadów: Brak danych',
+    await expect(rows.nth(0).locator('.forecast-note')).toContainText(
+      'Silny przelotny śnieg',
     );
-    await expect(secondRow.locator('.forecast-precipitation')).toContainText(
-      'Suma opadów: Brak danych',
+    await expect(rows.nth(1).locator('.forecast-note')).toContainText(
+      'Słaba marznąca mżawka',
     );
-    await expect(secondRow.locator('.forecast-gusts')).toContainText('Porywy do: Brak danych');
+    await expect(rows.nth(2).locator('.forecast-note')).toContainText(
+      'Mgła osadzająca szadź',
+    );
 
-    const thirdRow = forecastRows.nth(2);
-    await expect(thirdRow.locator('.forecast-temp')).toContainText('Temperatura: -0,5');
-    await expect(thirdRow.locator('.forecast-probability')).toContainText('Szansa opadów: 100');
-    await expect(thirdRow.locator('.forecast-precipitation')).toContainText('Suma opadów: 3,4');
-    await expect(thirdRow.locator('.forecast-gusts')).toContainText('Porywy do: 48');
+    await expect(rows.nth(0).locator('.forecast-temperature')).toHaveText('-12,4°');
+    await expect(rows.nth(0).locator('.forecast-probability-value')).toHaveText('0%');
+    await expect(rows.nth(1).locator('.forecast-temperature')).toHaveText('Brak danych');
+    await expect(rows.nth(1).locator('.forecast-probability-value')).toHaveText(
+      'Brak danych',
+    );
+    await expect(rows.nth(2).locator('.forecast-temperature')).toHaveText('-0,5°');
+    await expect(rows.nth(2).locator('.forecast-probability-value')).toHaveText('100%');
+    await expect(rows.nth(2).locator('.forecast-note')).toContainText(
+      'Porywy do 48 km/h',
+    );
 
+    // Open every row to exercise the actual expanded two-group reflow.
+    for (let index = 0; index < 3; index += 1) {
+      await rows.nth(index).locator('summary').click();
+      await expect(rows.nth(index).locator('.forecast-details')).toBeVisible();
+    }
+
+    const factValue = (rowIndex: number, label: string) =>
+      rows
+        .nth(rowIndex)
+        .locator('.forecast-detail-fact')
+        .filter({ hasText: label })
+        .locator('dd');
+    await expect(factValue(0, 'Temperatura')).toHaveText('-12,4 °C');
+    await expect(factValue(0, 'Wiatr')).toHaveText('5 km/h');
+    await expect(factValue(0, 'Suma opadów')).toHaveText('0 mm');
+    await expect(factValue(0, 'Porywy do')).toHaveText('12 km/h');
+    await expect(factValue(1, 'Temperatura')).toHaveText('Brak danych');
+    await expect(factValue(1, 'Suma opadów')).toHaveText('Brak danych');
+    await expect(factValue(2, 'Suma opadów')).toHaveText('3,4 mm');
+    await expect(factValue(2, 'Porywy do')).toHaveText('48 km/h');
+
+    const rowBounds = await rows.evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right };
+      }),
+    );
+    for (const bounds of rowBounds) {
+      expect(bounds.left).toBeGreaterThanOrEqual(-1);
+      expect(bounds.right).toBeLessThanOrEqual(viewport.width + 1);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
     expect(await overflowingElements(page)).toEqual([]);
   });
 }
+
+test('reflows at 200% root text at 320px and 960px without losing controls or clipping values', async ({
+  page,
+}) => {
+  const payload = weatherPayload({
+    current: {
+      temperature_2m: -8.4,
+      apparent_temperature: -14.2,
+      weather_code: 56,
+      precipitation: 0.8,
+      wind_speed_10m: 23,
+      is_day: 0,
+    },
+    hourly: hourlyForecast([
+      { at: HOUR_13_WARSAW, temperature: -9.2, code: 67, probability: 90, apparentTemperature: -15, precipitation: 1.8, windSpeed: 24, windGusts: 38, isDay: 0 },
+      { at: HOUR_14_WARSAW, temperature: -10.1, code: 73, probability: 80, apparentTemperature: -16.4, precipitation: 2.4, windSpeed: 22, windGusts: 41, isDay: 0 },
+      { at: HOUR_15_WARSAW, temperature: -11.2, code: 48, probability: 20, apparentTemperature: -18, precipitation: 0, windSpeed: 18, windGusts: 34, isDay: 0 },
+    ]),
+  });
+  await mockWeather(page, (route) => fulfillWeather(route, payload));
+
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 960, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/bbcast/');
+    await expect(page.locator('.temperature-value')).toHaveText('-8,4');
+
+    const style = await page.addStyleTag({ content: ':root { font-size: 200%; }' });
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+      .toBe('32px');
+
+    await expect(page.getByText('Słaba marznąca mżawka', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Odśwież' })).toBeVisible();
+    await expect(page.locator('.appearance-toggle')).toBeVisible();
+    const summaries = page.locator('.forecast-summary');
+    await expect(summaries).toHaveCount(3);
+    await summaries.first().click();
+    await expect(page.locator('.forecast-details').first()).toBeVisible();
+    await expect(page.locator('.forecast-detail-condition').first()).toBeVisible();
+
+    expect(await overflowingElements(page)).toEqual([]);
+    const clippedLeaves = await page.evaluate(() =>
+      [...document.querySelectorAll('.current-column *, .forecast *, .masthead *')]
+        .filter((element) => {
+          if (
+            element.closest('.visually-hidden') ||
+            element.matches('.refresh-label')
+          ) {
+            return false;
+          }
+          if (element.children.length > 0) return false;
+          if (getComputedStyle(element).overflowX === 'visible') return false;
+          return element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1;
+        })
+        .length,
+    );
+    expect(clippedLeaves).toBe(0);
+
+    if (viewport.width === 960) {
+      const panel = await page.locator('.current-panel').boundingBox();
+      const forecast = await page.locator('.forecast').boundingBox();
+      expect(panel).not.toBeNull();
+      expect(forecast).not.toBeNull();
+      expect(panel!.y + panel!.height).toBeLessThanOrEqual(forecast!.y + 1);
+    }
+
+    await style.evaluate((element) => element.parentNode?.removeChild(element));
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+      .toBe('16px');
+  }
+});

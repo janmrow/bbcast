@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { expectMeasurement, expectSharedCondition } from './test/dom';
@@ -10,8 +10,8 @@ import {
 } from './test/weatherFixtures';
 
 const LATER_SECONDS = OBSERVED_SECONDS + 900;
-const FIRST_LABEL = '15 stycznia 2026, 12:30';
-const SECOND_LABEL = '15 stycznia 2026, 12:45';
+const FIRST_LABEL = '12:30';
+const SECOND_LABEL = '12:45';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -52,7 +52,7 @@ describe('refresh lifecycle', () => {
     expect(busyButton).toHaveAttribute('aria-busy', 'true');
     expect(busyButton).toHaveAttribute('data-busy', 'true');
     expect(busyButton).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByText('Odświeżanie danych…')).toHaveAttribute('aria-live', 'polite');
 
@@ -86,15 +86,15 @@ describe('refresh lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Nie udało się odświeżyć danych.');
+    expect(alert).toHaveTextContent('Nie udało się odświeżyć.');
     expect(alert).toHaveTextContent('Nie udało się połączyć z Open-Meteo.');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
-    expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
-    expectSharedCondition('12:15–12:30 przed odczytem', 'Słaby deszcz', /0,2\s*mm/);
+    expectMeasurement('Odczuwalna', /^-1,2° Celsjusza$/);
+    expectSharedCondition('12:15–12:30', 'Słaby deszcz', /0,2\s*mm/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     // A retained reading after a failed refresh must not read like a success.
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
@@ -120,13 +120,13 @@ describe('refresh lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Nie udało się odświeżyć danych.');
+    expect(alert).toHaveTextContent('Nie udało się odświeżyć.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(screen.getByRole('alert')).toBe(alert);
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
@@ -141,7 +141,7 @@ describe('refresh lifecycle', () => {
 
     expect(await screen.findByText('3,2')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -177,14 +177,18 @@ describe('refresh lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Nie udało się odświeżyć danych.',
+      'Nie udało się odświeżyć.',
     );
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
     expect(screen.queryByText('mm')).not.toBeInTheDocument();
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
-    expect(screen.queryByText(/opis dotyczy/)).not.toBeInTheDocument();
+    expect(
+      within(document.querySelector('.current-column') as HTMLElement).queryByText(
+        /opis dotyczy/,
+      ),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'partial');
@@ -222,20 +226,20 @@ describe('refresh lifecycle', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualny odczyt (ponad 30 min)',
+      'Dane sprzed ponad 30 min',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Nie udało się odświeżyć danych.',
+      'Nie udało się odświeżyć.',
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualny odczyt (ponad 30 min)',
+      'Dane sprzed ponad 30 min',
     );
   });
 
@@ -265,7 +269,7 @@ describe('refresh lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Nie udało się odświeżyć danych.',
+      'Nie udało się odświeżyć.',
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.queryByText('9,9')).not.toBeInTheDocument();
@@ -310,8 +314,8 @@ describe('snapshot replacement', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
-    expectMeasurement('Odczuwalna', /^-4,5\s*°C$/);
-    expectSharedCondition('12:15–12:30 przed odczytem', 'Burza', /2,7\s*mm/);
+    expectMeasurement('Odczuwalna', /^-4,5° Celsjusza$/);
+    expectSharedCondition('12:15–12:30', 'Burza', /2,7\s*mm/);
     expectMeasurement('Wiatr', /^17,3\s*km\/h$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -319,7 +323,7 @@ describe('snapshot replacement', () => {
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(screen.getByText(SECOND_LABEL)).toBeInTheDocument();
     expect(screen.queryByText('Burza')).not.toBeInTheDocument();
-    expect(screen.queryByText('-4,5')).not.toBeInTheDocument();
+    expect(screen.queryByText('-4,5°')).not.toBeInTheDocument();
     expect(screen.queryByText('2,7')).not.toBeInTheDocument();
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
@@ -370,8 +374,8 @@ describe('snapshot replacement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
-    expectMeasurement('Odczuwalna', /^1,2\s*°C$/);
-    expectMeasurement('Opady', /^0,4\s*mm\s*\(12:15–12:45 przed odczytem\)$/);
+    expectMeasurement('Odczuwalna', /^1,2° Celsjusza$/);
+    expectMeasurement('Opady', /^0,4\s*mm, okres 12:15–12:45$/);
     expectMeasurement('Wiatr', /^8,8\s*km\/h$/);
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
     expect(screen.queryByText(/12:15–12:30/)).not.toBeInTheDocument();
@@ -379,7 +383,7 @@ describe('snapshot replacement', () => {
     expect(screen.queryByText(FIRST_LABEL)).not.toBeInTheDocument();
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
     expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -414,22 +418,22 @@ describe('snapshot replacement', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('-4,5')).toBeInTheDocument();
+    expect(screen.getByText('-4,5°')).toBeInTheDocument();
     expect(screen.getByText('2,7')).toBeInTheDocument();
     expect(screen.getByText('17,3')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
-    expectSharedCondition('12:15–12:30 przed odczytem', 'Burza', /2,7\s*mm/);
+    expectSharedCondition('12:15–12:30', 'Burza', /2,7\s*mm/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(await screen.findByText('4,7')).toBeInTheDocument();
     expect(screen.getByText('Pochmurno')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^Brak danych$/);
-    expectMeasurement('Opady', /^3\s*mm\s*\(11:45–12:45 przed odczytem\)$/);
+    expectMeasurement('Opady', /^3\s*mm, okres 11:45–12:45$/);
     expectMeasurement('Wiatr', /^5\s*km\/h$/);
 
     // Nothing of the previous reading may survive the refresh.
-    expect(screen.queryByText('-4,5')).not.toBeInTheDocument();
+    expect(screen.queryByText('-4,5°')).not.toBeInTheDocument();
     expect(screen.queryByText('2,7')).not.toBeInTheDocument();
     expect(screen.queryByText('17,3')).not.toBeInTheDocument();
     expect(screen.queryByText('Burza')).not.toBeInTheDocument();
@@ -561,7 +565,7 @@ describe('request timeouts', () => {
     );
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

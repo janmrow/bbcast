@@ -67,12 +67,12 @@ describe('getWeatherPresentation', () => {
     });
   });
 
-  it('describes a complete fresh reading', () => {
+  it('describes a complete fresh reading without routine status copy', () => {
     expect(present()).toEqual({
       isUnavailable: false,
       isUnavailableState: false,
       retryNote: null,
-      statusText: 'Aktualny odczyt',
+      statusText: null,
       statusTone: 'fresh',
       failureMessage: null,
     });
@@ -104,7 +104,7 @@ describe('getWeatherPresentation', () => {
 
     expect(present({ now: observedMs + THIRTY_MINUTES_MS }).statusTone).toBe('fresh');
     expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1 })).toMatchObject({
-      statusText: 'Nieaktualny odczyt (ponad 30 min)',
+      statusText: 'Dane sprzed ponad 30 min',
       statusTone: 'stale',
     });
   });
@@ -114,15 +114,15 @@ describe('getWeatherPresentation', () => {
 
     expect(present({ now: observedMs + THIRTY_MINUTES_MS + 1, isBusy: true })).toMatchObject({
       isUnavailable: true,
-      statusText: 'Nieaktualny odczyt (ponad 30 min)',
+      statusText: 'Dane sprzed ponad 30 min',
       statusTone: 'stale',
     });
   });
 
   it.each([
-    ['complete', READING, 'Aktualny odczyt', 'fresh'],
+    ['complete', READING, null, 'fresh'],
     ['partial', PARTIAL_READING, 'Część odczytu jest niedostępna', 'partial'],
-  ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
+  ] as ReadonlyArray<[string, WeatherReading, string | null, string]>)(
     'keeps the %s freshness text and tone while refreshing',
     (_label, reading, expectedStatus, expectedTone) => {
       expect(present({ reading, isBusy: true })).toMatchObject({
@@ -145,7 +145,7 @@ describe('getWeatherPresentation', () => {
   it('mutes a fresh retained reading after a failed refresh', () => {
     expect(present({ failure: { kind: 'network' } })).toMatchObject({
       isUnavailable: false,
-      statusText: 'Aktualny odczyt',
+      statusText: null,
       statusTone: 'muted',
       failureMessage:
         'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.',
@@ -158,7 +158,7 @@ describe('getWeatherPresentation', () => {
       'stale',
       READING,
       'stale',
-      'Nieaktualny odczyt (ponad 30 min)',
+      'Dane sprzed ponad 30 min',
     ],
   ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
     'keeps the %s status tone after a failed refresh',
@@ -195,7 +195,7 @@ describe('getWeatherPresentation', () => {
       isUnavailable: true,
       isUnavailableState: false,
       retryNote: 'Możesz spróbować ponownie po godz. 12:36:00.',
-      statusText: 'Aktualny odczyt',
+      statusText: null,
       statusTone: 'muted',
       failureMessage: 'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
     });

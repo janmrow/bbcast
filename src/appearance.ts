@@ -1,23 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type AppearancePreference = 'system' | 'light' | 'dark';
-export type ResolvedAppearance = 'light' | 'dark';
+export type ExplicitAppearance = 'light' | 'dark';
+export type AppearancePreference = 'system' | ExplicitAppearance;
+export type ResolvedAppearance = ExplicitAppearance;
 
 export const APPEARANCE_STORAGE_KEY = 'bbcast:appearance';
 export const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 
-export const APPEARANCE_OPTIONS: ReadonlyArray<{
-  value: AppearancePreference;
-  label: string;
-}> = [
-  { value: 'system', label: 'Systemowy' },
-  { value: 'light', label: 'Jasny' },
-  { value: 'dark', label: 'Ciemny' },
-];
-
 export const THEME_COLORS: Readonly<Record<ResolvedAppearance, string>> = {
-  light: '#f3efe6',
-  dark: '#191613',
+  light: '#fafaf7',
+  dark: '#101a24',
 };
 
 interface ReadableStorage {
@@ -68,7 +60,7 @@ export function readAppearancePreference(
 }
 
 export function writeAppearancePreference(
-  preference: AppearancePreference,
+  appearance: ExplicitAppearance,
   storage: WritableStorage | null = browserStorage(),
 ): void {
   if (storage === null) {
@@ -76,7 +68,7 @@ export function writeAppearancePreference(
   }
 
   try {
-    storage.setItem(APPEARANCE_STORAGE_KEY, preference);
+    storage.setItem(APPEARANCE_STORAGE_KEY, appearance);
   } catch {
     // Storage can be full, blocked or disabled; the in-memory choice still applies.
   }
@@ -123,23 +115,26 @@ export function subscribeToSystemAppearance(
 
 export function useAppearance(): {
   preference: AppearancePreference;
-  setPreference: (preference: AppearancePreference) => void;
+  theme: ResolvedAppearance;
+  toggleTheme: () => void;
 } {
   const [preference, setPreferenceState] = useState<AppearancePreference>(() =>
     readAppearancePreference(),
   );
   const [prefersDark, setPrefersDark] = useState<boolean>(() => getSystemPrefersDark());
+  const theme = resolveAppearance(preference, prefersDark);
 
   useEffect(() => {
-    applyAppearance(resolveAppearance(preference, prefersDark));
-  }, [preference, prefersDark]);
+    applyAppearance(theme);
+  }, [theme]);
 
   useEffect(() => subscribeToSystemAppearance(setPrefersDark), []);
 
-  const setPreference = useCallback((next: AppearancePreference) => {
+  const toggleTheme = useCallback(() => {
+    const next: ExplicitAppearance = theme === 'dark' ? 'light' : 'dark';
     setPreferenceState(next);
     writeAppearancePreference(next);
-  }, []);
+  }, [theme]);
 
-  return { preference, setPreference };
+  return { preference, theme, toggleTheme };
 }

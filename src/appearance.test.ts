@@ -43,7 +43,7 @@ describe('appearance preferences', () => {
     ).toBe('system');
   });
 
-  it('writes the explicit preference and tolerates failing storage', () => {
+  it('writes only explicit preferences and tolerates failing storage', () => {
     const setItem = vi.fn();
     writeAppearancePreference('light', { setItem });
     expect(setItem).toHaveBeenCalledWith(APPEARANCE_STORAGE_KEY, 'light');
@@ -55,7 +55,7 @@ describe('appearance preferences', () => {
         },
       }),
     ).not.toThrow();
-    expect(() => writeAppearancePreference('system', null)).not.toThrow();
+    expect(() => writeAppearancePreference('dark', null)).not.toThrow();
   });
 
   it('resolves explicit choices independently of the system preference', () => {
@@ -73,11 +73,11 @@ describe('appearance preferences', () => {
 
     applyAppearance('dark', doc);
     expect(doc.documentElement.dataset.theme).toBe('dark');
-    expect(meta.getAttribute('content')).toBe('#191613');
+    expect(meta.getAttribute('content')).toBe('#101a24');
 
     applyAppearance('light', doc);
     expect(doc.documentElement.dataset.theme).toBe('light');
-    expect(meta.getAttribute('content')).toBe('#f3efe6');
+    expect(meta.getAttribute('content')).toBe('#fafaf7');
   });
 
   it('applies the theme without theme-color metadata', () => {

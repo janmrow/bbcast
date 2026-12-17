@@ -21,11 +21,11 @@ import type { HourlyForecast } from './types';
  * configurable rules engine. A statement is emitted only when the available
  * validated data directly supports it; otherwise the summary is omitted.
  */
-const OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT = 50;
+export const OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT = 50;
 const OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT = 20;
-const OUTLOOK_PRECIPITATION_AMOUNT_MM = 1;
-const OUTLOOK_DRY_PROBABILITY_PERCENT = 10;
-const OUTLOOK_GUST_KMH = 40;
+export const OUTLOOK_PRECIPITATION_AMOUNT_MM = 1;
+export const OUTLOOK_DRY_PROBABILITY_PERCENT = 10;
+export const OUTLOOK_GUST_KMH = 40;
 const OUTLOOK_WIND_KMH = 30;
 const OUTLOOK_TEMPERATURE_CHANGE_CELSIUS = 4;
 const OUTLOOK_STABLE_WIND_RANGE_KMH = 10;
@@ -52,13 +52,6 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function dayPrefix(marker: string | null): string {
-  if (marker === null) {
-    return '';
-  }
-  return marker === 'Jutro' ? 'jutro ' : `${marker} `;
-}
-
 function isContiguous(earlier: HourlyForecast, later: HourlyForecast): boolean {
   return later.atUnixSeconds - earlier.atUnixSeconds === HOURLY_INTERVAL_SECONDS;
 }
@@ -68,6 +61,70 @@ function isMajorityElapsed(atUnixSeconds: number, nowMs: number): boolean {
   return (
     nowMs - startUnixSeconds * 1000 >= (HOURLY_INTERVAL_SECONDS / 2) * 1000
   );
+}
+
+function formatEndpoint(endpoint: HourlyRangeEndpoint): string {
+  return endpoint.qualifier === null
+    ? endpoint.time
+    : `${endpoint.time} (${endpoint.qualifier})`;
+}
+
+function formatMomentEndpoints(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+): { start: string; end: string } {
+  const endpoints = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
+  return {
+    start: formatEndpoint(endpoints.start),
+    end: formatEndpoint(endpoints.end),
+  };
+}
+
+function formatInstantTime(atUnixSeconds: number, nowMs: number): string {
+  const time = formatHourlyTimeWithZoneQualifier(atUnixSeconds);
+  const marker = formatHourlyDayMarker(atUnixSeconds, nowMs);
+  if (marker === null) {
+    return `Około ${time}`;
+  }
+  return `${marker === 'Jutro' ? 'Jutro' : capitalize(marker)} około ${time}`;
+}
+
+/**
+ * Leads with the absolute window. A shared later-day marker appears once
+ * before the range; crossing a day boundary keeps the original two clock
+ * bounds without widening or blurring either endpoint. Both endpoints keep
+ * full clock labels and DST qualifiers.
+ */
+function formatWindowLead(
+  startUnixSeconds: number,
+  endUnixSeconds: number,
+  nowMs: number,
+): string {
+  const startMarker = formatHourlyDayMarker(startUnixSeconds, nowMs);
+  const endMarker = formatHourlyDayMarker(endUnixSeconds, nowMs);
+  const prefix =
+    startMarker !== null && startMarker === endMarker
+      ? `${startMarker === 'Jutro' ? 'Jutro' : startMarker} `
+      : '';
+  const { start, end } = formatMomentEndpoints(startUnixSeconds, endUnixSeconds);
+  return `${prefix}${start}–${end}`;
+}
+
+function formatPrecedingHourLead(atUnixSeconds: number, nowMs: number): string {
+  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
+
+  // A partially elapsed first window still describes the complete hour. Naming
+  // the whole ongoing interval avoids presenting a full-hour probability, sum
+  // or maximum as a forecast for only the remaining minutes.
+  if (isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs)) {
+    return `W trwającej godzinie ${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)}`;
+  }
+
+  return formatWindowLead(startUnixSeconds, endUnixSeconds, nowMs);
+}
+
+function formatTemperatureChange(fromCelsius: number, toCelsius: number): string {
+  return `${formatMeasurementValue(fromCelsius)} do ${formatMeasurementValue(toCelsius)}°C`;
 }
 
 /**
@@ -106,60 +163,6 @@ function selectIntervalPeak(
     }
   }
   return peak;
-}
-
-function formatEndpoint(endpoint: HourlyRangeEndpoint): string {
-  return endpoint.qualifier === null
-    ? endpoint.time
-    : `${endpoint.time} (${endpoint.qualifier})`;
-}
-
-function formatInstantTime(atUnixSeconds: number, nowMs: number): string {
-  const time = formatHourlyTimeWithZoneQualifier(atUnixSeconds);
-  const marker = formatHourlyDayMarker(atUnixSeconds, nowMs);
-  return marker === null
-    ? `około ${time}`
-    : `${marker === 'Jutro' ? 'jutro' : marker} około ${time}`;
-}
-
-function formatMomentEndpoints(
-  startUnixSeconds: number,
-  endUnixSeconds: number,
-): { start: string; end: string } {
-  const endpoints = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
-  return {
-    start: formatEndpoint(endpoints.start),
-    end: formatEndpoint(endpoints.end),
-  };
-}
-
-function formatMomentRange(
-  startUnixSeconds: number,
-  endUnixSeconds: number,
-  nowMs: number,
-): string {
-  const startMarker = formatHourlyDayMarker(startUnixSeconds, nowMs);
-  const endMarker = formatHourlyDayMarker(endUnixSeconds, nowMs);
-  const prefix = startMarker !== null && startMarker === endMarker ? dayPrefix(startMarker) : '';
-  const { start, end } = formatMomentEndpoints(startUnixSeconds, endUnixSeconds);
-  return `${prefix}między ${start} a ${end}`;
-}
-
-function formatPrecedingHourPhrase(atUnixSeconds: number, nowMs: number): string {
-  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
-
-  // A partially elapsed first window still describes the complete hour. Naming
-  // the whole ongoing interval avoids presenting a full-hour probability, sum
-  // or maximum as a forecast for only the remaining minutes.
-  if (isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs)) {
-    return `w trwającej godzinie ${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)}`;
-  }
-
-  return formatMomentRange(startUnixSeconds, endUnixSeconds, nowMs);
-}
-
-function formatTemperatureChange(fromCelsius: number, toCelsius: number): string {
-  return `${formatMeasurementValue(fromCelsius)} do ${formatMeasurementValue(toCelsius)}°C`;
 }
 
 interface PrecipitationHighlight {
@@ -263,22 +266,6 @@ function selectPrecipitationHighlight(
   };
 }
 
-function formatCompactIntervalPhrase(
-  atUnixSeconds: number,
-  nowMs: number,
-): string {
-  if (isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs)) {
-    return formatPrecedingHourPhrase(atUnixSeconds, nowMs);
-  }
-
-  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
-  const startMarker = formatHourlyDayMarker(startUnixSeconds, nowMs);
-  const endMarker = formatHourlyDayMarker(endUnixSeconds, nowMs);
-  const prefix =
-    startMarker !== null && startMarker === endMarker ? dayPrefix(startMarker) : '';
-  return `${prefix}${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)}`;
-}
-
 function selectNearGust(
   upcoming: readonly HourlyForecast[],
   precipitationPoint: HourlyForecast,
@@ -321,11 +308,9 @@ function formatOrdinaryPrecipitationStatement(
   highlight: PrecipitationHighlight,
   nowMs: number,
 ): string {
-  const phrase = formatPrecedingHourPhrase(highlight.point.atUnixSeconds, nowMs);
+  const lead = formatPrecedingHourLead(highlight.point.atUnixSeconds, nowMs);
   if (highlight.kind === 'amount') {
-    return capitalize(
-      `${phrase} prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm.`,
-    );
+    return `${lead} · Prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm.`;
   }
 
   const fallPhrase = isPrecedingHourPartiallyElapsed(
@@ -339,9 +324,7 @@ function formatOrdinaryPrecipitationStatement(
       ? `, ${fallPhrase} ${formatMeasurementValue(highlight.laterProbability)}%`
       : '';
 
-  return capitalize(
-    `${phrase} szansa opadów ${highlight.rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(highlight.value)}%${changeClause}.`,
-  );
+  return `${lead} · Szansa opadów ${highlight.rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(highlight.value)}%${changeClause}.`;
 }
 
 function formatPrecipitationConflict(
@@ -349,18 +332,17 @@ function formatPrecipitationConflict(
   gust: SignificantGust,
   nowMs: number,
 ): string {
-  const gustPhrase = capitalize(
-    formatCompactIntervalPhrase(gust.point.atUnixSeconds, nowMs),
-  );
-  const precipitationPhrase = capitalize(
-    formatCompactIntervalPhrase(highlight.point.atUnixSeconds, nowMs),
+  const gustLead = formatPrecedingHourLead(gust.point.atUnixSeconds, nowMs);
+  const precipitationLead = formatPrecedingHourLead(
+    highlight.point.atUnixSeconds,
+    nowMs,
   );
   const precipitationFact =
     highlight.kind === 'probability'
       ? `${formatMeasurementValue(highlight.value)}% szansy opadów`
-      : `prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm`;
+      : `Prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm`;
 
-  return `${gustPhrase} • porywy do ${formatMeasurementValue(gust.value)} km/h. ${precipitationPhrase} • ${precipitationFact}.`;
+  return `${gustLead} · Porywy do ${formatMeasurementValue(gust.value)} km/h. ${precipitationLead} · ${precipitationFact}.`;
 }
 
 function buildPrecipitationStatement(
@@ -395,9 +377,7 @@ function buildWindStatement(
     nowMs,
   );
   if (gustPeak !== null) {
-    return capitalize(
-      `${formatPrecedingHourPhrase(gustPeak.atUnixSeconds, nowMs)} porywy do ${formatMeasurementValue(gustPeak.windGustsKmh!)} km/h.`,
-    );
+    return `${formatPrecedingHourLead(gustPeak.atUnixSeconds, nowMs)} · Porywy do ${formatMeasurementValue(gustPeak.windGustsKmh!)} km/h.`;
   }
 
   const windCandidates = upcoming.filter((point) => point.windSpeedKmh !== null);
@@ -412,9 +392,7 @@ function buildWindStatement(
     }
   }
   if (isAtLeast(windPeak.windSpeedKmh!, OUTLOOK_WIND_KMH)) {
-    return capitalize(
-      `${formatInstantTime(windPeak.atUnixSeconds, nowMs)} wiatr osiągnie ${formatMeasurementValue(windPeak.windSpeedKmh!)} km/h.`,
-    );
+    return `${formatInstantTime(windPeak.atUnixSeconds, nowMs)} · Wiatr osiągnie ${formatMeasurementValue(windPeak.windSpeedKmh!)} km/h.`;
   }
   return null;
 }
@@ -506,9 +484,7 @@ function buildTemperatureStatement(
   const start = winner.points[winner.startIndex];
   const end = winner.points[winner.endIndex];
   const direction = winner.to < winner.from ? 'spadnie' : 'wzrośnie';
-  return capitalize(
-    `${formatMomentRange(start.atUnixSeconds, end.atUnixSeconds, nowMs)} temperatura ${direction} z ${formatTemperatureChange(winner.from, winner.to)}.`,
-  );
+  return `${formatWindowLead(start.atUnixSeconds, end.atUnixSeconds, nowMs)} · Temperatura ${direction} z ${formatTemperatureChange(winner.from, winner.to)}.`;
 }
 
 function valuesComplete(values: readonly (number | null)[]): values is number[] {
@@ -578,37 +554,31 @@ function buildStableStatement(
 
   const stabilityClause =
     tempStable && windStable
-      ? 'temperatura i wiatr bez większych zmian'
+      ? 'Temperatura i wiatr bez większych zmian.'
       : tempStable
-        ? 'temperatura bez większych zmian'
+        ? 'Temperatura bez większych zmian.'
         : windStable
-          ? 'wiatr bez większych zmian'
+          ? 'Wiatr bez większych zmian.'
           : null;
+  const precipitationClause = definitelyDry
+    ? 'Bez opadów.'
+    : lowChance
+      ? 'Mała szansa opadów.'
+      : null;
 
-  const range = capitalize(
-    formatMomentRange(
-      upcoming[0].atUnixSeconds,
-      upcoming[upcoming.length - 1].atUnixSeconds,
-      nowMs,
-    ),
+  const clauses = [precipitationClause, stabilityClause].filter(
+    (clause): clause is string => clause !== null,
   );
+  if (clauses.length === 0) {
+    return null;
+  }
 
-  if (stabilityClause !== null) {
-    if (definitelyDry) {
-      return `${range} ${stabilityClause} i bez opadów.`;
-    }
-    if (lowChance) {
-      return `${range} ${stabilityClause}. Mała szansa opadów.`;
-    }
-    return `${range} ${stabilityClause}.`;
-  }
-  if (definitelyDry) {
-    return `${range} bez opadów.`;
-  }
-  if (lowChance) {
-    return `${range} mała szansa opadów.`;
-  }
-  return null;
+  const rangeLead = formatWindowLead(
+    upcoming[0].atUnixSeconds,
+    upcoming[upcoming.length - 1].atUnixSeconds,
+    nowMs,
+  );
+  return `${rangeLead} · ${clauses.join(' ')}`;
 }
 
 /**

@@ -61,7 +61,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(feedbackText()).toBe('');
     expect(liveText()).toBe('');
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
   it('confirms an identical refresh neutrally without claiming the timestamp or freshness changed', async () => {
@@ -71,7 +71,7 @@ describe('manual refresh feedback', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    const observedBefore = screen.getByText('15 stycznia 2026, 12:30');
+    const observedBefore = screen.getByText('12:30');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
@@ -83,7 +83,7 @@ describe('manual refresh feedback', () => {
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(liveText()).toBe('Sprawdzono dane.');
     expect(observedBefore).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -112,8 +112,8 @@ describe('manual refresh feedback', () => {
     expect(
       await screen.findByText('Pobrano nowszy odczyt.', { selector: '.refresh-feedback' }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('15 stycznia 2026, 12:33')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(await screen.findByText('12:33')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(liveText()).toBe('Pobrano nowszy odczyt.');
   });
 
@@ -136,13 +136,13 @@ describe('manual refresh feedback', () => {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('12:30')).toBeInTheDocument();
     const firstRow = screen.getAllByRole('listitem')[0];
-    expect(firstRow).toHaveTextContent(/Temperatura:\s*6,2\s*°C/);
-    expect(firstRow).toHaveTextContent(/Szansa opadów:\s*70\s*%/);
+    expect(firstRow).toHaveTextContent(/Temperatura\s*6,2\s*°C/);
+    expect(firstRow).toHaveTextContent(/Szansa opadów\s*70\s*%/);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
   it('updates visible current and forecast values with an unchanged source timestamp and reports a neutral check', async () => {
@@ -165,9 +165,9 @@ describe('manual refresh feedback', () => {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
-    expect(screen.getByText('-3,5')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/6,2\s*°C/);
+    expect(screen.getByText('12:30')).toBeInTheDocument();
+    expect(screen.getByText('-3,5°')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(/6,2\s*°/);
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(liveText()).toBe('Sprawdzono dane.');
   });
@@ -193,12 +193,12 @@ describe('manual refresh feedback', () => {
       await screen.findByText('Prognoza jest chwilowo niedostępna.'),
     ).toBeInTheDocument();
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('12:30')).toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
@@ -206,10 +206,10 @@ describe('manual refresh feedback', () => {
       expect(screen.getAllByRole('listitem')).toHaveLength(2);
     });
     const restoredRows = screen.getAllByRole('listitem');
-    expect(restoredRows[0]).toHaveTextContent(/6,2\s*°C/);
+    expect(restoredRows[0]).toHaveTextContent(/6,2\s*°/);
     expect(screen.queryByText('Prognoza jest chwilowo niedostępna.')).not.toBeInTheDocument();
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('12:30')).toBeInTheDocument();
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -252,7 +252,7 @@ describe('manual refresh feedback', () => {
     expect(document.querySelector('.outlook-text')?.textContent).toBe(outlookBefore);
     expect(screen.queryByText('15')).not.toBeInTheDocument();
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('12:30')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -282,11 +282,11 @@ describe('manual refresh feedback', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('15 stycznia 2026, 12:30')).toBeInTheDocument();
+    expect(screen.getByText('12:30')).toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(feedbackText()).toBe('Sprawdzono dane.');
     expect(screen.queryByText('Zaktualizowano prognozę.')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
   it('clears prior feedback while checking and after a failed refresh, then reports the retry outcome', async () => {
@@ -322,19 +322,18 @@ describe('manual refresh feedback', () => {
       'true',
     );
     expect(feedbackText()).toBe('');
-    expect(
-      document.querySelector('.provenance span[aria-live="polite"]')?.textContent,
-    ).toBe('Odświeżanie danych…');
+    expect(screen.getByText('Odświeżanie danych…')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Nie udało się odświeżyć danych.',
+      'Nie udało się odświeżyć.',
     );
     expect(feedbackText()).toBe('');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(
-      document.querySelector('.provenance span[aria-live="polite"]')?.textContent,
-    ).toBe('');
+    expect(screen.queryByText('Odświeżanie danych…')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
@@ -354,7 +353,7 @@ describe('manual refresh feedback', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
   it('keeps freshness separate from a successful check that returned the same stale reading', async () => {
@@ -372,7 +371,7 @@ describe('manual refresh feedback', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualny odczyt (ponad 30 min)',
+      'Dane sprzed ponad 30 min',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
@@ -384,9 +383,9 @@ describe('manual refresh feedback', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Nieaktualny odczyt (ponad 30 min)',
+      'Dane sprzed ponad 30 min',
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
-    expect(screen.getByText('15 stycznia 2026, 11:59')).toBeInTheDocument();
+    expect(screen.getByText('11:59')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -11,13 +11,13 @@ import { createResponse, stubFetch } from './test/http';
 import { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload } from './test/weatherFixtures';
 
 /**
- * Behavioural coverage of the appearance preference inside the running app:
- * system default, explicit choices and storage, system-change handling,
- * unavailable browser APIs, and independence from the weather state.
+ * Behavioural coverage of the single appearance action inside the running app:
+ * system-following default, explicit light/dark persistence, system-change
+ * handling, unavailable browser APIs, and independence from weather state.
  */
 const NOW_MS = FIXED_NOW_MS;
 const OBSERVED_SECONDS = OBSERVED_UNIX_SECONDS;
-const OBSERVED_LABEL = '15 stycznia 2026, 12:30';
+const OBSERVED_LABEL = '12:30';
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const APPEARANCE_STORAGE_KEY = 'bbcast:appearance';
 
@@ -35,65 +35,69 @@ beforeEach(() => {
 });
 
 describe('the appearance preference in the running app', () => {
-  it('starts on the system preference and exposes its three named options without storing anything', async () => {
+  it('starts on the system preference with one action toggle and writes nothing', async () => {
     restores.push(installSystemAppearance(false).restore);
     const { fetchMock } = stubFetch(async () => createResponse(weatherPayload()));
 
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(window.localStorage.length).toBe(0);
-
-    const group = screen.getByRole('group', { name: 'Motyw' });
-    expect(within(group).getByRole('radio', { name: 'Systemowy' })).toBeInTheDocument();
-    expect(within(group).getByRole('radio', { name: 'Jasny' })).toBeInTheDocument();
-    expect(within(group).getByRole('radio', { name: 'Ciemny' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByText('Systemowy')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['applies an explicit dark choice while the system prefers light', false, 'Ciemny', 'dark'],
-    ['keeps an explicit light choice while the system prefers dark', true, 'Jasny', 'light'],
-  ] as ReadonlyArray<[string, boolean, string, 'light' | 'dark']>)(
-    '%s and stores it under the namespaced key',
-    async (_label, systemPrefersDark, optionName, resolvedTheme) => {
+    ['switches to explicit dark while the system prefers light', false, 'Włącz ciemny motyw', 'Włącz jasny motyw', 'dark'],
+    ['switches to explicit light while the system prefers dark', true, 'Włącz jasny motyw', 'Włącz ciemny motyw', 'light'],
+  ] as ReadonlyArray<[string, boolean, string, string, 'light' | 'dark']>)(
+    '%s and stores the chosen theme under the namespaced key',
+    async (_label, systemPrefersDark, actionLabel, nextActionLabel, resolvedTheme) => {
       restores.push(installSystemAppearance(systemPrefersDark).restore);
       const { fetchMock } = stubFetch(async () => createResponse(weatherPayload()));
 
       render(<App />);
       expect(await screen.findByText('2,4')).toBeInTheDocument();
-      expect(document.documentElement.dataset.theme).toBe(systemPrefersDark ? 'dark' : 'light');
+      expect(document.documentElement.dataset.theme).toBe(
+        systemPrefersDark ? 'dark' : 'light',
+      );
 
-      await userEvent.click(screen.getByRole('radio', { name: optionName }));
+      await userEvent.click(screen.getByRole('button', { name: actionLabel }));
 
       expect(document.documentElement.dataset.theme).toBe(resolvedTheme);
-      expect(screen.getByRole('radio', { name: optionName })).toBeChecked();
       expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(resolvedTheme);
       expect(window.localStorage.length).toBe(1);
+      expect(
+        screen.getByRole('button', { name: nextActionLabel }),
+      ).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('returns to the system preference', async () => {
+  it('toggles back to the other explicit theme without a third system choice', async () => {
     restores.push(installSystemAppearance(false).restore);
     stubFetch(async () => createResponse(weatherPayload()));
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('dark');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Systemowy' }));
-
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
-    expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('system');
+    expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('light');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('follows a system colour-scheme change while the system preference is selected', async () => {
+  it('follows a system colour-scheme change while no explicit choice exists without storing it', async () => {
     const system = installSystemAppearance(false);
     restores.push(system.restore);
     stubFetch(async () => createResponse(weatherPayload()));
@@ -101,16 +105,22 @@ describe('the appearance preference in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('light');
+    expect(
+      screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
+    ).toBeInTheDocument();
 
     act(() => {
       system.setPrefersDark(true);
     });
 
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Włącz jasny motyw' }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.length).toBe(0);
   });
 
-  it('ignores a system colour-scheme change while an explicit choice is active', async () => {
+  it('ignores a system colour-scheme change after an explicit choice', async () => {
     const system = installSystemAppearance(true);
     restores.push(system.restore);
     stubFetch(async () => createResponse(weatherPayload()));
@@ -119,23 +129,27 @@ describe('the appearance preference in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('dark');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('light');
 
-    // The system switches to light; the explicit dark choice wins.
     act(() => {
       system.setPrefersDark(false);
     });
-
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    act(() => {
+      system.setPrefersDark(true);
+    });
+    expect(document.documentElement.dataset.theme).toBe('light');
   });
 
   it.each([
-    ['restores a valid stored preference', 'dark', 'Ciemny', 'dark'],
-    ['falls back to the system preference for an invalid stored value', 'sepia', 'Systemowy', 'light'],
-  ] as ReadonlyArray<[string, string, string, 'light' | 'dark']>)(
+    ['restores an explicit stored preference', 'dark', 'dark', 'Włącz jasny motyw'],
+    ['falls back to the system preference for an invalid stored value', 'sepia', 'light', 'Włącz ciemny motyw'],
+    ['treats a legacy system value as following the system preference', 'system', 'light', 'Włącz ciemny motyw'],
+  ] as ReadonlyArray<[string, string, 'light' | 'dark', string]>)(
     '%s',
-    async (_label, storedValue, checkedOption, resolvedTheme) => {
+    async (_label, storedValue, resolvedTheme, actionLabel) => {
       restores.push(installSystemAppearance(false).restore);
       window.localStorage.setItem(APPEARANCE_STORAGE_KEY, storedValue);
       stubFetch(async () => createResponse(weatherPayload()));
@@ -143,8 +157,11 @@ describe('the appearance preference in the running app', () => {
       render(<App />);
       expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-      expect(screen.getByRole('radio', { name: checkedOption })).toBeChecked();
       expect(document.documentElement.dataset.theme).toBe(resolvedTheme);
+      expect(
+        screen.getByRole('button', { name: actionLabel }),
+      ).toBeInTheDocument();
+      expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(storedValue);
     },
   );
 
@@ -164,12 +181,15 @@ describe('the appearance preference in the running app', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
-
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(screen.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Włącz jasny motyw' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -181,10 +201,12 @@ describe('the appearance preference in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
 
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(screen.getByRole('radio', { name: 'Ciemny' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Włącz jasny motyw' }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -195,12 +217,12 @@ describe('the appearance preference in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
   });
 
@@ -213,11 +235,13 @@ describe('the appearance preference in the running app', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
 
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -244,7 +268,7 @@ describe('the appearance preference in the running app', () => {
     );
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute('aria-busy', 'true');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -268,7 +292,7 @@ describe('the appearance preference in the running app', () => {
     expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
 
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
@@ -277,7 +301,6 @@ describe('the appearance preference in the running app', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // The original deadline still expires at the original time.
     vi.setSystemTime(NOW_MS + 61_000);
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -287,7 +310,7 @@ describe('the appearance preference in the running app', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the focus and the open data explanation when the theme changes', async () => {
+  it('keeps focus and the open data explanation when the theme changes', async () => {
     restores.push(installSystemAppearance(false).restore);
     stubFetch(async () => createResponse(weatherPayload()));
 
@@ -298,13 +321,15 @@ describe('the appearance preference in the running app', () => {
     await userEvent.click(summary);
     expect(summary.closest('details')).toHaveAttribute('open');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    const toggle = screen.getByRole('button', { name: 'Włącz ciemny motyw' });
+    await userEvent.click(toggle);
 
-    expect(screen.getByRole('radio', { name: 'Ciemny' })).toHaveFocus();
+    expect(toggle).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Włącz jasny motyw' })).toBe(toggle);
     expect(summary.closest('details')).toHaveAttribute('open');
   });
 
-  it('does not move the focus when the system colour-scheme changes', async () => {
+  it('does not move focus when the system colour-scheme changes', async () => {
     const system = installSystemAppearance(false);
     restores.push(system.restore);
     const { fetchMock } = stubFetch(async () => createResponse(weatherPayload()));
@@ -333,7 +358,9 @@ describe('the appearance preference in the running app', () => {
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
 
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -354,7 +381,9 @@ describe('the appearance preference in the running app', () => {
 
       expect(await screen.findByText('2,4')).toBeInTheDocument();
       expect(document.documentElement.dataset.theme).toBe('light');
-      expect(screen.getByRole('radio', { name: 'Systemowy' })).toBeChecked();
+      expect(
+        screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
+      ).toBeInTheDocument();
     },
   );
 });
