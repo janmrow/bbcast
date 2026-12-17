@@ -42,7 +42,7 @@ describe('getForecastRowNotes', () => {
     );
     expect(notes.map((note) => note.text)).toEqual([
       FORECAST_ONGOING_LABEL,
-      'Słabe opady śniegu',
+      'Słabe opady śniegu (12:00–13:00)',
       'Porywy do 40 km/h',
     ]);
   });
@@ -104,13 +104,16 @@ describe('getForecastRowNotes', () => {
     ).toEqual([]);
   });
 
-  it('keeps thunderstorm and freezing cues visible while clear weather stays quiet', () => {
+  it('keeps thunderstorm, freezing and fog cues visible while clear weather stays quiet', () => {
     expect(
       getForecastRowNotes(point({ weatherCode: 95 }), NOW_MS).map((note) => note.text),
-    ).toEqual(['Burza']);
+    ).toEqual(['Burza (13:00–14:00)']);
     expect(
       getForecastRowNotes(point({ weatherCode: 66 }), NOW_MS).map((note) => note.text),
-    ).toEqual(['Słaby marznący deszcz']);
+    ).toEqual(['Słaby marznący deszcz (13:00–14:00)']);
+    expect(
+      getForecastRowNotes(point({ weatherCode: 45 }), NOW_MS).map((note) => note.text),
+    ).toEqual(['Mgła o 14:00']);
     expect(getForecastRowNotes(point({ weatherCode: 0 }), NOW_MS)).toEqual([]);
     // The amount stays visible at the inclusive low-probability boundary,
     // where the evidence is contradictory, not only at exactly zero chance.

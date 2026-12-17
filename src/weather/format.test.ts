@@ -232,6 +232,19 @@ describe('compact current and forecast presentation', () => {
         Date.UTC(2026, 9, 25, 1, 30, 30),
       ),
     ).toBe('25 października 2026, 02:30 (czas zimowy)');
+    // The fold qualifier also survives on an older-day reading viewed later.
+    expect(
+      formatObservedTimestamp(
+        AUTUMN_TRANSITION_CEST,
+        Date.UTC(2026, 9, 26, 10, 0),
+      ),
+    ).toBe('25 października 2026, 02:30 (czas letni)');
+    expect(
+      formatObservedTimestamp(
+        AUTUMN_TRANSITION_CET,
+        Date.UTC(2026, 9, 26, 10, 0),
+      ),
+    ).toBe('25 października 2026, 02:30 (czas zimowy)');
   });
 
   it('formats current precipitation windows with context only when needed', () => {

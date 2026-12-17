@@ -2,9 +2,11 @@ import {
   getWeatherCondition,
   type WeatherIconFamily,
 } from './conditions';
-import { isPrecedingHourPartiallyElapsed } from './forecast';
+import { isPrecedingHourPartiallyElapsed, getPrecedingHourRange } from './forecast';
 import {
+  formatForecastRangeLabels,
   formatHourlyDayMarker,
+  formatHourlyTime,
   formatMeasurementValue,
   getHourlyTimeZoneQualifier,
 } from './format';
@@ -70,7 +72,22 @@ export function getForecastRowNotes(
       text: FORECAST_MISSING_CONDITION_LABEL,
     });
   } else if (NOTEWORTHY_CONDITION_FAMILIES.has(condition.family)) {
-    notes.push({ kind: 'condition', text: condition.label });
+    if (condition.family === 'fog') {
+      notes.push({
+        kind: 'condition',
+        text: `${condition.label} o ${formatHourlyTime(point.atUnixSeconds)}`,
+      });
+    } else {
+      const precedingRange = getPrecedingHourRange(point.atUnixSeconds);
+      const range = formatForecastRangeLabels(
+        precedingRange.startUnixSeconds,
+        precedingRange.endUnixSeconds,
+      );
+      notes.push({
+        kind: 'condition',
+        text: `${condition.label} (${range.full})`,
+      });
+    }
   }
 
   const probability = point.precipitationProbabilityPercent;

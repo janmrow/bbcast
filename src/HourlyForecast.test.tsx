@@ -541,7 +541,7 @@ describe('HourlyForecast', () => {
       'Wartości o godzinie podanej po „O” dotyczą tej chwili.',
     );
     expect(scopes).toHaveTextContent(
-      'Szansa opadów, suma opadów i porywy dotyczą pełnej podanej godziny, także gdy już się rozpoczęła.',
+      'Szansa opadów, suma opadów, porywy i opis opadów w drugiej linii dotyczą pełnej podanej godziny, także gdy już się rozpoczęła; opis mgły dotyczy wskazanej chwili.',
     );
     expect(screen.getByRole('list')).toHaveAttribute('aria-describedby', 'forecast-scopes');
   });

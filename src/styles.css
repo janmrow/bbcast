@@ -1073,6 +1073,7 @@ summary:focus-visible {
 }
 
 .forecast-note-separator {
+  padding-inline: 0.22rem;
   color: var(--muted);
 }
 

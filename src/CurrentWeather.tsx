@@ -6,7 +6,7 @@ import {
 } from './weather/conditions';
 import {
   formatMeasurementValue,
-  formatObservedAt,
+  formatObservedAtWithZoneQualifier,
   formatObservedTimestamp,
   formatPrecipitationPeriod,
   isSameWarsawDay,
@@ -317,7 +317,7 @@ export function CurrentWeather({
                 </time>
                 {sameWarsawDay ? (
                   <span className="visually-hidden">
-                    {`, pełny czas odczytu: ${formatObservedAt(reading.observedAtUnixSeconds)}`}
+                    {`, pełny czas odczytu: ${formatObservedAtWithZoneQualifier(reading.observedAtUnixSeconds)}`}
                   </span>
                 ) : null}
               </p>

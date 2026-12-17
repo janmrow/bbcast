@@ -635,7 +635,7 @@ describe('forecast integration with the weather snapshot', () => {
       'W trakcie · pełna godzina',
     );
     expect(row.querySelector('.forecast-note')).toHaveTextContent(
-      'Słabe opady śniegu',
+      'Słabe opady śniegu (19:00–20:00)',
     );
 
     fireEvent.click(row.querySelector('.forecast-summary') as HTMLElement);

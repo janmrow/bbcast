@@ -256,8 +256,7 @@ function ForecastRow({
                   {index > 0 ? (
                     <>
                       <span className="forecast-note-separator" aria-hidden="true">
-                        {' '}
-                        ·{' '}
+                        ·
                       </span>
                       <span className="visually-hidden">, </span>
                     </>
@@ -522,8 +521,9 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
           <p className="visually-hidden" id="forecast-scopes">
             Każdy wiersz pokazuje zakres i szansę opadów po lewej oraz temperaturę o
             wskazanej godzinie po prawej. Rozwiń wiersz, aby zobaczyć szczegóły. Wartości
-            o godzinie podanej po „O” dotyczą tej chwili. Szansa opadów, suma opadów i
-            porywy dotyczą pełnej podanej godziny, także gdy już się rozpoczęła.
+            o godzinie podanej po „O” dotyczą tej chwili. Szansa opadów, suma opadów,
+            porywy i opis opadów w drugiej linii dotyczą pełnej podanej godziny, także
+            gdy już się rozpoczęła; opis mgły dotyczy wskazanej chwili.
           </p>
 
           <ol

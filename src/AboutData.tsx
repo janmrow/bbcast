@@ -42,7 +42,9 @@ export function AboutData() {
               ponad 0,1 mm; nie jest intensywnością ani gwarancją. Krótkie podsumowanie
               najbliższych godzin powstaje z tych samych danych i wskazuje wybrane zmiany
               pogody. Brak początku prognozy oznaczamy przed podsumowaniem, a brakujące wpisy
-              wewnątrz listy — osobno. Poszczególne godziny znikają z listy, gdy ich czas minie.
+              wewnątrz listy — osobno. W zwiniętym wierszu opis opadów w drugiej linii podaje
+              pełny przedział, a opis mgły godzinę wskazanej chwili. Poszczególne godziny
+              znikają z listy, gdy ich czas minie.
             </p>
           </section>
           <section>

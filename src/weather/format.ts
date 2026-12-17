@@ -107,16 +107,25 @@ export function isSameWarsawDay(
  * Warsaw calendar day keep an explicit date so old data cannot look fresh;
  * the full timestamp stays available separately.
  */
+/** Full Warsaw date and time, keeping a DST fold qualifier when the hour repeats. */
+export function formatObservedAtWithZoneQualifier(
+  observedAtUnixSeconds: number,
+): string {
+  const full = formatObservedAt(observedAtUnixSeconds);
+  const qualifier = getHourlyTimeZoneQualifier(observedAtUnixSeconds);
+  return qualifier === null ? full : `${full} (${qualifier})`;
+}
+
 export function formatObservedTimestamp(
   observedAtUnixSeconds: number,
   nowMs: number,
 ): string {
   if (!isSameWarsawDay(observedAtUnixSeconds, nowMs)) {
-    return formatObservedAt(observedAtUnixSeconds);
+    return formatObservedAtWithZoneQualifier(observedAtUnixSeconds);
   }
   const qualifier = getHourlyTimeZoneQualifier(observedAtUnixSeconds);
   if (qualifier !== null) {
-    return `${formatObservedAt(observedAtUnixSeconds)} (${qualifier})`;
+    return formatObservedAtWithZoneQualifier(observedAtUnixSeconds);
   }
   return formatHourlyTime(observedAtUnixSeconds);
 }

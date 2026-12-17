@@ -183,7 +183,9 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   const firstRow = rows.nth(0);
   await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(1);
   await expect(firstRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(0);
-  await expect(firstRow.locator('.forecast-note')).toContainText('Słabe opady śniegu');
+  await expect(firstRow.locator('.forecast-note')).toContainText(
+    'Słabe opady śniegu (12:00–13:00)',
+  );
   const secondRow = rows.nth(1);
   await expect(secondRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
   await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(1);
