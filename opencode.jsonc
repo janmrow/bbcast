@@ -81,6 +81,8 @@
         { "action": "subagent", "resource": "designer", "effect": "allow" },
         { "action": "subagent", "resource": "reviewer", "effect": "allow" },
         { "action": "subagent", "resource": "tester", "effect": "allow" },
+        { "action": "subagent", "resource": "challenger", "effect": "allow" },
+        { "action": "subagent", "resource": "mutator", "effect": "allow" },
         // Keep these last: agent rules win over the broad shell allow above.
         { "action": "shell", "resource": "git push *", "effect": "ask" },
         { "action": "shell", "resource": "gh pr create *", "effect": "ask" }
@@ -237,6 +239,66 @@
         { "action": "shell", "resource": "npm run build:app", "effect": "allow" },
         { "action": "shell", "resource": "npm run test:e2e:built", "effect": "allow" },
         { "action": "shell", "resource": "npm audit", "effect": "allow" }
+      ]
+    },
+    "challenger": {
+      "mode": "subagent",
+      // MiMo-V2.6-Pro exposes native reasoning only; provider metadata has no effort variants.
+      "model": "opencode-go/mimo-v2.6-pro",
+      "description": "Optional independent, read-only exploratory testing advisor. Use when expected behavior or user interpretation may be wrong. Choose one risk-suited technique, find the smallest realistic counterexample while keeping unrelated inputs valid, and report assumption, source, minimal case, expected and observed behavior, user consequence and evidence or missing evidence. Never write tests, approve PRs or run arbitrary commands. Follow AGENTS.md.",
+      // Explicit allowlist; unlisted actions (including edits, Code Mode, MCP writes and subagents) are denied.
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        // No grep allow: OpenCode matches grep permissions on the search regex, not the path,
+        // so grep would bypass the sensitive-file read denies below.
+        // Sensitive files stay denied; no external directory, web or skill access.
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        // Routine local inspection only: no builds, tests, installs, Git writes or arbitrary shell.
+        { "action": "shell", "resource": "pwd", "effect": "allow" },
+        { "action": "shell", "resource": "ls *", "effect": "allow" },
+        { "action": "shell", "resource": "node --version", "effect": "allow" },
+        { "action": "shell", "resource": "npm --version", "effect": "allow" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" }
+      ]
+    },
+    "mutator": {
+      "mode": "subagent",
+      // Standard Flash with max reasoning, not the Fast endpoint.
+      "model": "opencode-go/deepseek-v4.1-flash#max",
+      "description": "Optional independent, read-only mutation-experiment advisor. Use when behavior is understood but whether a check detects a plausible defect is uncertain. Propose one realistic minimal fault with a triggering input, observable change, nearby unaffected control, smallest discriminating test command and predicted assertion; then check actual evidence and the strongest alternative explanation. Developer executes experiments in a disposable copy. No edits, arbitrary commands, delegation or publication. Follow AGENTS.md.",
+      // Explicit allowlist; unlisted actions (including edits, Code Mode, MCP writes and subagents) are denied.
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        // No grep allow: OpenCode matches grep permissions on the search regex, not the path,
+        // so grep would bypass the sensitive-file read denies below.
+        // Sensitive files stay denied; no external directory, web or skill access.
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        // Routine local inspection only: no builds, tests, installs, Git writes or arbitrary shell.
+        { "action": "shell", "resource": "pwd", "effect": "allow" },
+        { "action": "shell", "resource": "ls *", "effect": "allow" },
+        { "action": "shell", "resource": "node --version", "effect": "allow" },
+        { "action": "shell", "resource": "npm --version", "effect": "allow" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git show *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+        { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-files *", "effect": "allow" }
       ]
     }
   }
