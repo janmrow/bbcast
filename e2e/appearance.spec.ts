@@ -319,6 +319,8 @@ test('restores explicit choices after reload in both directions', async ({ page 
 test('falls back to dark and toggles in memory when storage is unavailable', async ({
   page,
 }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.addInitScript(() => {
     Storage.prototype.getItem = () => {
       throw new DOMException('Blocked', 'SecurityError');
@@ -331,6 +333,20 @@ test('falls back to dark and toggles in memory when storage is unavailable', asy
   await mockDefaultWeather(page);
 
   await page.goto('/bbcast/');
+  // Establish the precondition: storage access really throws in the page, so
+  // the fallback below cannot pass because the init script silently failed.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        try {
+          localStorage.getItem('bbcast:appearance');
+          return 'available';
+        } catch {
+          return 'throws';
+        }
+      }),
+    )
+    .toBe('throws');
   await expect(page.getByText('2,4')).toBeVisible();
   await expectRenderedTheme(page, 'dark');
 
@@ -343,6 +359,9 @@ test('falls back to dark and toggles in memory when storage is unavailable', asy
   await page.reload();
   await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
   await expectRenderedTheme(page, 'dark');
+  // A missing try/catch in the pre-React script or the React storage helpers
+  // would surface as an uncaught page error even if the theme still settles.
+  expect(pageErrors).toEqual([]);
 });
 
 test('keeps the single appearance action visible and distinct from focus in forced-colors mode', async ({

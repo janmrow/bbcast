@@ -196,6 +196,7 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   // symbols sit in the endpoint group; the endpoint slot stays empty for snow.
   const firstRow = rows.nth(0);
   await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(1);
+  await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toBeVisible();
   await expect(firstRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(0);
   await expect(firstRow.locator('.forecast-note')).toContainText(
     'Słabe opady śniegu (12:00–13:00)',
@@ -203,6 +204,7 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   const secondRow = rows.nth(1);
   await expect(secondRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
   await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(1);
+  await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toBeVisible();
   await expect(page.locator('.forecast-summary .weather-icon--compact')).toHaveCount(6);
 
   // One tap expands two labelled detail groups in place.

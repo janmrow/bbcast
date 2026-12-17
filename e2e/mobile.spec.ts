@@ -290,7 +290,10 @@ test('keeps the appearance action and forecast rows readable within coarse-point
   expect(refreshBox).not.toBeNull();
   expect(refreshBox!.width).toBeGreaterThanOrEqual(44);
   expect(refreshBox!.height).toBeGreaterThanOrEqual(44);
-  for (const summary of await page.locator('.forecast-summary').all()) {
+  const summaries = page.locator('.forecast-summary');
+  // Guard the loop below: with zero summaries it would pass vacuously.
+  await expect(summaries).toHaveCount(3);
+  for (const summary of await summaries.all()) {
     await expect(summary).toBeVisible();
     const summaryBox = await summary.boundingBox();
     expect(summaryBox).not.toBeNull();

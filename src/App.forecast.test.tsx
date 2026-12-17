@@ -304,8 +304,8 @@ describe('forecast integration with the weather snapshot', () => {
     expect(alerts[0]).toHaveTextContent('Nie udało się połączyć z Open-Meteo.');
     const retainedRow = document.querySelector('.forecast-summary');
     expect(retainedRow).toHaveTextContent('Słabe opady śniegu');
-    expect(retainedRow?.querySelector('.forecast-temperature')).toHaveTextContent('-2°');
-    expect(retainedRow?.querySelector('.forecast-probability-value')).toHaveTextContent('40%');
+    expect(retainedRow?.querySelector('.forecast-temperature')).toHaveTextContent(/^-2°$/);
+    expect(retainedRow?.querySelector('.forecast-probability-value')).toHaveTextContent(/^40%$/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -334,8 +334,8 @@ describe('forecast integration with the weather snapshot', () => {
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     const refreshedRow = screen.getByRole('listitem');
     expect(rowTime(refreshedRow)).toBe('15:00');
-    expect(refreshedRow.querySelector('.forecast-temperature')).toHaveTextContent('-5°');
-    expect(refreshedRow.querySelector('.forecast-probability-value')).toHaveTextContent('10%');
+    expect(refreshedRow.querySelector('.forecast-temperature')).toHaveTextContent(/^-5°$/);
+    expect(refreshedRow.querySelector('.forecast-probability-value')).toHaveTextContent(/^10%$/);
     expect(screen.queryByText('Słabe opady śniegu')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
