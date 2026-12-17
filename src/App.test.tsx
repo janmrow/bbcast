@@ -69,10 +69,12 @@ describe('App', () => {
       screen.getByRole('heading', { level: 2, name: 'Aktualna pogoda' }),
     ).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(11:30–12:30 przed odczytem\)$/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
-    const condition = screen.getByText('Słaby deszcz').closest('.condition-line');
-    expect(condition).not.toBeNull();
-    expect(condition).toHaveTextContent(/^11:30–12:30·Słaby deszcz·Opady: 0,2\s*mm$/);
+    expect(screen.getByText('Słaby deszcz').tagName).toBe('P');
+    expect(
+      screen.getByText(/opis dotyczy okresu 11:30–12:30 przed odczytem/),
+    ).toBeInTheDocument();
   });
 
   it('renders zero measurements as values with their units', async () => {
@@ -96,29 +98,61 @@ describe('App', () => {
     expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
     expectMainTemperature('0');
     expectMeasurement('Odczuwalna', /^0\s*°C$/);
-    expectMeasurement('Opady', /^0\s*mm\s*12:15–12:30$/);
+    expectMeasurement('Opady', /^0\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
     expectMeasurement('Wiatr', /^0\s*km\/h$/);
     expect(screen.queryByText('Brak danych')).not.toBeInTheDocument();
     expect(screen.queryByText('Brak opisu pogody')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
-  it('shows the exact validated reporting period beside a precipitation condition', async () => {
+  it('shows the exact validated backward-looking reporting period beside a precipitation condition', async () => {
     stubFetch(async () => createResponse(weatherPayload()));
 
-    const { container } = render(<App />);
+    render(<App />);
 
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
     // Anchored to the 12:30 Warsaw source timestamp and its 15-minute
     // provider interval, not to the 12:35 browser clock.
-    const line = container.querySelector('.condition-line');
-    expect(line).toHaveTextContent('12:15–12:30');
-    expect(line).toHaveTextContent('Słaby deszcz');
-    expect(line).toHaveTextContent('0,2 mm');
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
+    expect(screen.getByText('Słaby deszcz').closest('.condition')).toHaveTextContent(
+      'Słaby deszcz',
+    );
     expect(
-      screen.getByText(/opis i suma opadów dotyczą okresu 12:15–12:30 przed odczytem/),
+      screen.getByText(/opis dotyczy okresu 12:15–12:30 przed odczytem/),
     ).toBeInTheDocument();
-    expect(screen.queryByText('12:20–12:35')).not.toBeInTheDocument();
+    expect(screen.queryByText(/12:20–12:35/)).not.toBeInTheDocument();
+  });
+
+  it('shows one labelled precipitation fact with its period for both precipitation and instant conditions', async () => {
+    stubFetch(async () => createResponse(weatherPayload()));
+
+    const { container, unmount } = render(<App />);
+    expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('term').map((term) => term.textContent),
+    ).toEqual(['Odczuwalna', 'Wiatr', 'Opady']);
+    expect(container.querySelectorAll('.precipitation-fact')).toHaveLength(1);
+    expect(container.querySelector('.precipitation-fact')).toHaveTextContent(
+      /Opady\s*0,2\s*mm\s*\(12:15–12:30 przed odczytem\)/,
+    );
+    expect(container.querySelector('.condition-label')).toHaveTextContent(
+      /^Słaby deszcz$/,
+    );
+    expect(container.querySelectorAll('.reading-condition .measurement-note')).toHaveLength(1);
+    unmount();
+
+    stubFetch(async () =>
+      createResponse(weatherPayload({ current: { weather_code: 45, precipitation: 0.2 } })),
+    );
+    const instantRender = render(<App />);
+    expect(await screen.findByText('Mgła')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('term').map((term) => term.textContent),
+    ).toEqual(['Odczuwalna', 'Wiatr', 'Opady']);
+    expect(instantRender.container.querySelectorAll('.precipitation-fact')).toHaveLength(1);
+    expect(instantRender.container.querySelector('.precipitation-fact')).toHaveTextContent(
+      /Opady\s*0,2\s*mm\s*\(12:15–12:30 przed odczytem\)/,
+    );
   });
 
   it('derives the reporting period from the provider interval and covers other precipitation families', async () => {
@@ -133,11 +167,8 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText('Słabe opady śniegu')).toBeInTheDocument();
-    expect(screen.getByText('11:30–12:30')).toBeInTheDocument();
-    expect(screen.queryByText('12:15–12:30')).not.toBeInTheDocument();
-    expect(screen.getByText('Słabe opady śniegu').closest('.condition-line')).toHaveTextContent(
-      /11:30–12:30·Słabe opady śniegu·Opady: 1,2\s*mm/,
-    );
+    expectMeasurement('Opady', /^1,2\s*mm\s*\(11:30–12:30 przed odczytem\)$/);
+    expect(screen.queryByText(/12:15–12:30/)).not.toBeInTheDocument();
   });
 
   it('keeps the reporting period across a midnight boundary', async () => {
@@ -156,7 +187,7 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(screen.getByText('23:55–00:10')).toBeInTheDocument();
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(23:55–00:10 przed odczytem\)$/);
     expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
   });
 
@@ -168,13 +199,14 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
-    expect(screen.getByText('w poprzednim okresie')).toBeInTheDocument();
+    expect(screen.getByText(/w poprzednim okresie/)).toBeInTheDocument();
     expect(screen.getByText('Długość okresu nieznana')).toBeInTheDocument();
     expect(
       screen.getByText(/opis dotyczy okresu poprzedzającego odczyt/),
     ).toBeInTheDocument();
-    expect(screen.getByText('Słaby deszcz').closest('.condition-line')).toHaveTextContent(
-      /w poprzednim okresie·Słaby deszcz·Opady: 0,2\s*mm·Długość okresu nieznana/,
+    expectMeasurement(
+      'Opady',
+      /^0,2\s*mm\s*\(w poprzednim okresie\)\s*Długość okresu nieznana$/,
     );
     expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
   });
@@ -187,11 +219,8 @@ describe('App', () => {
     render(<App />);
 
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
-    expect(screen.getByText('24 godz. przed odczytem')).toBeInTheDocument();
-    expect(screen.queryByText('12:30–12:30 przed odczytem')).not.toBeInTheDocument();
-    expect(screen.getByText('Słaby deszcz').closest('.condition-line')).toHaveTextContent(
-      /24 godz\. przed odczytem·Słaby deszcz·Opady: 0,2\s*mm/,
-    );
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(24 godz\. przed odczytem\)$/);
+    expect(screen.queryByText(/12:30–12:30/)).not.toBeInTheDocument();
   });
 
   it('keeps the reporting period visible when the precipitation sum is unavailable', async () => {
@@ -203,8 +232,7 @@ describe('App', () => {
 
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
     // The validated interval survives independently of the missing sum.
-    const line = screen.getByText('Słaby deszcz').closest('.condition-line');
-    expect(line).toHaveTextContent(/12:15–12:30·Słaby deszcz·Opady: Brak danych/);
+    expectMeasurement('Opady', /^Brak danych\s*\(12:15–12:30 przed odczytem\)$/);
     expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
   });
 
@@ -216,11 +244,9 @@ describe('App', () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText('Mgła')).toBeInTheDocument();
-    expect(container.querySelector('.condition-scope')).toBeNull();
-    expect(container.querySelector('.condition-line')).toBeNull();
-    expect(screen.queryByText(/przed odczytem/)).not.toBeInTheDocument();
-    // The amount window note is independent of the condition scope.
-    expectMeasurement('Opady', /^0,2\s*mm\s*12:15–12:30$/);
+    expect(container.querySelector('.condition .visually-hidden')).toBeNull();
+    // The precipitation fact carries its own backward-looking period.
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
   });
 
   it('renders negative zero measurements as plain zero', async () => {
@@ -244,7 +270,7 @@ describe('App', () => {
     expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
     expectMainTemperature('0');
     expectMeasurement('Odczuwalna', /^0\s*°C$/);
-    expectMeasurement('Opady', /^0\s*mm\s*12:15–12:30$/);
+    expectMeasurement('Opady', /^0\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
     expectMeasurement('Wiatr', /^0\s*km\/h$/);
     expect(screen.queryByText('-0')).not.toBeInTheDocument();
   });
@@ -276,7 +302,7 @@ describe('App', () => {
     expectMainTemperature('2,4');
     expect(screen.getByText('Brak opisu pogody')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^Brak danych$/);
-    expectMeasurement('Opady', /^Brak danych\s*12:15–12:30$/);
+    expectMeasurement('Opady', /^Brak danych\s*\(12:15–12:30 przed odczytem\)$/);
     expectMeasurement('Wiatr', /^Brak danych$/);
     expect(screen.getAllByText('Brak danych')).toHaveLength(3);
     expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
@@ -285,7 +311,7 @@ describe('App', () => {
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
     expect(screen.queryByText('mm')).not.toBeInTheDocument();
     expect(screen.queryByText('km/h')).not.toBeInTheDocument();
-    expect(screen.queryByText(/przed odczytem/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/opis dotyczy/)).not.toBeInTheDocument();
   });
 
   it('renders the Polish condition as text next to a decorative icon', async () => {

@@ -303,7 +303,7 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
-  padding-block: var(--space-sm);
+  padding-block: var(--space-xs);
 }
 
 .reading-top {
@@ -326,6 +326,9 @@ main {
 }
 
 .reading-condition {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
   min-width: 0;
 }
 
@@ -460,40 +463,31 @@ main {
 
 .condition {
   display: flex;
-  gap: 0.375rem;
+  gap: 0.5rem;
   align-items: center;
   max-width: 46rem;
   min-width: 0;
   margin: 0;
   color: var(--ink);
-  font-size: 1rem;
-  font-weight: var(--weight-medium);
   line-height: 1.4;
   overflow-wrap: break-word;
   text-wrap: pretty;
 }
 
 .condition .weather-icon {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: min(2.25rem, 11vw);
+  height: min(2.25rem, 11vw);
 }
 
 .condition-text {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3xs);
-  min-width: 0;
-}
-
-.condition-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.1em 0.3em;
-  align-items: baseline;
+  gap: 0.05rem;
   min-width: 0;
 }
 
 .condition-label {
+  margin: 0;
   color: var(--ink);
   font-size: 1rem;
   font-weight: var(--weight-medium);
@@ -501,34 +495,51 @@ main {
   overflow-wrap: anywhere;
 }
 
-.condition-scope,
-.condition-duration {
+.precipitation-fact {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.precipitation-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.35rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.precipitation-row dt {
   color: var(--muted);
   font-size: 0.8125rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.precipitation-row dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
   font-variant-numeric: lining-nums tabular-nums;
-  font-weight: var(--weight-regular);
-  line-height: 1.35;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.condition-dot {
-  color: var(--muted);
-}
-
-.condition-amount {
-  color: var(--ink);
-  font-variant-numeric: lining-nums tabular-nums;
+.precipitation-row dd .measurement-value {
   font-weight: var(--weight-medium);
 }
 
-.condition-amount .measurement-unit {
+.precipitation-row .measurement-note {
   color: var(--muted);
-  font-size: 0.75em;
+  font-size: 0.8125rem;
   font-weight: var(--weight-regular);
+  line-height: 1.4;
+  white-space: normal;
 }
 
-.condition .measurement-unavailable {
-  font-size: 0.8125rem;
+.measurement-note--block {
+  display: block;
 }
 
 .condition--unavailable {
@@ -580,7 +591,11 @@ main {
   text-wrap: pretty;
 }
 
-.status[data-tone="fresh"],
+.status[data-tone="fresh"] {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
 .status[data-tone="loading"] {
   color: var(--muted);
   font-weight: var(--weight-regular);
@@ -979,8 +994,8 @@ main {
 }
 
 .forecast-time-prefix {
-  color: var(--muted);
-  font-weight: 500;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
 }
 
 .forecast-time time {
@@ -1012,8 +1027,8 @@ main {
 
 .forecast-condition > .weather-icon--compact {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: min(1.5rem, 8vw);
+  height: min(1.5rem, 8vw);
 }
 
 .forecast-condition-text {
@@ -1026,8 +1041,8 @@ main {
 }
 
 .weather-icon--compact {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: min(1.5rem, 8vw);
+  height: min(1.5rem, 8vw);
 }
 
 .forecast-interval-values,
@@ -1224,9 +1239,13 @@ main {
     overflow-wrap: break-word;
   }
 
+  .precipitation-row dd {
+    font-size: 0.9375rem;
+  }
+
   .condition .weather-icon {
-    width: 4rem;
-    height: 4rem;
+    width: min(4rem, 7vw);
+    height: min(4rem, 7vw);
   }
 
   .reading--unavailable .reading-top {
@@ -1365,8 +1384,8 @@ main {
   }
 
   .forecast-condition > .weather-icon--compact {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: min(1.25rem, 3vw);
+    height: min(1.25rem, 3vw);
   }
 
   .forecast-probability {

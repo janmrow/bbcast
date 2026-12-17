@@ -25,12 +25,11 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  const conditionLine = page.locator('.condition-line');
-  await expect(conditionLine).toContainText('12:15–12:30');
-  await expect(conditionLine).toContainText('Słaby deszcz');
-  await expect(conditionLine).toContainText('0,2 mm');
+  await expect(measurement(page, 'Opady')).toHaveText(
+    /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/,
+  );
   await expect(
-    page.getByText(/opis i suma opadów dotyczą okresu 12:15–12:30 przed odczytem/),
+    page.getByText(/opis dotyczy okresu 12:15–12:30 przed odczytem/),
   ).toBeAttached();
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);

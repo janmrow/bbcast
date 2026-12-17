@@ -101,7 +101,7 @@ function formatCoverageGapEnd(endUnixSeconds: number, nowMs: number): string {
   if (marker === null) {
     return time;
   }
-  return marker === 'Jutro' ? `jutro, ${time}` : `${marker}, ${time}`;
+  return marker === 'Jutro' ? `jutra, ${time}` : `${marker}, ${time}`;
 }
 
 function PrecedingHourRange({
@@ -176,7 +176,7 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
           ) : null}
 
           <p className="forecast-caption" aria-hidden="true">
-            Szansa opadów, suma i porywy: cała podana godzina.
+            Szansa opadów, suma i porywy: cały podany przedział.
           </p>
 
           <div className="forecast-head forecast-head--groups" aria-hidden="true">

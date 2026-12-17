@@ -56,8 +56,9 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByText('0', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Z 15 min przed odczytem', { exact: true })).toHaveCount(0);
-    await expect(page.locator('.condition-line')).toContainText('12:15–12:30');
-    await expect(page.locator('.condition-line')).toContainText('0 mm');
+    await expect(page.locator('.precipitation-fact')).toHaveText(
+      /Opady\s*0\s*mm\s*\(12:15–12:30 przed odczytem\)/,
+    );
     await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
 
     const conditionBox = await condition.boundingBox();

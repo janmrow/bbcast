@@ -317,8 +317,11 @@ test('fixture A: current reading and both nearest intervals fit 390x844 and the 
   await expect(page.locator('.temperature-value')).toHaveText('3');
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^0\s*°C$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^16\s*km\/h$/);
-  await expect(page.locator('.condition-line')).toHaveText(
-    /12:30–12:45.*Słaby deszcz.*0,2\s*mm/,
+  await expect(page.locator('.reading-condition .condition-label')).toHaveText(
+    'Słaby deszcz',
+  );
+  await expect(measurement(page, 'Opady')).toHaveText(
+    /^0,2\s*mm\s*\(12:30–12:45 przed odczytem\)$/,
   );
   await expect(page.getByText('15 stycznia 2026, 12:45', { exact: true })).toBeVisible();
   await expect(page.getByText('Dane modelowe Open-Meteo', { exact: true })).toBeVisible();
@@ -386,6 +389,82 @@ test('fixture A: current reading and both nearest intervals fit 390x844 and the 
   expect(intervalValuesBox!.y + intervalValuesBox!.height).toBeLessThanOrEqual(640);
   expect(await overflowingElements(page)).toEqual([]);
   expect(mock.requests()).toBe(1);
+});
+
+test('fixture A: three adjacent intervals stay comparable in one 390x844 view of the forecast', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockWeather(page, (route) => fulfillWeather(route, payloadA()));
+  await page.goto('/bbcast/');
+
+  const rows = page.getByRole('listitem');
+  await expect(rows).toHaveCount(6);
+  await page.evaluate(() => {
+    document.querySelector('.forecast-heading')?.scrollIntoView({ block: 'start' });
+  });
+
+  const boxes = await rows.evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+    }),
+  );
+  for (const box of boxes.slice(0, 3)) {
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(844);
+  }
+
+  // Each comparable interval keeps its own range and both summaries aligned
+  // to the same labelled positions.
+  for (const [index, range] of ['12:00–13:00', '13:00–14:00', '14:00–15:00'].entries()) {
+    await expect(rows.nth(index).locator('.forecast-range')).toContainText(range);
+    await expect(rows.nth(index).locator('.forecast-probability')).toContainText(
+      'Szansa opadów:',
+    );
+    await expect(rows.nth(index).locator('.forecast-gusts')).toContainText('Porywy do:');
+  }
+  await expect(rows.nth(2).locator('.forecast-probability')).toContainText(
+    'Szansa opadów: 10',
+  );
+  await expect(rows.nth(2).locator('.forecast-gusts')).toContainText('Porywy do: 18');
+  expect(await overflowingElements(page)).toEqual([]);
+});
+
+test('desktop column headers stay aligned with the values they label', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await mockWeather(page, (route) => fulfillWeather(route, payloadA()));
+  await page.goto('/bbcast/');
+
+  const headerCells = page.locator('.forecast-head--columns span');
+  await expect(headerCells).toHaveCount(8);
+  await page.evaluate(() => {
+    document.querySelector('.forecast-heading')?.scrollIntoView({ block: 'start' });
+  });
+
+  const valueSelectors = [
+    '.forecast-interval-header',
+    '.forecast-probability',
+    '.forecast-gusts',
+    '.forecast-precipitation',
+    '.forecast-instant-header',
+    '.forecast-temp',
+    '.forecast-apparent',
+    '.forecast-wind',
+  ];
+  for (const [index, selector] of valueSelectors.entries()) {
+    const [headerBox, valueBox] = await Promise.all([
+      headerCells.nth(index).boundingBox(),
+      page.locator(`.forecast-row ${selector}`).first().boundingBox(),
+    ]);
+    expect(headerBox).not.toBeNull();
+    expect(valueBox).not.toBeNull();
+    expect(Math.abs(headerBox!.x - valueBox!.x)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(headerBox!.x + headerBox!.width - (valueBox!.x + valueBox!.width)),
+    ).toBeLessThanOrEqual(1);
+  }
+  expect(await overflowingElements(page)).toEqual([]);
 });
 
 test('fixture A: the 12:00–13:00 interval disappears at 13:00 without another request', async ({

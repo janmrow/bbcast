@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { expectMeasurement } from './test/dom';
 import { createResponse, stubFetch } from './test/http';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -16,12 +17,6 @@ async function flushFakeTimerWork(): Promise<void> {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
-}
-
-function expectCurrentConditionLine(expected: string | RegExp): void {
-  const line = document.querySelector('.condition-line');
-  expect(line).not.toBeNull();
-  expect(line).toHaveTextContent(expected);
 }
 
 beforeEach(() => {
@@ -162,7 +157,7 @@ describe('freshness from the source timestamp', () => {
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     // A stale reading keeps the reporting window of its own source reading.
-    expectCurrentConditionLine(/11:44–11:59·Słaby deszcz·Opady: 0,2\s*mm/);
+    expectMeasurement('Opady', /^0,2\s*mm\s*\(11:44–11:59 przed odczytem\)$/);
 
     await act(async () => {
       resolveRefresh(

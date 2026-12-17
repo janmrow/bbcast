@@ -54,8 +54,9 @@ test('renders a complete Europe/Warsaw reading and measurement associations in t
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
-  await expect(page.locator('.condition-line')).toContainText('12:15–12:30');
-  await expect(page.locator('.condition-line')).toContainText('0,2 mm');
+  await expect(measurement(page, 'Opady')).toHaveText(
+    /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/,
+  );
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');

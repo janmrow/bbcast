@@ -112,7 +112,7 @@ describe('HourlyForecast', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Godzina po godzinie' })).toBeInTheDocument();
     expect(
-      screen.getByText('Szansa opadów, suma i porywy: cała podana godzina.'),
+      screen.getByText('Szansa opadów, suma i porywy: cały podany przedział.'),
     ).toHaveAttribute('aria-hidden', 'true');
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(6);
@@ -598,5 +598,43 @@ describe('HourlyForecast', () => {
     renderForecast([point(HOUR_13_WARSAW, { weatherCode: 56 })]);
 
     expect(screen.getByText('Słaba marznąca mżawka')).toBeInTheDocument();
+  });
+
+  it('names the uncovered stretch by its next-day midnight start and clears it there', () => {
+    // 23:45 Warsaw on 15 January; the first usable point is 01:00 on 16
+    // January, so coverage starts at 00:00 — not at the 01:00 point time.
+    const nowLateEveningMs = Date.UTC(2026, 0, 15, 22, 45);
+    const firstPointNextDay = Date.UTC(2026, 0, 16, 0, 0) / 1000;
+    const coverageStartMs = Date.UTC(2026, 0, 15, 23, 0);
+    const { rerender, container } = render(
+      <HourlyForecast hourly={[point(firstPointNextDay)]} nowMs={nowLateEveningMs} />,
+    );
+
+    const warning = screen.getByText(/Brak prognozy godzinowej/);
+    expect(warning).toHaveTextContent(/00:00/);
+    expect(warning).not.toHaveTextContent(/01:00/);
+    const rows = screen.getAllByRole('listitem');
+    expect(rowRange(rows[0])).toHaveTextContent('00:00–01:00');
+
+    rerender(
+      <HourlyForecast hourly={[point(firstPointNextDay)]} nowMs={coverageStartMs} />,
+    );
+
+    expect(container.querySelector('.forecast-coverage-warning')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('reads the day reference of the uncovered stretch in natural Polish after "do"', () => {
+    const nowLateEveningMs = Date.UTC(2026, 0, 15, 22, 45);
+    const firstPointNextDay = Date.UTC(2026, 0, 16, 0, 0) / 1000;
+    renderForecast([point(firstPointNextDay)], { nowMs: nowLateEveningMs });
+
+    const warning = screen.getByText(/Brak prognozy godzinowej/);
+    expect(warning).toHaveTextContent(/jut/i);
+    expect(warning).toHaveTextContent(/00:00/);
+    // After the preposition "do" the day word may not be the adverbial
+    // "jutro" ("do jutro, 00:00"); natural Polish uses the genitive "jutra"
+    // or places the day after the time ("do 00:00 jutro").
+    expect(warning).not.toHaveTextContent(/do jutro/);
   });
 });

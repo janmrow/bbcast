@@ -414,6 +414,51 @@ describe('forecast integration with the weather snapshot', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('names the uncovered start from the first usable interval when the earliest entry has no measurements', async () => {
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 11, 45));
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          // The provider lists 13:00, but every measurement is absent: the row
+          // carries no usable forecast and cannot cover 12:00–13:00.
+          {
+            at: HOUR_13_WARSAW,
+            temperature: null,
+            code: null,
+            probability: null,
+            isDay: 1,
+          },
+          {
+            at: HOUR_14_WARSAW,
+            temperature: 3,
+            code: 3,
+            probability: 5,
+            apparentTemperature: 0,
+            precipitation: 0,
+            windSpeed: 8,
+            windGusts: 12,
+          },
+        ]),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    // Coverage resumes with the 13:00–14:00 interval of the first usable
+    // point, so the uncovered stretch ends at 13:00 and not at 14:00.
+    expect(screen.getByText('Brak prognozy godzinowej do 13:00.')).toBeInTheDocument();
+    expect(screen.queryByText(/Brak prognozy godzinowej do 14:00/)).not.toBeInTheDocument();
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rowTime(rows[0])).toBe('14:00');
+    expect(rowRange(rows[0])).toHaveTextContent('13:00–14:00');
+    expect(rows[0]).not.toHaveTextContent('Brak prognozy');
+    expect(rows[0]).not.toHaveTextContent('w trakcie');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps current-reading staleness scoped without claiming the forecast failed to refresh', async () => {
     const { fetchMock } = stubFetch(async () =>
       createResponse(
