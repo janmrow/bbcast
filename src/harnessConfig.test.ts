@@ -156,6 +156,9 @@ function validateHarnessConfig(config: HarnessConfig): void {
     }
 
     for (const rule of permissions) {
+      if (rule.effect !== 'allow' && rule.effect !== 'deny') {
+        throw new Error(`${id} has an unexpected permission effect: ${rule.effect}.`);
+      }
       if (rule.effect !== 'allow') {
         continue;
       }
@@ -171,18 +174,24 @@ function validateHarnessConfig(config: HarnessConfig): void {
       }
     }
 
-    const readAllowIndex = permissions.findIndex(
-      (rule) =>
-        rule.action === 'read' && rule.resource === '*' && rule.effect === 'allow',
+    const lastReadAllowIndex = permissions.reduce(
+      (last, rule, index) =>
+        rule.action === 'read' && rule.resource === '*' && rule.effect === 'allow'
+          ? index
+          : last,
+      -1,
     );
     for (const sensitivePattern of ['*.env', '*.env.*']) {
-      const denyIndex = permissions.findIndex(
-        (rule) =>
+      const lastDenyIndex = permissions.reduce(
+        (last, rule, index) =>
           rule.action === 'read' &&
           rule.resource === sensitivePattern &&
-          rule.effect === 'deny',
+          rule.effect === 'deny'
+            ? index
+            : last,
+        -1,
       );
-      if (readAllowIndex < 0 || denyIndex <= readAllowIndex) {
+      if (lastReadAllowIndex < 0 || lastDenyIndex <= lastReadAllowIndex) {
         throw new Error(`${id} must deny ${sensitivePattern} after the read allow.`);
       }
     }
@@ -274,9 +283,30 @@ describe('harness configuration invariants', () => {
       1,
     );
     permissions.splice(readAllow, 0, envDeny);
-
     expect(() => validateHarnessConfig(config)).toThrow(
       /challenger must deny \*\.env after the read allow/,
+    );
+
+    const lateReadAllow = validConfig();
+    specialist(lateReadAllow, 'mutator').permissions?.push({
+      action: 'read',
+      resource: '*',
+      effect: 'allow',
+    });
+    expect(() => validateHarnessConfig(lateReadAllow)).toThrow(
+      /mutator must deny \*\.env after the read allow/,
+    );
+  });
+
+  it('rejects ask permissions on a specialist', () => {
+    const config = validConfig();
+    specialist(config, 'challenger').permissions?.push({
+      action: 'read',
+      resource: '*.env',
+      effect: 'ask',
+    });
+    expect(() => validateHarnessConfig(config)).toThrow(
+      /challenger has an unexpected permission effect: ask/,
     );
   });
 

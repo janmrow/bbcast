@@ -72,7 +72,7 @@ Restrictions: read-only proposal; do not edit or run code. Report the exact mini
 
 ## Harness configuration checks
 
-`src/harnessConfig.test.ts` runs in the existing Vitest suite and parses `opencode.jsonc` with the installed TypeScript JSONC API. It checks stable structure rather than model snapshots or prose: valid JSONC, expected agent modes, default developer ownership, developer-only delegation to the named roles, deny-first specialist allowlists, safe inspection shell commands and sensitive-file deny ordering. It includes in-memory rejection cases for unsafe edits, shell grants, delegation and misordered denies.
+`src/harnessConfig.test.ts` runs in the existing Vitest suite and parses `opencode.jsonc` with the installed TypeScript JSONC API. It checks stable structure rather than model snapshots or prose: valid JSONC, expected agent modes, default developer ownership, developer-only delegation to the named roles, deny-first specialist allowlists, safe inspection shell commands and sensitive-file deny ordering. It includes in-memory rejection cases for unsafe edits, shell grants, delegation, ask rules and misordered or later-re-enabled sensitive-file denies.
 
 This guard is a cheap change detector, not an OpenCode policy evaluator and not proof of runtime enforcement. Validate changed configuration with `opencode debug config` and `opencode debug agents`, then load it in a fresh session and inspect actual session metadata (agent, provider, model and variant where exposed) plus safe allowed/denied capability probes. Do not claim static checks prove runtime behavior.
 
