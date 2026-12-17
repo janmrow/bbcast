@@ -355,6 +355,11 @@ test('keeps the single appearance action visible and distinct from focus in forc
   await expect(page.getByText('2,4')).toBeVisible();
 
   const toggle = page.locator('.appearance-toggle');
+  await expect(toggle).toBeVisible();
+  const unfocusedOutline = await toggle.evaluate((button) => {
+    const computed = getComputedStyle(button);
+    return { style: computed.outlineStyle, width: computed.outlineWidth };
+  });
   const style = await toggle.evaluate((button) => {
     const computed = getComputedStyle(button);
     return {
@@ -377,6 +382,7 @@ test('keeps the single appearance action visible and distinct from focus in forc
   });
   expect(outline.style).not.toBe('none');
   expect(outline.width).not.toBe('0px');
+  expect(outline).not.toEqual(unfocusedOutline);
 
   await page.keyboard.press('Enter');
   await expect(toggle).toHaveAttribute('aria-label', 'Włącz ciemny motyw');
