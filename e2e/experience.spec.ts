@@ -790,3 +790,33 @@ test('fixture D: long winter copy and negative temperatures reflow at 320px with
   expect(clippedLeaves).toBe(0);
   await style.evaluate((element) => element.parentNode?.removeChild(element));
 });
+
+test('uses the narrow forecast layout at 960px with 200% root text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 800 });
+  await mockWeather(page, (route) => fulfillWeather(route, payloadA()));
+  await page.goto('/bbcast/');
+
+  const enlargedText = await page.addStyleTag({ content: ':root { font-size: 200%; }' });
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+    .toBe('32px');
+
+  // Root text scaling, unlike browser zoom, leaves the CSS viewport width
+  // unchanged; the forecast must fall back to narrow bands instead of
+  // squeezing the eight-column desktop grid into split words.
+  await expect(page.locator('.forecast-head--groups')).toBeHidden();
+  await expect(page.locator('.forecast-head--columns')).toBeHidden();
+  const firstRow = page.getByRole('listitem').first();
+  await expect(firstRow.locator('.forecast-probability .forecast-mobile-label')).toBeVisible();
+  await expect(firstRow.locator('.forecast-gusts .forecast-mobile-label')).toBeVisible();
+  await expect(firstRow.locator('.forecast-temp .forecast-mobile-label')).toBeVisible();
+  await expect(firstRow.locator('.forecast-condition-text')).toHaveText('Słaby deszcz');
+  await expect(page.locator('.condition-shared')).toContainText(
+    '12:30–12:45 przed odczytem',
+  );
+  expect(await overflowingElements(page)).toEqual([]);
+
+  await enlargedText.evaluate((element) => element.parentNode?.removeChild(element));
+});
