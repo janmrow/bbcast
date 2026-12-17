@@ -1262,6 +1262,10 @@ summary:focus-visible {
   text-wrap: pretty;
 }
 
+.about-body p + p {
+  margin-top: 8px;
+}
+
 .attribution {
   display: flex;
   flex-wrap: wrap;

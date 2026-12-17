@@ -5,71 +5,39 @@ export function AboutData() {
         <summary>O danych</summary>
         <div className="about-body">
           <section>
-            <h3>Skąd pochodzą dane?</h3>
+            <h3>Skąd znamy pogodę?</h3>
             <p>
-              Pogodę dla centrum Bielska-Białej (49,82° N, 19,04° E) pobieramy z Open-Meteo.
-              Są to dane z modeli meteorologicznych, a nie pomiar z lokalnej stacji.
-              Open-Meteo może użyć najbliższego punktu siatki modelu, więc warunki w
-              dzielnicach i w górach mogą się różnić. BBcast nie służy do oceny
-              bezpieczeństwa w górach.
+              Dane pochodzą z Open-Meteo. Model pogodowy wykorzystuje pomiary, by
+              oszacować obecną i przyszłą pogodę w centrum Bielska-Białej. Nawet bieżąca
+              temperatura jest takim oszacowaniem. W Twojej dzielnicy warunki mogą być
+              inne. BBcast nie służy do oceny bezpieczeństwa w górach.
             </p>
           </section>
           <section>
-            <h3>Jak czytać aktualną pogodę?</h3>
+            <h3>Jak czytać godziny?</h3>
+            <p>Opady w górnym panelu dotyczą minionego okresu. Mogło już przestać padać.</p>
             <p>
-              Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej chwili.
-              Opady to suma z okresu przed odczytem; deszcz lub śnieg mogły już ustać.
-              Zakres czasu jest pokazany przy sumie opadów. Gdy opis pogody dotyczy opadów,
-              ten sam miniony okres odnosi się także do opisu i sumy, pokazanych razem.
-              Przy chmurach i mgle opis dotyczy chwili odczytu. Pełna data i czas odczytu są
-              dostępne przy znaczniku czasu, a przy starszych lub niejednoznacznych odczytach
-              data jest widoczna od razu. Jeśli długość okresu opadów jest nieznana,
-              pokazujemy „Długość okresu nieznana”.
+              W wierszu 20–21 szansa opadów, ich suma i porywy dotyczą całej godziny,
+              nawet jeśli część już minęła. Temperatura i wiatr dotyczą godziny 21:00.
+              Rozwiń wiersz, żeby zobaczyć szczegóły.
             </p>
           </section>
           <section>
-            <h3>Jak czytać najbliższe godziny?</h3>
+            <h3>Jak świeże są dane?</h3>
             <p>
-              Każdy wiersz pokazuje po lewej stronie przedział i szansę opadów, a po prawej
-              temperaturę o wskazanej godzinie. Dotknij wiersza lub wybierz go klawiaturą,
-              aby zobaczyć pełne szczegóły. W rozwinięciu godzina po lewej dotyczy całego
-              przedziału: szansa opadów, suma opadów, porywy i opis opadów. Godzina po prawej
-              dotyczy chwili: temperatura, odczuwalna, wiatr i opis chmur lub mgły.
-              Pierwsza widoczna godzina może obejmować przedział, który już się zaczął;
-              wtedy podane wartości nadal dotyczą całej godziny („W trakcie · pełna godzina”).
-              Porywy to maksimum z przedziału, a suma opadów to prognozowana ilość w
-              milimetrach. Szansa opadów określa prawdopodobieństwo, że w przedziale spadnie
-              ponad 0,1 mm; nie jest intensywnością ani gwarancją. Krótkie podsumowanie
-              najbliższych godzin powstaje z tych samych danych i wskazuje wybrane zmiany
-              pogody. Brak początku prognozy oznaczamy przed podsumowaniem, a brakujące wpisy
-              wewnątrz listy — osobno. W zwiniętym wierszu opis opadów w drugiej linii podaje
-              pełny przedział, a opis mgły godzinę wskazanej chwili. Poszczególne godziny
-              znikają z listy, gdy ich czas minie.
+              „Stan na” wskazuje godzinę, której dotyczą dane. Gdy dane mają ponad 30
+              minut, zobaczysz ostrzeżenie. Wszystkie godziny podajemy według czasu w
+              Polsce.
             </p>
           </section>
           <section>
-            <h3>Kiedy dane są aktualne?</h3>
+            <h3>Prywatność</h3>
             <p>
-              Czas „Stan na” to czas odczytu ze źródła, a nie moment pobrania. Odczyt starszy
-              niż 30 minut oznaczamy jako dane sprzed ponad 30 min; ostrzeżenie pozostaje
-              widoczne także podczas odświeżania. Dane możesz odświeżyć ręcznie. Jeśli
-              pobieranie się nie powiedzie, nadal zobaczysz ostatnie poprawnie pobrane dane.
-              Po udanym odświeżeniu krótko potwierdzamy sprawdzenie danych, a gdy źródło poda
-              nowszy czas odczytu, informujemy o nowszym odczycie. Wszystkie godziny podajemy
-              według czasu obowiązującego w Polsce.
-            </p>
-          </section>
-          <section>
-            <h3>Prywatność i ustawienia</h3>
-            <p>
-              BBcast nie ma kont, reklam, plików cookie ani narzędzi analitycznych. Jedynym
-              żądaniem zewnętrznym jest zapytanie do Open-Meteo wysyłane bezpośrednio z
-              przeglądarki, bez poświadczeń. Open-Meteo otrzymuje zwykłe dane połączenia,
-              w tym Twój adres IP, informacje o przeglądarce i współrzędne zapytania, i
-              działa jako niezależny administrator danych. Odczytów pogodowych nie zapisujemy
-              trwale. Jedyną rzeczą zapisywaną w przeglądarce jest wybrany motyw jasny lub
-              ciemny pod kluczem bbcast:appearance; gdy motyw nie został wybrany, aplikacja
-              kieruje się ustawieniem systemowym, którego nie zapisuje.
+              Przeglądarka pobiera pogodę bezpośrednio z Open-Meteo. Serwis otrzymuje
+              m.in. Twój adres IP i informacje o przeglądarce; jest niezależnym
+              administratorem tych danych. BBcast zapamiętuje tylko wybrany motyw — i
+              dopiero po Twoim wyborze. Nie używamy reklam, kont, plików cookie ani
+              narzędzi analitycznych.
             </p>
           </section>
         </div>

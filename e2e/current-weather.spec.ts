@@ -50,10 +50,11 @@ test('renders a complete current-weather reading, shared precipitation window an
   );
 
   await page.getByText('O danych', { exact: true }).click();
-  await expect(page.getByText(/Pogodę dla centrum Bielska-Białej/)).toBeVisible();
-  await expect(page.getByText(/modele meteorologiczne|modeli meteorologicznych/)).toBeVisible();
+  await expect(page.getByText(/centrum Bielska-Białej/)).toBeVisible();
+  await expect(page.getByText(/Model pogodowy wykorzystuje pomiary/)).toBeVisible();
   await expect(page.getByText(/adres IP/)).toBeVisible();
-  await expect(page.getByText(/bbcast:appearance/)).toBeVisible();
+  await expect(page.getByText(/zapamiętuje tylko wybrany motyw/i)).toBeVisible();
+  await expect(page.getByText(/bbcast:appearance/)).toHaveCount(0);
   expect(mock.requests()).toBe(1);
 });
 

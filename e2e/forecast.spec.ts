@@ -258,18 +258,19 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   await openAbout(page);
   const about = page.locator('.about-body');
   await expect(about.getByRole('heading', { level: 3 })).toHaveText([
-    'Skąd pochodzą dane?',
-    'Jak czytać aktualną pogodę?',
-    'Jak czytać najbliższe godziny?',
-    'Kiedy dane są aktualne?',
-    'Prywatność i ustawienia',
+    'Skąd znamy pogodę?',
+    'Jak czytać godziny?',
+    'Jak świeże są dane?',
+    'Prywatność',
   ]);
-  await expect(about).toContainText('Temperatura, temperatura odczuwalna i prędkość wiatru dotyczą podanej chwili');
-  await expect(about).toContainText('Dotknij wiersza lub wybierz go klawiaturą');
-  await expect(about).toContainText('ponad 0,1 mm');
-  await expect(about).toContainText('nie jest intensywnością ani gwarancją');
-  await expect(about).toContainText('brakujące wpisy wewnątrz listy');
+  await expect(about).toContainText('Dane pochodzą z Open-Meteo');
+  await expect(about).toContainText('nie służy do oceny bezpieczeństwa w górach');
+  await expect(about).toContainText('szansa opadów, ich suma i porywy dotyczą całej godziny');
+  await expect(about).toContainText('ponad 30 minut');
   await expect(about).toContainText('adres IP');
+  await expect(about).toContainText('zapamiętuje tylko wybrany motyw');
+  await expect(about).not.toContainText('bbcast:appearance');
+  await expect(about).not.toContainText('49,82');
 
   expect(mock.requests()).toBe(1);
 });

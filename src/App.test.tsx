@@ -47,9 +47,10 @@ describe('App', () => {
     );
     await userEvent.click(screen.getByText('O danych'));
     expect(
-      screen.getByText(/Open-Meteo otrzymuje zwykłe dane połączenia, w tym Twój adres IP/),
+      screen.getByText(/Serwis otrzymuje m\.in\. Twój adres IP i informacje o przeglądarce/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/bbcast:appearance/)).toBeInTheDocument();
+    expect(screen.getByText(/zapamiętuje tylko wybrany motyw/i)).toBeInTheDocument();
+    expect(screen.queryByText(/bbcast:appearance/)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -403,30 +404,42 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
   });
 
-  it('explains the outlook and gap markers without promising summary completeness', async () => {
+  it('explains data, time scopes, freshness and privacy concisely for residents', async () => {
     stubFetch(async () => createResponse(weatherPayload()));
 
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     await userEvent.click(screen.getByText('O danych'));
-    const section = screen
-      .getByRole('heading', { name: 'Jak czytać najbliższe godziny?' })
-      .closest('section');
-    expect(section).not.toBeNull();
+    const body = document.querySelector('.about-body');
+    expect(body).not.toBeNull();
+    expect(
+      [...(body as HTMLElement).querySelectorAll('h3')].map((heading) => heading.textContent),
+    ).toEqual([
+      'Skąd znamy pogodę?',
+      'Jak czytać godziny?',
+      'Jak świeże są dane?',
+      'Prywatność',
+    ]);
 
-    // Interval values, instant values and the probability definition keep
-    // their precise scopes after the compact presentation change.
-    expect(section).toHaveTextContent('temperatura, odczuwalna, wiatr i opis chmur lub mgły');
-    expect(section).toHaveTextContent('szansa opadów, suma opadów, porywy i opis opadów');
-    expect(section).toHaveTextContent('ponad 0,1 mm');
-    expect(section).toHaveTextContent('nie jest intensywnością ani gwarancją');
+    const wordCount = ((body as HTMLElement).textContent ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+    expect(wordCount).toBeGreaterThanOrEqual(120);
+    expect(wordCount).toBeLessThanOrEqual(155);
 
-    // The outlook names selected changes and does not claim to cover every
-    // interval, while gap markers remain explicit.
-    expect(section).toHaveTextContent('wskazuje wybrane zmiany pogody');
-    expect(section).toHaveTextContent('Brak początku prognozy oznaczamy');
-    expect(section).toHaveTextContent('brakujące wpisy wewnątrz listy');
-    expect(section).not.toHaveTextContent('nie pomija');
+    expect(body).toHaveTextContent('centrum Bielska-Białej');
+    expect(body).toHaveTextContent(/nie służy do oceny bezpieczeństwa w górach/i);
+    expect(body).toHaveTextContent('20–21');
+    expect(body).toHaveTextContent('Temperatura i wiatr dotyczą godziny 21:00');
+    expect(body).toHaveTextContent('ponad 30 minut');
+    expect(body).toHaveTextContent('czasu w Polsce');
+    expect(body).toHaveTextContent('adres IP');
+    expect(body).toHaveTextContent('niezależnym administratorem');
+    expect(body).toHaveTextContent('tylko wybrany motyw');
+    expect(body).not.toHaveTextContent(/49,82|19,04|siatk|bbcast:appearance|po lewej|po prawej/);
+    expect(screen.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible();
   });
 });
