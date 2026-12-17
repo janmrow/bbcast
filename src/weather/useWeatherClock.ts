@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getNextHourlyExpiryMs } from './forecast';
+import { getNextForecastChangeMs } from './forecast';
 import { STALE_AFTER_MS } from './freshness';
 import type { HourlyForecast, WeatherReading } from './types';
 
@@ -36,11 +36,11 @@ function scheduleAtDeadline(deadlineMs: number, onReached: () => void): () => vo
 }
 
 /**
- * Provides the current time for freshness, forecast expiry and Retry-After
- * decisions. A 30-second tick keeps age-based state current without polling
- * the API, dedicated timers fire at the exact freshness, forecast-expiry and
- * deadline boundaries, and visibility changes reconcile the clock after
- * backgrounding.
+ * Provides the current time for freshness, forecast expiry, uncovered forecast
+ * starts and Retry-After decisions. A 30-second tick keeps age-based state
+ * current without polling the API, dedicated timers fire at the exact
+ * freshness, forecast-boundary and deadline instants, and visibility changes
+ * reconcile the clock after backgrounding.
  */
 export function useWeatherClock(
   reading: WeatherReading | null,
@@ -48,7 +48,7 @@ export function useWeatherClock(
   hourly: readonly HourlyForecast[] | null,
 ): number {
   const [now, setNow] = useState(() => Date.now());
-  const nextForecastExpiryMs = getNextHourlyExpiryMs(hourly, now);
+  const nextForecastChangeMs = getNextForecastChangeMs(hourly, now);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
@@ -79,13 +79,13 @@ export function useWeatherClock(
   }, [reading]);
 
   useEffect(() => {
-    if (nextForecastExpiryMs === null) {
+    if (nextForecastChangeMs === null) {
       return;
     }
 
     setNow(Date.now());
-    return scheduleAtDeadline(nextForecastExpiryMs, () => setNow(Date.now()));
-  }, [nextForecastExpiryMs]);
+    return scheduleAtDeadline(nextForecastChangeMs, () => setNow(Date.now()));
+  }, [nextForecastChangeMs]);
 
   useEffect(() => {
     if (retryAt === null) {

@@ -121,7 +121,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rows[0]).toHaveTextContent(/Wiatr:.*12\s*km\/h/);
     expect(rows[0]).toHaveTextContent(/Szansa opadów:.*40\s*%/);
     expect(rows[0]).toHaveTextContent(/Suma opadów:.*0,4\s*mm/);
-    expect(rows[0]).toHaveTextContent(/Porywy:.*28\s*km\/h/);
+    expect(rows[0]).toHaveTextContent(/Porywy do:.*28\s*km\/h/);
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
     expect(rows[0]).toHaveTextContent(/w trakcie/);
 
@@ -361,6 +361,111 @@ describe('forecast integration with the weather snapshot', () => {
     expect(remainingRows).toHaveLength(1);
     expect(rowTime(remainingRows[0])).toBe('14:00');
     expect(screen.getAllByRole('listitem').map(rowTime)).not.toContain('13:00');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the leading coverage warning until its exact covered start and clears it without a request', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    // 12:59:47 Warsaw, 13 seconds before the 13:00 coverage start. Keep the
+    // source reading fresh past the boundary so no freshness deadline can
+    // reconcile the warning on its behalf.
+    const startMs = Date.UTC(2026, 0, 15, 11, 59, 47);
+    vi.setSystemTime(startMs);
+    const observedSeconds = Math.floor(Date.UTC(2026, 0, 15, 11, 50) / 1000);
+    const hour14 = Math.floor(Date.UTC(2026, 0, 15, 13, 0) / 1000);
+    const hour15 = hour14 + 3600;
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          { at: hour14, temperature: 3, code: 3, probability: 10 },
+          { at: hour15, temperature: 4, code: 2, probability: 0 },
+        ], { time: observedSeconds }),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    const warning = screen.getByText('Brak prognozy godzinowej do 13:00.');
+    const outlook = screen.getByRole('region', { name: 'W najbliższych godzinach' });
+    expect(
+      warning.compareDocumentPosition(outlook) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(/Brak prognozy godzinowej do 14:00/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(rowTime(screen.getAllByRole('listitem')[0])).toBe('14:00');
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveTextContent('w trakcie');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_999);
+    });
+
+    expect(screen.getByText('Brak prognozy godzinowej do 13:00.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(screen.queryByText(/Brak prognozy godzinowej/)).not.toBeInTheDocument();
+    const remainingRows = screen.getAllByRole('listitem');
+    expect(remainingRows).toHaveLength(2);
+    expect(rowTime(remainingRows[0])).toBe('14:00');
+    expect(rowRange(remainingRows[0])).toHaveTextContent('13:00–14:00');
+    expect(remainingRows[0]).not.toHaveTextContent('w trakcie');
+    expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the uncovered start from the first usable interval when the earliest entry has no measurements', async () => {
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 11, 45));
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        payloadWith([
+          // The provider lists 13:00, but every measurement is absent: the row
+          // carries no usable forecast and cannot cover 12:00–13:00.
+          {
+            at: HOUR_13_WARSAW,
+            temperature: null,
+            code: null,
+            probability: null,
+            isDay: 1,
+          },
+          {
+            at: HOUR_14_WARSAW,
+            temperature: 3,
+            code: 3,
+            probability: 5,
+            apparentTemperature: 0,
+            precipitation: 0,
+            windSpeed: 8,
+            windGusts: 12,
+          },
+        ]),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+
+    // Coverage resumes with the 13:00–14:00 interval of the first usable
+    // point, so the uncovered stretch ends at 13:00 and not at 14:00.
+    expect(screen.getByText('Brak prognozy godzinowej do 13:00.')).toBeInTheDocument();
+    expect(screen.queryByText(/Brak prognozy godzinowej do 14:00/)).not.toBeInTheDocument();
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rowTime(rows[0])).toBe('14:00');
+    expect(rowRange(rows[0])).toHaveTextContent('13:00–14:00');
+    expect(rows[0]).not.toHaveTextContent('Brak prognozy');
+    expect(rows[0]).not.toHaveTextContent('w trakcie');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

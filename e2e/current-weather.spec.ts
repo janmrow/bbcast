@@ -25,15 +25,14 @@ test('renders a complete current-weather reading and its Europe/Warsaw timestamp
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
-  await expect(
-    page.getByText('12:15–12:30 przed odczytem', { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/opis dotyczy okresu 12:15–12:30 przed odczytem/),
-  ).toBeAttached();
+  const sharedCondition = page.locator('.condition-shared');
+  await expect(sharedCondition).toContainText('12:15–12:30 przed odczytem');
+  await expect(sharedCondition).toContainText('Słaby deszcz');
+  await expect(sharedCondition).toContainText(/0,2\s*mm/);
+  await expect(page.locator('.precipitation-fact')).toHaveCount(0);
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
-  await expect(measurement(page, 'Opady')).toHaveText(/^0,2\s*mm\s*Z 15 min przed odczytem$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
+  await expect(page.getByText('Dane modelowe Open-Meteo', { exact: true })).toBeVisible();
   await expect(page.getByText('Stan na', { exact: true })).toBeVisible();
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');

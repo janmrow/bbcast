@@ -270,7 +270,7 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
       `Suma opadów: ${expected.precipitation}`,
     );
     await expect(row.locator('.forecast-gusts')).toContainText(
-      `Porywy: ${expected.gusts}`,
+      `Porywy do: ${expected.gusts}`,
     );
 
     const rangeTimes = row.locator('.forecast-range time');
@@ -292,17 +292,30 @@ test('shows upcoming hours with locally associated instant and preceding-hour va
     }
   }
 
-  // Precipitation conditions carry a visible preceding-hour scope; cloud and
-  // fog descriptions remain instantaneous.
-  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toBeVisible();
-  await expect(forecastRows.nth(0).locator('.forecast-condition-scope')).toContainText(
+  // Precipitation conditions stay in the interval group with their explicit
+  // range; cloud and fog conditions stay in the "O …" instant group.
+  await expect(forecastRows.nth(0).locator('.forecast-condition--interval')).toBeVisible();
+  await expect(forecastRows.nth(0).locator('.forecast-condition--interval')).toContainText(
+    'Słabe opady śniegu',
+  );
+  await expect(forecastRows.nth(0).locator('.forecast-range')).toContainText(
     '12:00–13:00',
   );
-  await expect(forecastRows.nth(1).locator('.forecast-condition-scope')).toHaveCount(0);
-  await expect(forecastRows.nth(2).locator('.forecast-condition-scope')).toContainText(
+  await expect(forecastRows.nth(0).locator('.forecast-condition--instant')).toHaveCount(0);
+  await expect(forecastRows.nth(1).locator('.forecast-condition--instant')).toContainText(
+    'Pochmurno',
+  );
+  await expect(forecastRows.nth(1).locator('.forecast-condition--interval')).toHaveCount(0);
+  await expect(forecastRows.nth(2).locator('.forecast-condition--interval')).toContainText(
+    'Słaba marznąca mżawka',
+  );
+  await expect(forecastRows.nth(2).locator('.forecast-range')).toContainText(
     '14:00–15:00',
   );
-  await expect(forecastRows.nth(4).locator('.forecast-condition-scope')).toHaveCount(0);
+  await expect(forecastRows.nth(4).locator('.forecast-condition--instant')).toContainText(
+    'Mgła osadzająca szadź',
+  );
+  await expect(forecastRows.nth(4).locator('.forecast-condition--interval')).toHaveCount(0);
 
   // One decorative icon beside the Polish condition text per hour.
   await expect(page.locator('svg.weather-icon--compact')).toHaveCount(6);
@@ -371,7 +384,9 @@ test('uses horizontal desktop space for aligned comparison and exposes several u
 
   // The instant and preceding-hour groups are separated quietly but visibly.
   const intervalSeparatorWidths = await page
-    .locator('.forecast-head-group--interval, .forecast-head--columns span:nth-child(6), .forecast-range')
+    .locator(
+      '.forecast-head-group--instant, .forecast-head--columns span:nth-child(5), .forecast-instant-header',
+    )
     .evaluateAll((elements) =>
       elements.map((element) =>
         Number.parseFloat(getComputedStyle(element).borderLeftWidth),
@@ -458,7 +473,9 @@ test('marks a missing forecast period between valid hours without manufacturing 
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0).locator('.forecast-time time')).toHaveText('13:00');
-  await expect(rows.nth(1)).toContainText('Brak prognozy na 14:00');
+  await expect(rows.nth(1)).toContainText(
+    'Brak danych za 13:00–14:00 i na godz. 14:00',
+  );
   await expect(rows.nth(2).locator('.forecast-time time')).toHaveText('15:00');
   await expect(rows.nth(3).locator('.forecast-time time')).toHaveText('16:00');
   await expect(

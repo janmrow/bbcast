@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { parseWeatherResponse } from './parse';
 import {
   buildUpcomingForecastTimeline,
+  getLeadingForecastGapEndUnixSeconds,
+  getNextForecastChangeMs,
   isPrecedingHourPartiallyElapsed,
   selectUpcomingHourlyForecast,
 } from './forecast';
@@ -862,5 +864,59 @@ describe('isPrecedingHourPartiallyElapsed', () => {
     expect(isPrecedingHourPartiallyElapsed(HOUR_13_WARSAW, HOUR_13_WARSAW * 1000 - 1)).toBe(
       true,
     );
+  });
+});
+
+describe('leading forecast coverage', () => {
+  const point = (atUnixSeconds: number, overrides: Partial<HourlyForecast> = {}): HourlyForecast => ({
+    atUnixSeconds,
+    temperatureCelsius: 2,
+    apparentTemperatureCelsius: 0,
+    windSpeedKmh: 8,
+    precipitationProbabilityPercent: 10,
+    precipitationMillimetres: 0,
+    windGustsKmh: 12,
+    weatherCode: 3,
+    isDay: true,
+    ...overrides,
+  });
+  const NOW_1245_MS = Date.UTC(2026, 0, 15, 11, 45);
+  const HOUR_14_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 13, 0) / 1000);
+  const HOUR_15_WARSAW = HOUR_14_WARSAW + 3600;
+
+  it('reports the uncovered start when the first available interval begins after now', () => {
+    expect(getLeadingForecastGapEndUnixSeconds([point(HOUR_14_WARSAW)], NOW_1245_MS)).toBe(
+      HOUR_14_WARSAW - 3600,
+    );
+    expect(getLeadingForecastGapEndUnixSeconds([point(HOUR_13_WARSAW)], NOW_1245_MS)).toBeNull();
+    expect(getLeadingForecastGapEndUnixSeconds(null, NOW_1245_MS)).toBeNull();
+    expect(getLeadingForecastGapEndUnixSeconds([], NOW_1245_MS)).toBeNull();
+    expect(
+      getLeadingForecastGapEndUnixSeconds(
+        [point(HOUR_14_WARSAW)],
+        (HOUR_14_WARSAW - 3600) * 1000,
+      ),
+    ).toBeNull();
+    expect(
+      getLeadingForecastGapEndUnixSeconds(
+        [point(HOUR_14_WARSAW)],
+        (HOUR_14_WARSAW - 3600) * 1000 - 1,
+      ),
+    ).toBe(HOUR_14_WARSAW - 3600);
+  });
+
+  it('schedules the coverage start before the point expiry, or the next expiry when coverage is continuous', () => {
+    expect(
+      getNextForecastChangeMs([point(HOUR_14_WARSAW), point(HOUR_15_WARSAW)], NOW_1245_MS),
+    ).toBe((HOUR_14_WARSAW - 3600) * 1000);
+    expect(
+      getNextForecastChangeMs([point(HOUR_13_WARSAW), point(HOUR_14_WARSAW)], NOW_1245_MS),
+    ).toBe(HOUR_13_WARSAW * 1000);
+    expect(getNextForecastChangeMs(null, NOW_1245_MS)).toBeNull();
+    expect(getNextForecastChangeMs([point(HOUR_13_WARSAW)], HOUR_13_WARSAW * 1000)).toBeNull();
+    // After the first point expires, a jump to 15:00 leaves 13:00–14:00 uncovered.
+    expect(
+      getNextForecastChangeMs([point(HOUR_13_WARSAW), point(HOUR_15_WARSAW)], HOUR_13_WARSAW * 1000),
+    ).toBe((HOUR_15_WARSAW - 3600) * 1000);
   });
 });
