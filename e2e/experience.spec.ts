@@ -273,6 +273,7 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
   await page.goto('/bbcast/');
 
   const warning = page.locator('.forecast-coverage-warning');
+  await expect(warning).toBeVisible();
   await expect(warning).toHaveText('Brak prognozy godzinowej do 13:00.');
   const warningPrecedesOutlook = await page.evaluate(() => {
     const warningElement = document.querySelector('.forecast-coverage-warning');
@@ -287,6 +288,13 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
     );
   });
   expect(warningPrecedesOutlook).toBe(true);
+  const [warningBox, outlookBox] = await Promise.all([
+    warning.boundingBox(),
+    page.locator('.outlook').boundingBox(),
+  ]);
+  expect(warningBox).not.toBeNull();
+  expect(outlookBox).not.toBeNull();
+  expect(warningBox!.y + warningBox!.height).toBeLessThanOrEqual(outlookBox!.y);
   await expect(page.locator('.outlook-text')).toContainText('14:00–18:00');
 
   const rows = page.getByRole('listitem');

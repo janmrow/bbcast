@@ -161,7 +161,9 @@ test('preserves the last valid reading when a refresh fails', async ({ page }) =
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2°\s*Celsjusza$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.locator('.condition-block--precip')).toContainText(/0,2\s*mm/);
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+  await expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   expect(mock.requests()).toBe(2);
 });
 
@@ -172,7 +174,7 @@ test('marks data stale as time passes and never polls the provider', async ({ pa
   await expect(page.getByRole('status')).toHaveText('');
   expect(mock.requests()).toBe(1);
 
-  await page.clock.fastForward(26 * 60 * 1000);
+  await page.clock.fastForward(65 * 60 * 1000);
 
   await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
   await expect(page.getByRole('status')).toHaveAttribute('data-tone', 'stale');
@@ -282,7 +284,19 @@ test('requests only the weather API and its own origin', async ({ page }) => {
   );
 
   expect(externalRequests).toEqual([]);
-  expect(requestedUrls.some((url) => url.startsWith('https://api.open-meteo.com'))).toBe(true);
+  const weatherRequests = requestedUrls.filter((url) =>
+    url.startsWith('https://api.open-meteo.com/'),
+  );
+  expect(weatherRequests).toHaveLength(1);
+  const weatherUrl = new URL(weatherRequests[0]);
+  expect(weatherUrl.pathname).toBe('/v1/forecast');
+  expect(weatherUrl.searchParams.get('latitude')).toBe('49.82');
+  expect(weatherUrl.searchParams.get('longitude')).toBe('19.04');
+  expect(weatherUrl.searchParams.get('timezone')).toBe('Europe/Warsaw');
+  expect(weatherUrl.searchParams.get('forecast_hours')).toBe('7');
+  expect(weatherUrl.searchParams.get('temperature_unit')).toBe('celsius');
+  expect(weatherUrl.searchParams.get('wind_speed_unit')).toBe('kmh');
+  expect(weatherUrl.searchParams.get('precipitation_unit')).toBe('mm');
 });
 
 test('keeps keyboard focus on the refresh control across successful refreshes', async ({

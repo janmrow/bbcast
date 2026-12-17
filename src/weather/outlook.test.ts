@@ -92,7 +92,7 @@ describe('getOutlookSummary', () => {
     );
   });
 
-  it('omits dry and stable claims when precipitation data are unavailable', () => {
+  it('omits dry claims while keeping supported temperature and wind stability when precipitation data are unavailable', () => {
     const summary = getOutlookSummary(
       [
         point(13, {
@@ -107,9 +107,10 @@ describe('getOutlookSummary', () => {
       NOW_MS,
     );
 
-    expect(summary).not.toBeNull();
-    expect(summary).toContain('13:00–14:00');
-    expect(summary).not.toMatch(/opad/);
+    expect(summary).toBe(
+      '13:00–14:00 · Temperatura i wiatr bez większych zmian.',
+    );
+    expect(summary).not.toContain('opad');
   });
 
   it('does not infer stability or dryness across a missing hour', () => {
@@ -750,7 +751,7 @@ describe('getOutlookSummary', () => {
     expect(getOutlookSummary(hourly, warsawUnix(13) * 1000)).toBeNull();
   });
 
-  it('summarizes meaningful temperature cooling and warming with the instant time range', () => {
+  it('summarizes meaningful temperature cooling and warming using the intermediate envelope', () => {
     const cooling = getOutlookSummary(
       [
         point(13, { temperatureCelsius: 9 }),
@@ -769,12 +770,36 @@ describe('getOutlookSummary', () => {
       ],
       NOW_MS,
     );
+    // First and last values differ by only 1°C; the meaningful change is
+    // between the first point and an intermediate excursion.
+    const nonMonotonicWarming = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 5 }),
+        point(14, { temperatureCelsius: 10 }),
+        point(15, { temperatureCelsius: 6 }),
+      ],
+      NOW_MS,
+    );
+    const nonMonotonicCooling = getOutlookSummary(
+      [
+        point(13, { temperatureCelsius: 10 }),
+        point(14, { temperatureCelsius: 5 }),
+        point(15, { temperatureCelsius: 9 }),
+      ],
+      NOW_MS,
+    );
 
     expect(cooling).toBe(
       '13:00–16:00 · Temperatura spadnie z 9 do 4°C.',
     );
     expect(warming).toBe(
       '13:00–16:00 · Temperatura wzrośnie z 4 do 9°C.',
+    );
+    expect(nonMonotonicWarming).toBe(
+      '13:00–14:00 · Temperatura wzrośnie z 5 do 10°C.',
+    );
+    expect(nonMonotonicCooling).toBe(
+      '13:00–14:00 · Temperatura spadnie z 10 do 5°C.',
     );
   });
 
@@ -1489,16 +1514,36 @@ describe('getOutlookSummary', () => {
   });
 
   it('applies stable wind range limits consistently at decimal boundaries', () => {
-    const summary = getOutlookSummary(
+    const atLimit = getOutlookSummary(
       [
         point(13, { windSpeedKmh: 22.4, windGustsKmh: 30 }),
         point(14, { windSpeedKmh: 12.4, windGustsKmh: 20 }),
       ],
       NOW_MS,
     );
+    const windRangeExceeded = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 22.5, windGustsKmh: 30 }),
+        point(14, { windSpeedKmh: 12.4, windGustsKmh: 20 }),
+      ],
+      NOW_MS,
+    );
+    const gustRangeExceeded = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 8, windGustsKmh: 16.2 }),
+        point(14, { windSpeedKmh: 8, windGustsKmh: 1.1 }),
+      ],
+      NOW_MS,
+    );
 
-    expect(summary).toBe(
+    expect(atLimit).toBe(
       '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+    );
+    expect(windRangeExceeded).toBe(
+      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+    );
+    expect(gustRangeExceeded).toBe(
+      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
     );
   });
 
@@ -1573,7 +1618,7 @@ describe('getOutlookSummary', () => {
     expect(fallToNotable).toBe('13:00–14:00 · Szansa opadów wynosi 70%.');
   });
 
-  it('keeps exact decimal wind and gust ranges stable despite representation noise', () => {
+  it('keeps exact decimal wind and gust ranges stable despite representation noise but rejects exceeded ranges', () => {
     // 16.1 - 6.1 and 16.1 - 1.1 land a few ulps above the exact decimal 10
     // and 15 limits in binary floating point; the decimal intent is exactly at
     // the inclusive limit and must stay classified as stable.
@@ -1591,12 +1636,32 @@ describe('getOutlookSummary', () => {
       ],
       NOW_MS,
     );
+    const windRangeExceeded = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 6.1, windGustsKmh: 1.1 }),
+        point(14, { windSpeedKmh: 16.2, windGustsKmh: 1.1 }),
+      ],
+      NOW_MS,
+    );
+    const gustRangeExceeded = getOutlookSummary(
+      [
+        point(13, { windSpeedKmh: 1.1, windGustsKmh: 1.1 }),
+        point(14, { windSpeedKmh: 1.1, windGustsKmh: 16.2 }),
+      ],
+      NOW_MS,
+    );
 
     expect(windRange).toBe(
       '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(gustRange).toBe(
       '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+    );
+    expect(windRangeExceeded).toBe(
+      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+    );
+    expect(gustRangeExceeded).toBe(
+      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
     );
   });
 

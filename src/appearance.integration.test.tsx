@@ -137,6 +137,9 @@ describe('the appearance preference in the running app', () => {
     expect(
       screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
     ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Włącz ciemny motyw' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -148,6 +151,10 @@ describe('the appearance preference in the running app', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
 
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(
+      screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByText(OBSERVED_LABEL)).toBeInTheDocument();
@@ -168,6 +175,7 @@ describe('the appearance preference in the running app', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
 
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
     expect(screen.getByText('2,4')).toBeInTheDocument();
@@ -218,8 +226,17 @@ describe('the appearance preference in the running app', () => {
     expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
 
+    // Advance the clock before changing the theme so a reset or shifted
+    // Retry-After deadline would be observable rather than coinciding with now.
+    vi.setSystemTime(NOW_MS + 30_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
+
     await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
 
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
@@ -232,8 +249,12 @@ describe('the appearance preference in the running app', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
+    expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(releasedButton);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('keeps focus and the open data explanation when the theme changes', async () => {
@@ -255,14 +276,26 @@ describe('the appearance preference in the running app', () => {
   });
 
   it('keeps the interface theme independent of the provider day and night value', async () => {
+    for (const isDay of [0, 1]) {
+      stubFetch(async () => createResponse(weatherPayload({ current: { is_day: isDay } })));
+
+      const defaultView = render(<App />);
+      expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(
+        screen.getByRole('button', { name: 'Włącz jasny motyw' }),
+      ).toBeInTheDocument();
+      defaultView.unmount();
+    }
+
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, 'light');
     stubFetch(async () => createResponse(weatherPayload({ current: { is_day: 0 } })));
 
     render(<App />);
     expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
-
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(
-      screen.getByRole('button', { name: 'Włącz jasny motyw' }),
+      screen.getByRole('button', { name: 'Włącz ciemny motyw' }),
     ).toBeInTheDocument();
   });
 });

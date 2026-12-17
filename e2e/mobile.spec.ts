@@ -284,6 +284,23 @@ test('keeps the appearance action and forecast rows readable within coarse-point
     .toBe('20px');
 
   await expectAppearanceToggleWithinViewport(page, 320);
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await expect(refreshButton).toBeVisible();
+  const refreshBox = await refreshButton.boundingBox();
+  expect(refreshBox).not.toBeNull();
+  expect(refreshBox!.width).toBeGreaterThanOrEqual(44);
+  expect(refreshBox!.height).toBeGreaterThanOrEqual(44);
+  const summaries = page.locator('.forecast-summary');
+  // Guard the loop below: with zero summaries it would pass vacuously.
+  await expect(summaries).toHaveCount(3);
+  for (const summary of await summaries.all()) {
+    await expect(summary).toBeVisible();
+    const summaryBox = await summary.boundingBox();
+    expect(summaryBox).not.toBeNull();
+    expect(summaryBox!.height).toBeGreaterThanOrEqual(44);
+    expect(summaryBox!.x).toBeGreaterThanOrEqual(0);
+    expect(summaryBox!.x + summaryBox!.width).toBeLessThanOrEqual(320);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await expectAppearanceToggleWithinViewport(page, 390);
   expect(await overflowingElements(page)).toEqual([]);
@@ -429,6 +446,9 @@ test('keeps a qualified autumn-fold precipitation scope readable at 320px with l
   await page.addStyleTag({ content: ':root { font-size: 125%; }' });
 
   const row = page.locator('details.forecast-row');
+  const compactRange = row.locator('.forecast-range-compact');
+  await expect(compactRange).toBeVisible();
+  await expect(compactRange).toHaveText('02:00 (czas letni)–02:00 (czas zimowy)');
   await expect(row.locator('.forecast-range-cell')).toContainText(
     '02:00 (czas letni)–02:00 (czas zimowy)',
   );
@@ -490,8 +510,19 @@ test('keeps current facts, timestamp, refresh, outlook and the start of the fore
     await page.goto('/bbcast/');
 
     await expect(page.locator('.temperature-value')).toHaveText('2,4');
-    await expect(page.locator('.observed')).toContainText('Stan na');
+    const observed = page.locator('.observed');
+    await expect(observed).toBeVisible();
+    await expect(observed).toContainText('Stan na');
+    await expect(observed.locator('time')).toBeVisible();
     await expect(page.locator('.refresh-feedback')).toBeVisible();
+
+    const facts = page.locator('.current-facts');
+    await expect(facts).toBeVisible();
+    await expect(facts).toContainText('Wiatr');
+    await expect(page.locator('.condition-block--precip')).toBeVisible();
+
+    const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+    await expect(refreshButton).toBeVisible();
 
     const outlook = page.getByRole('region', { name: 'W najbliższych godzinach' });
     await expect(outlook).toBeVisible();
@@ -500,7 +531,7 @@ test('keeps current facts, timestamp, refresh, outlook and the start of the fore
     );
     await expect(page.locator('.forecast-column-head')).toBeVisible();
 
-    const refreshBox = await page.getByRole('button', { name: 'Odśwież' }).boundingBox();
+    const refreshBox = await refreshButton.boundingBox();
     const outlookBox = await outlook.boundingBox();
     const columnHeadBox = await page.locator('.forecast-column-head').boundingBox();
     const firstSummary = page.locator('.forecast-summary').first();

@@ -97,7 +97,9 @@ describe('refresh lifecycle', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
     // A retained reading after a failed refresh must not read like a success.
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -143,7 +145,9 @@ describe('refresh lifecycle', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'fresh');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -477,19 +481,24 @@ describe('request timeouts', () => {
     );
     expect(screen.queryByText('°C')).not.toBeInTheDocument();
     expect(aborted).toBe(true);
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   });
 
   it('does not stay busy if a request resolves after its timeout abort', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW_MS);
-    stubFetch(
-      (_input, init) =>
-        new Promise<Response>((resolve) => {
-          init?.signal?.addEventListener('abort', () => {
-            resolve(createResponse(weatherPayload()));
-          });
-        }),
+    const { fetchMock } = stubFetch((_input, init, callCount) =>
+      callCount === 1
+        ? new Promise<Response>((resolve) => {
+            init?.signal?.addEventListener('abort', () => {
+              resolve(createResponse(weatherPayload()));
+            });
+          })
+        : Promise.resolve(
+            createResponse(weatherPayload({ current: { temperature_2m: 3.1 } })),
+          ),
     );
 
     render(<App />);
@@ -502,7 +511,15 @@ describe('request timeouts', () => {
       'Pobieranie danych trwało zbyt długo',
     );
     expect(screen.queryByText('2,4')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
+
+    fireEvent.click(refreshButton);
+    await flushFakeTimerWork();
+
+    expect(screen.getByText('3,1')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('times out while a response body is still being processed', async () => {

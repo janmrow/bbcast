@@ -1,9 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import {
-  FORECAST_MISSING_CONDITION_LABEL,
-  getForecastRowNotes,
-} from './forecastRow';
+import { getForecastRowNotes } from './forecastRow';
 import type { HourlyForecast } from './types';
 
 const HOUR_13 = Date.UTC(2026, 0, 15, 12, 0) / 1000;
@@ -52,9 +49,9 @@ describe('getForecastRowNotes', () => {
       ),
     ).toEqual(['czas zimowy']);
 
-    expect(
-      getForecastRowNotes(point({ weatherCode: null })).map((note) => note.text),
-    ).toEqual([FORECAST_MISSING_CONDITION_LABEL]);
+    expect(getForecastRowNotes(point({ weatherCode: null }))).toEqual([
+      { kind: 'missing-condition', text: 'Brak opisu pogody' },
+    ]);
 
     expect(getForecastRowNotes(point({ weatherCode: 45 }))).toEqual([]);
     expect(getForecastRowNotes(point({ atUnixSeconds: HOUR_13, weatherCode: 71 }))).toEqual([

@@ -243,23 +243,18 @@ describe('hourly forecast parsing', () => {
 
       expect(snapshot.hourly).not.toBeNull();
       expect(snapshot.hourly?.every((point) => point[field] === null)).toBe(true);
-      const otherFields = (
-        [
-          'temperatureCelsius',
-          'apparentTemperatureCelsius',
-          'weatherCode',
-          'precipitationProbabilityPercent',
-          'precipitationMillimetres',
-          'windSpeedKmh',
-          'windGustsKmh',
-          'isDay',
-        ] as Array<keyof HourlyForecast>
-      ).filter((candidate) => candidate !== field);
-      expect(
-        snapshot.hourly?.some((point) =>
-          otherFields.some((candidate) => point[candidate] !== null),
-        ),
-      ).toBe(true);
+      expect(snapshot.hourly?.[1]).toEqual({
+        atUnixSeconds: HOUR_13_WARSAW,
+        temperatureCelsius: 1.5,
+        apparentTemperatureCelsius: -4.5,
+        precipitationProbabilityPercent: 40,
+        precipitationMillimetres: 0.2,
+        windSpeedKmh: 12,
+        windGustsKmh: 24,
+        weatherCode: 71,
+        isDay: true,
+        [field]: null,
+      });
     },
   );
 
@@ -745,7 +740,10 @@ describe('selectUpcomingHourlyForecast', () => {
       point(HOUR_13_WARSAW + 3600),
     ];
 
-    expect(selectUpcomingHourlyForecast(hourly, NOW_MS)).toHaveLength(2);
+    expect(selectUpcomingHourlyForecast(hourly, NOW_MS)).toEqual([
+      point(HOUR_13_WARSAW),
+      point(HOUR_13_WARSAW + 3600),
+    ]);
   });
 
   it('returns an empty list for missing or fully elapsed forecasts', () => {

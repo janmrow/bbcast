@@ -196,6 +196,7 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   // symbols sit in the endpoint group; the endpoint slot stays empty for snow.
   const firstRow = rows.nth(0);
   await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(1);
+  await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toBeVisible();
   await expect(firstRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(0);
   await expect(firstRow.locator('.forecast-note')).toContainText(
     'Słabe opady śniegu (12:00–13:00)',
@@ -203,6 +204,7 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   const secondRow = rows.nth(1);
   await expect(secondRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
   await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(1);
+  await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toBeVisible();
   await expect(page.locator('.forecast-summary .weather-icon--compact')).toHaveCount(6);
 
   // One tap expands two labelled detail groups in place.
@@ -290,12 +292,22 @@ test('desktop uses one centered two-column composition aligned at the top with n
 
   const panelBox = await page.locator('.current-panel').boundingBox();
   const forecastBox = await page.locator('.forecast').boundingBox();
+  const layoutBox = await page.locator('.layout').boundingBox();
   expect(panelBox).not.toBeNull();
   expect(forecastBox).not.toBeNull();
+  expect(layoutBox).not.toBeNull();
   expect(panelBox!.x + panelBox!.width).toBeLessThan(forecastBox!.x);
   expect(Math.abs(panelBox!.y - forecastBox!.y)).toBeLessThanOrEqual(8);
   expect(panelBox!.width).toBeLessThan(forecastBox!.width);
   expect(panelBox!.width + forecastBox!.width).toBeGreaterThan(700);
+  const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(
+    Math.abs(
+      layoutBox!.x - (viewportWidth - (layoutBox!.x + layoutBox!.width)),
+    ),
+  ).toBeLessThanOrEqual(1);
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
 
   const columnHeadTexts = await page
     .locator('.forecast-column-head span')
@@ -673,7 +685,7 @@ test('keeps the recent 0 mm past window distinct from a 70% snow chance for the 
   const shared = page.locator('.condition-block--precip');
   await expect(shared).toContainText('Słabe opady śniegu');
   await expect(shared).toContainText('19:15–19:30');
-  await expect(shared).toContainText(/0\s*mm/);
+  await expect(shared.locator('.condition-amount')).toHaveText(/^Opady:\s*0\s*mm$/);
   await expect(shared).toContainText('przed odczytem');
   await expect(shared).not.toContainText('70%');
   await expect(page.locator('.current-panel')).not.toContainText(
@@ -880,7 +892,7 @@ test('operates a forecast disclosure from the keyboard under its full accessible
     .first()
     .locator('summary');
   await expect(summary).toHaveAccessibleName(
-    /Godzina 12:00–13:00.*Szansa opadów 40%.*O godzinie 13:00.*stopni Celsjusza/s,
+    /Godzina 12:00–13:00.*Szansa opadów 40%.*O godzinie 13:00.*temperatura -2 stopni Celsjusza/s,
   );
   await expect(summary).toBeVisible();
   const details = page.getByRole('listitem').first().locator('details.forecast-row');
