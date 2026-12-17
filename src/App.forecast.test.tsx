@@ -131,8 +131,17 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
     expect(rows[0].querySelector('.forecast-range-compact')).toHaveTextContent('12–13');
     expect(rows[0].querySelector('.forecast-note')).toHaveTextContent(
-      'W trakcie · pełna godzina',
+      'Słabe opady śniegu (12:00–13:00)',
     );
+    expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
+    expect(
+      rows[0].querySelector('.forecast-detail-group:first-child .forecast-detail-ongoing'),
+    ).toHaveTextContent(
+      'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
+    );
+    expect(
+      rows[0].querySelector('.forecast-detail-group:nth-child(2) .forecast-detail-ongoing'),
+    ).toBeNull();
     expect(detailValue(rows[0], 'Temperatura')).toBe('-2 °C');
     expect(detailValue(rows[0], 'Odczuwalna')).toBe('-5,5 °C');
     expect(detailValue(rows[0], 'Wiatr')).toBe('12 km/h');
@@ -632,16 +641,22 @@ describe('forecast integration with the weather snapshot', () => {
     ).not.toBeNull();
     expect(row.querySelector('.forecast-endpoint-icon')).toBeEmptyDOMElement();
     expect(row.querySelector('.forecast-note')).toHaveTextContent(
-      'W trakcie · pełna godzina',
-    );
-    expect(row.querySelector('.forecast-note')).toHaveTextContent(
       'Słabe opady śniegu (19:00–20:00)',
     );
+    expect(row.querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
 
     fireEvent.click(row.querySelector('.forecast-summary') as HTMLElement);
     const groups = row.querySelectorAll('.forecast-detail-group');
     expect(groups).toHaveLength(2);
-    expect(groups[0]).toHaveTextContent('19:00–20:00 · pełna godzina');
+    expect(groups[0]).toHaveTextContent('19:00–20:00');
+    expect(groups[0]).not.toHaveTextContent('pełna godzina');
+    expect(groups[0].querySelector('.forecast-detail-heading')).toHaveTextContent(
+      '19:00–20:00',
+    );
+    expect(groups[0].querySelector('.forecast-detail-ongoing')).toHaveTextContent(
+      'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
+    );
+    expect(groups[1].querySelector('.forecast-detail-ongoing')).toBeNull();
     expect(groups[0]).toHaveTextContent('Słabe opady śniegu');
     expect(detailValue(row, 'Szansa opadów')).toBe('70%');
     expect(detailValue(row, 'Suma opadów')).toBe('Brak danych');

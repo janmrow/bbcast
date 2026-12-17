@@ -169,8 +169,11 @@ for (const viewport of FORECAST_VIEWPORTS) {
     await expect(rows.nth(1).locator('.forecast-note')).toContainText(
       'Słaba marznąca mżawka',
     );
-    await expect(rows.nth(2).locator('.forecast-note')).toContainText(
+    await expect(rows.nth(2).locator('.forecast-endpoint-context')).toContainText(
       'Mgła osadzająca szadź',
+    );
+    await expect(rows.nth(2).locator('.forecast-endpoint-context')).not.toContainText(
+      'o 15:00',
     );
 
     await expect(rows.nth(0).locator('.forecast-temperature')).toHaveText('-12,4°');
@@ -221,6 +224,80 @@ for (const viewport of FORECAST_VIEWPORTS) {
     expect(await overflowingElements(page)).toEqual([]);
   });
 }
+
+test('stacks long wind and precipitation facts on a shared left edge at 320px while normal phone and desktop stay side by side', async ({
+  page,
+}) => {
+  let normal = false;
+  const extremeCurrent = {
+    temperature_2m: -18.4,
+    apparent_temperature: -25.4,
+    weather_code: 48,
+    precipitation: 12.4,
+    wind_speed_10m: 123.4,
+    interval: 900,
+  };
+  const normalCurrent = {
+    temperature_2m: -2.4,
+    apparent_temperature: -5,
+    weather_code: 45,
+    precipitation: 0.2,
+    wind_speed_10m: 12.6,
+    interval: 900,
+  };
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        current: normal ? normalCurrent : extremeCurrent,
+        hourly: hourlyForecast([
+          { at: HOUR_13_WARSAW, temperature: -17.8, code: 71, probability: 80 },
+        ]),
+      }),
+    ),
+  );
+
+  const factGeometry = () =>
+    page.locator('.current-facts .fact').evaluateAll((facts) =>
+      facts.map((fact) => {
+        const rect = fact.getBoundingClientRect();
+        return {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          bottom: Math.round(rect.bottom),
+          right: Math.round(rect.right),
+        };
+      }),
+    );
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/bbcast/');
+  await expect(page.locator('.temperature-value')).toHaveText('-18,4');
+  await expect(measurement(page, 'Wiatr')).toHaveText(/^123,4\s*km\/h$/);
+  await expect(measurement(page, 'Opady')).toHaveText(
+    /^12,4\s*mm,\s*okres 12:15–12:30\s*$/,
+  );
+  const stacked = await factGeometry();
+  expect(stacked).toHaveLength(2);
+  expect(stacked[1]!.top).toBeGreaterThanOrEqual(stacked[0]!.bottom - 1);
+  expect(Math.abs(stacked[0]!.left - stacked[1]!.left)).toBeLessThanOrEqual(1);
+  expect(await overflowingElements(page)).toEqual([]);
+
+  normal = true;
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/bbcast/');
+    await expect(page.locator('.temperature-value')).toHaveText('-2,4');
+    const sideBySide = await factGeometry();
+    expect(sideBySide).toHaveLength(2);
+    expect(Math.abs(sideBySide[0]!.top - sideBySide[1]!.top)).toBeLessThanOrEqual(2);
+    expect(sideBySide[1]!.left).toBeGreaterThan(sideBySide[0]!.right);
+    expect(await overflowingElements(page)).toEqual([]);
+  }
+});
 
 test('reflows at 200% root text at 320px and 960px without losing controls or clipping values', async ({
   page,

@@ -2,23 +2,18 @@ import {
   getWeatherCondition,
   type WeatherIconFamily,
 } from './conditions';
-import { isPrecedingHourPartiallyElapsed, getPrecedingHourRange } from './forecast';
+import { getPrecedingHourRange } from './forecast';
 import {
   formatForecastRangeLabels,
-  formatHourlyDayMarker,
-  formatHourlyTime,
   formatMeasurementValue,
   getHourlyTimeZoneQualifier,
 } from './format';
 import { OUTLOOK_DRY_PROBABILITY_PERCENT, OUTLOOK_GUST_KMH } from './outlook';
 import type { HourlyForecast } from './types';
 
-export const FORECAST_ONGOING_LABEL = 'W trakcie · pełna godzina';
 export const FORECAST_MISSING_CONDITION_LABEL = 'Brak opisu pogody';
 
 export type ForecastRowNoteKind =
-  | 'ongoing'
-  | 'day'
   | 'qualifier'
   | 'condition'
   | 'missing-condition'
@@ -31,7 +26,6 @@ export interface ForecastRowNote {
 }
 
 const NOTEWORTHY_CONDITION_FAMILIES: ReadonlySet<WeatherIconFamily> = new Set([
-  'fog',
   'drizzle',
   'freezing',
   'rain',
@@ -41,24 +35,13 @@ const NOTEWORTHY_CONDITION_FAMILIES: ReadonlySet<WeatherIconFamily> = new Set([
 
 /**
  * Concise second-line context for a collapsed upcoming-hour row. Routine
- * clear/cloud conditions stay quiet; unusual weather, significant gusts,
- * tomorrow, local-time ambiguity and the complete-hour qualifier remain
- * visible even when the outlook highlights another hour.
+ * clear, cloud and fog conditions stay quiet; notable precipitation,
+ * missing weather, significant gusts, contradictory amounts and local-time
+ * ambiguity remain visible even when the outlook highlights another hour.
+ * Day markers and fog labels are grouped with the endpoint in the row itself.
  */
-export function getForecastRowNotes(
-  point: HourlyForecast,
-  nowMs: number,
-): ForecastRowNote[] {
+export function getForecastRowNotes(point: HourlyForecast): ForecastRowNote[] {
   const notes: ForecastRowNote[] = [];
-
-  if (isPrecedingHourPartiallyElapsed(point.atUnixSeconds, nowMs)) {
-    notes.push({ kind: 'ongoing', text: FORECAST_ONGOING_LABEL });
-  }
-
-  const dayMarker = formatHourlyDayMarker(point.atUnixSeconds, nowMs);
-  if (dayMarker !== null) {
-    notes.push({ kind: 'day', text: dayMarker });
-  }
 
   const qualifier = getHourlyTimeZoneQualifier(point.atUnixSeconds);
   if (qualifier !== null) {
@@ -72,22 +55,15 @@ export function getForecastRowNotes(
       text: FORECAST_MISSING_CONDITION_LABEL,
     });
   } else if (NOTEWORTHY_CONDITION_FAMILIES.has(condition.family)) {
-    if (condition.family === 'fog') {
-      notes.push({
-        kind: 'condition',
-        text: `${condition.label} o ${formatHourlyTime(point.atUnixSeconds)}`,
-      });
-    } else {
-      const precedingRange = getPrecedingHourRange(point.atUnixSeconds);
-      const range = formatForecastRangeLabels(
-        precedingRange.startUnixSeconds,
-        precedingRange.endUnixSeconds,
-      );
-      notes.push({
-        kind: 'condition',
-        text: `${condition.label} (${range.full})`,
-      });
-    }
+    const precedingRange = getPrecedingHourRange(point.atUnixSeconds);
+    const range = formatForecastRangeLabels(
+      precedingRange.startUnixSeconds,
+      precedingRange.endUnixSeconds,
+    );
+    notes.push({
+      kind: 'condition',
+      text: `${condition.label} (${range.full})`,
+    });
   }
 
   const probability = point.precipitationProbabilityPercent;

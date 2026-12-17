@@ -161,7 +161,8 @@ describe('HourlyForecast', () => {
     expect(firstSummary).toHaveTextContent('Szansa opadów 40%');
     expect(firstSummary).toHaveTextContent('O godzinie 13:00');
     expect(firstSummary).toHaveTextContent('-2 stopni Celsjusza');
-    expect(firstSummary).toHaveTextContent('W trakcie · pełna godzina');
+    expect(firstSummary).not.toHaveTextContent('W trakcie');
+    expect(firstSummary).not.toHaveTextContent('pełna godzina');
     expect(first).not.toHaveAttribute('open');
     expect(first.querySelector('.forecast-note')).toHaveTextContent(
       'Słabe opady śniegu',
@@ -170,8 +171,19 @@ describe('HourlyForecast', () => {
     // Preceding-hour details stay in one group; instant details in the other.
     expect(detailsOf(first).open).toBe(false);
     expect(first.querySelector('.forecast-detail-heading')).toHaveTextContent(
-      '12:00–13:00 · pełna godzina',
+      '12:00–13:00',
     );
+    expect(first.querySelector('.forecast-detail-heading')).not.toHaveTextContent(
+      'pełna godzina',
+    );
+    expect(
+      first.querySelector('.forecast-detail-group:first-child .forecast-detail-ongoing'),
+    ).toHaveTextContent(
+      'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
+    );
+    expect(
+      first.querySelector('.forecast-detail-group:last-child .forecast-detail-ongoing'),
+    ).toBeNull();
     expect(
       first.querySelector(
         '.forecast-detail-group:first-child .forecast-detail-heading',
@@ -216,6 +228,7 @@ describe('HourlyForecast', () => {
     expect(rows[1].querySelector('.forecast-note')).not.toHaveTextContent(
       'W trakcie',
     );
+    expect(rows[1].querySelector('.forecast-detail-ongoing')).toBeNull();
 
     // Cloud and clear conditions stay in the instant group with their icon at
     // the endpoint; the interval group carries only interval facts.
@@ -314,21 +327,25 @@ describe('HourlyForecast', () => {
     );
   });
 
-  it('keeps the first upcoming point range explicit when its preceding hour is partly elapsed', () => {
+  it('keeps the first upcoming point range explicit without an ongoing note and explains interval scope only in its open details', () => {
     renderForecast([point(HOUR_13_WARSAW), point(HOUR_14_WARSAW)]);
 
     const rows = forecastRows();
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
-    expect(rows[0].querySelector('.forecast-note')).toHaveTextContent(
-      'W trakcie · pełna godzina',
+    expect(summaryOf(rows[0])).not.toHaveTextContent('W trakcie');
+    expect(summaryOf(rows[0])).not.toHaveTextContent('pełna godzina');
+    expect(rows[0].querySelector('.forecast-note')).toBeNull();
+    expect(rows[0].querySelector('.forecast-detail-ongoing')).toHaveTextContent(
+      'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
     );
-    expect(rows[0].querySelector('.forecast-note')).not.toHaveAttribute(
+    expect(rows[0].querySelector('.forecast-detail-ongoing')).not.toHaveAttribute(
       'aria-hidden',
     );
-    expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent(
-      'Podane wartości dotyczą całej godziny',
-    );
     expect(rows[1].querySelector('.forecast-note')).toBeNull();
+    expect(rows[1].querySelector('.forecast-detail-ongoing')).toBeNull();
+    expect(document.querySelector('.forecast-detail-heading')).not.toHaveTextContent(
+      'pełna godzina',
+    );
   });
 
   it('shows a leading coverage warning before any outlook and clears it at the coverage start', () => {
@@ -533,16 +550,20 @@ describe('HourlyForecast', () => {
     expect(detailValue(rows[1], 'Porywy do')).toBe('Brak danych');
   });
 
-  it('associates the forecast list with an accessible description of both scopes', () => {
+  it('associates the forecast list with a concise accessible description of both scopes', () => {
     renderForecast([point(HOUR_13_WARSAW)]);
 
     const scopes = document.querySelector('#forecast-scopes');
     expect(scopes).toHaveTextContent(
-      'Wartości o godzinie podanej po „O” dotyczą tej chwili.',
+      'Każdy wiersz podaje przedział, szansę opadów i temperaturę.',
     );
     expect(scopes).toHaveTextContent(
-      'Szansa opadów, suma opadów, porywy i opis opadów w drugiej linii dotyczą pełnej podanej godziny, także gdy już się rozpoczęła; opis mgły dotyczy wskazanej chwili.',
+      'Wartości przy „O” — temperatura, wiatr i opis mgły — dotyczą wskazanej godziny.',
     );
+    expect(scopes).toHaveTextContent(
+      'Szansa opadów, ich suma, porywy i opis opadów dotyczą całego podanego przedziału, także gdy już się rozpoczął.',
+    );
+    expect(scopes).not.toHaveTextContent(/po lewej|po prawej|drugiej linii/);
     expect(screen.getByRole('list')).toHaveAttribute('aria-describedby', 'forecast-scopes');
   });
 
@@ -590,7 +611,7 @@ describe('HourlyForecast', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
-  it('marks every next-day row as Jutro without hiding the full accessible range', () => {
+  it('marks every next-day row as Jutro with its endpoint without hiding the full accessible range', () => {
     const nowMs = Date.UTC(2026, 0, 15, 21, 35);
     const latePoint = Date.UTC(2026, 0, 15, 22, 0) / 1000;
     const midnightPoint = Date.UTC(2026, 0, 15, 23, 0) / 1000;
@@ -603,24 +624,51 @@ describe('HourlyForecast', () => {
 
     const rows = forecastRows();
     expect(rowTime(rows[0])).toBe('23:00');
-    expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent('Jutro');
-    expect(rows[0].querySelector('.forecast-note')).toHaveTextContent(
-      'W trakcie · pełna godzina',
-    );
+    expect(rows[0].querySelector('.forecast-note')).toBeNull();
+    expect(rows[0].querySelector('.forecast-endpoint-context')).toBeNull();
     expect(rowRange(rows[0])).toHaveTextContent('22:00–23:00');
 
     expect(rowTime(rows[1])).toBe('00:00');
-    expect(rows[1].querySelector('.forecast-note')).toHaveTextContent('Jutro');
+    expect(rows[1].querySelector('.forecast-endpoint-context')).toHaveTextContent(
+      'Jutro',
+    );
+    expect(rows[1].querySelector('.forecast-endpoint-context')).not.toHaveTextContent(
+      '23:00',
+    );
     expect(rowRange(rows[1])).toHaveTextContent('23:00–00:00');
     expect(rows[1].querySelector('.forecast-range-compact')).toHaveTextContent(
       '23–00',
     );
 
     expect(rowTime(rows[2])).toBe('01:00');
-    expect(rows[2].querySelector('.forecast-note')).toHaveTextContent('Jutro');
+    expect(rows[2].querySelector('.forecast-endpoint-context')).toHaveTextContent(
+      'Jutro',
+    );
     expect(rows[2].querySelector('.forecast-range-compact')).toHaveTextContent(
       '00–01',
     );
+  });
+
+  it('groups fog with its endpoint and states the endpoint time once', () => {
+    const nowMs = Date.UTC(2026, 0, 15, 22, 30); // 23:30 Warsaw
+    const midnightPoint = Math.floor(Date.UTC(2026, 0, 15, 23, 0) / 1000);
+
+    renderForecast(
+      [point(midnightPoint, { weatherCode: 48, temperatureCelsius: -2 })],
+      { nowMs },
+    );
+
+    const row = forecastRows()[0];
+    const context = row.querySelector('.forecast-endpoint-context');
+    expect(row.querySelector('.forecast-range-compact')).toHaveTextContent('23–00');
+    expect(row.querySelector('.forecast-at')).toHaveTextContent('o 00:00');
+    expect(context).toHaveTextContent(/Jutro.*Mgła osadzająca szadź/);
+    expect(context).not.toHaveTextContent('00:00');
+    expect(row.querySelector('.forecast-note')).toBeNull();
+    expect(summaryOf(row)).toHaveAccessibleName(
+      /Godzina 23:00–00:00.*Szansa opadów 20%.*O godzinie 00:00.*Jutro,\s*Mgła osadzająca szadź/s,
+    );
+    expect(row.querySelector('.forecast-endpoint-icon .weather-icon--compact')).not.toBeNull();
   });
 
   it('keeps repeated autumn local hours and their interval windows distinct across DST', () => {
@@ -693,8 +741,8 @@ describe('HourlyForecast', () => {
     expect(rowRange(rows[0])).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
-    expect(rows[0].querySelector('.forecast-note')).toHaveTextContent(
-      'W trakcie · pełna godzina',
+    expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent(
+      'W trakcie',
     );
     expect(rowRange(rows[1])).toHaveTextContent('02:00 (czas zimowy)–03:00');
   });
@@ -875,6 +923,31 @@ describe('HourlyForecast', () => {
     );
     expect(otherButton).toHaveFocus();
     expect(forecastRows()).toHaveLength(1);
+  });
+
+  it('does not recover focus when the user deliberately leaves a summary before its row expires', async () => {
+    const { rerender } = renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_14_WARSAW),
+    ]);
+
+    let rows = forecastRows();
+    summaryOf(rows[0]).focus();
+    expect(summaryOf(rows[0])).toHaveFocus();
+    summaryOf(rows[0]).blur();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+
+    rerender(
+      <HourlyForecast
+        hourly={[point(HOUR_14_WARSAW)]}
+        nowMs={HOUR_13_WARSAW * 1000}
+      />,
+    );
+    rows = forecastRows();
+    expect(rows).toHaveLength(1);
+    expect(summaryOf(rows[0])).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('moves focus to the previous surviving row when the focused last row disappears, then to the heading when none remain', () => {

@@ -111,6 +111,7 @@ interface ForecastRowProps {
   open: boolean;
   onToggle: (endpoint: number, open: boolean) => void;
   onSummaryFocus: (endpoint: number) => void;
+  onSummaryBlur: (endpoint: number, element: HTMLElement) => void;
   registerSummary: (endpoint: number, element: HTMLElement | null) => void;
 }
 
@@ -120,6 +121,7 @@ function ForecastRow({
   open,
   onToggle,
   onSummaryFocus,
+  onSummaryBlur,
   registerSummary,
 }: ForecastRowProps) {
   const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(
@@ -137,10 +139,16 @@ function ForecastRow({
   const instantCondition =
     condition !== null && !conditionPrecedingHour ? condition : null;
   const ongoing = isPrecedingHourPartiallyElapsed(point.atUnixSeconds, nowMs);
-  const notes = getForecastRowNotes(point, nowMs);
+  const notes = getForecastRowNotes(point);
   const conditionInNotes = notes.some(
     (note) => note.kind === 'condition' || note.kind === 'missing-condition',
   );
+  const instantFogLabel =
+    instantCondition !== null && instantCondition.family === 'fog'
+      ? instantCondition.label
+      : null;
+  const hasEndpointContext = dayMarker !== null || instantFogLabel !== null;
+  const instantConditionVisible = conditionInNotes || instantFogLabel !== null;
 
   const probabilityValue =
     point.precipitationProbabilityPercent === null
@@ -156,7 +164,7 @@ function ForecastRow({
       ? 'Brak danych'
       : `${formatMeasurementValue(point.temperatureCelsius)} stopni Celsjusza`;
   const hiddenInstantCondition =
-    instantCondition !== null && !conditionInNotes
+    instantCondition !== null && !instantConditionVisible
       ? `, ${instantCondition.label}`
       : '';
 
@@ -171,6 +179,7 @@ function ForecastRow({
           className="forecast-summary"
           ref={(element) => registerSummary(point.atUnixSeconds, element)}
           onFocus={() => onSummaryFocus(point.atUnixSeconds)}
+          onBlur={(event) => onSummaryBlur(point.atUnixSeconds, event.currentTarget)}
           onClick={(event) => {
             event.preventDefault();
             onToggle(point.atUnixSeconds, !open);
@@ -230,6 +239,18 @@ function ForecastRow({
               , temperatura {temperatureAccessible}
               {hiddenInstantCondition}
             </span>
+            {hasEndpointContext ? (
+              <span className="forecast-endpoint-context">
+                {dayMarker !== null ? <span>{dayMarker}</span> : null}
+                {dayMarker !== null && instantFogLabel !== null ? (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="visually-hidden">, </span>
+                  </>
+                ) : null}
+                {instantFogLabel !== null ? <span>{instantFogLabel}</span> : null}
+              </span>
+            ) : null}
           </span>
 
           <span className="forecast-chevron" aria-hidden="true">
@@ -275,10 +296,13 @@ function ForecastRow({
                 startUnixSeconds={startUnixSeconds}
                 endUnixSeconds={endUnixSeconds}
               />
-              {ongoing ? (
-                <span className="forecast-detail-ongoing"> · pełna godzina</span>
-              ) : null}
             </p>
+            {ongoing ? (
+              <p className="forecast-detail-ongoing">
+                Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu,
+                który już minął.
+              </p>
+            ) : null}
 
             {conditionPrecedingHour ? (
               condition === null ? (
@@ -454,6 +478,24 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
     focusedEndpointRef.current = endpoint;
   }, []);
 
+  const handleSummaryBlur = useCallback(
+    (endpoint: number, element: HTMLElement) => {
+      // Chromium also fires blur/focusout while a focused element is being
+      // removed. A user-initiated leave happens while the summary stays
+      // connected; removal detaches it before this microtask and lets the
+      // layout effect below recover focus.
+      queueMicrotask(() => {
+        if (
+          element.isConnected &&
+          focusedEndpointRef.current === endpoint
+        ) {
+          focusedEndpointRef.current = null;
+        }
+      });
+    },
+    [],
+  );
+
   useLayoutEffect(() => {
     const focusedEndpoint = focusedEndpointRef.current;
     if (focusedEndpoint === null) {
@@ -519,11 +561,10 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
           </div>
 
           <p className="visually-hidden" id="forecast-scopes">
-            Każdy wiersz pokazuje zakres i szansę opadów po lewej oraz temperaturę o
-            wskazanej godzinie po prawej. Rozwiń wiersz, aby zobaczyć szczegóły. Wartości
-            o godzinie podanej po „O” dotyczą tej chwili. Szansa opadów, suma opadów,
-            porywy i opis opadów w drugiej linii dotyczą pełnej podanej godziny, także
-            gdy już się rozpoczęła; opis mgły dotyczy wskazanej chwili.
+            Każdy wiersz podaje przedział, szansę opadów i temperaturę. Rozwiń wiersz,
+            żeby zobaczyć szczegóły. Wartości przy „O” — temperatura, wiatr i opis mgły —
+            dotyczą wskazanej godziny. Szansa opadów, ich suma, porywy i opis opadów
+            dotyczą całego podanego przedziału, także gdy już się rozpoczął.
           </p>
 
           <ol
@@ -555,6 +596,7 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
                   open={openEndpoints.has(point.atUnixSeconds)}
                   onToggle={handleToggle}
                   onSummaryFocus={handleSummaryFocus}
+                  onSummaryBlur={handleSummaryBlur}
                   registerSummary={registerSummary}
                 />
               );

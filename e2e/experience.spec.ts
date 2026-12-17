@@ -110,11 +110,11 @@ test('fixture A: current facts, shared precipitation window, outlook and forecas
     await expect(rows).toHaveCount(6);
     await expect(rows.nth(0).locator('.forecast-at')).toHaveText('o 13:00');
     await expect(rows.nth(0).locator('.forecast-range-compact')).toHaveText('12–13');
-    await expect(rows.nth(0).locator('.forecast-note')).toContainText(
+    await expect(rows.nth(0).locator('.forecast-note')).not.toContainText(
       'W trakcie · pełna godzina',
     );
     await expect(rows.nth(0).locator('.forecast-note')).toContainText(
-      'Słaby deszcz',
+      'Słaby deszcz (12:00–13:00)',
     );
     await expect(rows.nth(1).locator('.forecast-note')).toContainText(
       'Porywy do 55 km/h',
@@ -301,9 +301,8 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
   await expect(rows.nth(0).locator('.forecast-range-compact')).toHaveText('13–14');
 
   await page.clock.fastForward(60 * 1000);
-  await expect(rows.nth(0).locator('.forecast-note')).toContainText(
-    'W trakcie · pełna godzina',
-  );
+  await expect(rows.nth(0).locator('.forecast-note')).toHaveCount(0);
+  await expect(rows.nth(0).locator('summary')).not.toContainText('W trakcie');
   expect(mock.requests()).toBe(1);
 });
 
@@ -331,10 +330,12 @@ test('fixture C: an isolated missing probability keeps valid gusts and shows mis
   await expect(rows.nth(0).locator('.forecast-probability-value')).toHaveText(
     'Brak danych',
   );
-  await expect(rows.nth(0).locator('.forecast-note')).toContainText(
-    'W trakcie · pełna godzina',
-  );
+  await expect(rows.nth(0).locator('.forecast-note')).toHaveCount(0);
+  await expect(rows.nth(0).locator('summary')).not.toContainText('W trakcie');
   await rows.nth(0).locator('summary').click();
+  await expect(rows.nth(0).locator('.forecast-detail-ongoing')).toContainText(
+    'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
+  );
   const facts = rows.nth(0).locator('.forecast-detail-fact');
   await expect(facts.filter({ hasText: 'Szansa opadów' }).locator('dd')).toHaveText(
     'Brak danych',

@@ -240,16 +240,19 @@ test('keeps the appearance action and forecast rows readable within coarse-point
   await expect(forecastRows).toHaveCount(3);
   await expect(forecastRows.nth(0).locator('.forecast-temperature')).toHaveText('-12,4°');
   await expect(forecastRows.nth(0).locator('.forecast-note')).toContainText(
-    'Słaba marznąca mżawka',
+    'Słaba marznąca mżawka (12:00–13:00)',
   );
-  await expect(forecastRows.nth(0).locator('.forecast-note')).toContainText(
+  await expect(forecastRows.nth(0).locator('.forecast-note')).not.toContainText(
     'W trakcie · pełna godzina',
   );
   await expect(forecastRows.nth(1).locator('.forecast-temperature')).toHaveText(
     'Brak danych',
   );
-  await expect(forecastRows.nth(1).locator('.forecast-note')).toContainText(
+  await expect(forecastRows.nth(1).locator('.forecast-endpoint-context')).toContainText(
     'Mgła osadzająca szadź',
+  );
+  await expect(forecastRows.nth(1).locator('.forecast-endpoint-context')).not.toContainText(
+    'o 14:00',
   );
   await expect(forecastRows.nth(2).locator('.forecast-probability-value')).toHaveText('100%');
   await expect(forecastRows.nth(2).locator('.forecast-temperature')).toHaveText('-0,5°');
