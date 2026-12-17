@@ -47,9 +47,7 @@ function RangeTimes({
       {start.qualifier !== null ? (
         <span className="forecast-zone"> ({start.qualifier})</span>
       ) : null}
-      <span className="forecast-range-separator" aria-hidden="true">
-        –
-      </span>
+      <span className="forecast-range-separator">–</span>
       <time dateTime={toIsoTimestamp(endUnixSeconds)}>{end.time}</time>
       {end.qualifier !== null ? (
         <span className="forecast-zone"> ({end.qualifier})</span>
@@ -256,10 +254,13 @@ function ForecastRow({
                   key={`${note.kind}-${index}`}
                 >
                   {index > 0 ? (
-                    <span className="forecast-note-separator" aria-hidden="true">
-                      {' '}
-                      ·{' '}
-                    </span>
+                    <>
+                      <span className="forecast-note-separator" aria-hidden="true">
+                        {' '}
+                        ·{' '}
+                      </span>
+                      <span className="visually-hidden">, </span>
+                    </>
                   ) : null}
                   {note.text}
                 </span>
@@ -337,6 +338,7 @@ function ForecastRow({
                 <>
                   <span>{dayMarker}</span>
                   <span aria-hidden="true"> · </span>
+                  <span className="visually-hidden">, </span>
                 </>
               ) : null}
               <span>O </span>

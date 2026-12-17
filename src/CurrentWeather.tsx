@@ -223,6 +223,7 @@ export function CurrentWeather({
                   <p className="condition-precip">
                     <span className="condition-period">{precipitationPeriod}</span>
                     <span aria-hidden="true"> · </span>
+                    <span className="visually-hidden">, </span>
                     <span className="condition-amount">
                       <span className="visually-hidden">Opady: </span>
                       <PrecipitationAmount
