@@ -41,6 +41,10 @@ const DELEGATES = [
 
 const SPECIALISTS = ['challenger', 'mutator'];
 
+// grep is intentionally absent: OpenCode matches grep permissions against the
+// requested regex rather than the search path, so it would bypass .env read denies.
+const SPECIALIST_ALLOWED_ACTIONS = ['read', 'glob', 'shell'];
+
 const SAFE_INSPECTION_COMMANDS = new Set([
   'pwd',
   'ls *',
@@ -104,15 +108,16 @@ function validateHarnessConfig(config: HarnessConfig): void {
     }
   }
 
+  const globalSubagentRules = Array.isArray(config.permissions)
+    ? config.permissions.filter(
+        (rule) => isRule(rule) && rule.action === 'subagent',
+      )
+    : [];
+  const lastGlobalSubagentRule = globalSubagentRules.at(-1);
   if (
-    !Array.isArray(config.permissions) ||
-    !config.permissions.some(
-      (rule) =>
-        isRule(rule) &&
-        rule.action === 'subagent' &&
-        rule.resource === '*' &&
-        rule.effect === 'deny',
-    )
+    !lastGlobalSubagentRule ||
+    lastGlobalSubagentRule.resource !== '*' ||
+    lastGlobalSubagentRule.effect !== 'deny'
   ) {
     throw new Error('Global delegation must remain denied by default.');
   }
@@ -126,8 +131,9 @@ function validateHarnessConfig(config: HarnessConfig): void {
       throw new Error(`${id} must define structured permission rules.`);
     }
 
-    const delegateAllows = permissions
-      .filter((rule) => rule.action === 'subagent' && rule.effect === 'allow')
+    const delegateRules = permissions.filter((rule) => rule.action === 'subagent');
+    const delegateAllows = delegateRules
+      .filter((rule) => rule.effect === 'allow')
       .map((rule) => rule.resource);
 
     if (id === 'developer') {
@@ -138,8 +144,10 @@ function validateHarnessConfig(config: HarnessConfig): void {
       ) {
         throw new Error('Developer must delegate only to the named harness roles.');
       }
-    } else if (delegateAllows.length > 0) {
-      throw new Error(`Only developer may delegate; ${id} has a subagent allow rule.`);
+    } else if (delegateRules.some((rule) => rule.effect !== 'deny')) {
+      throw new Error(
+        `Only developer may delegate; ${id} has a non-deny subagent rule.`,
+      );
     }
   }
 
@@ -162,7 +170,7 @@ function validateHarnessConfig(config: HarnessConfig): void {
       if (rule.effect !== 'allow') {
         continue;
       }
-      if (!['read', 'glob', 'grep', 'shell'].includes(rule.action)) {
+      if (!SPECIALIST_ALLOWED_ACTIONS.includes(rule.action)) {
         throw new Error(`${id} has an unexpected allow action: ${rule.action}.`);
       }
       if (rule.action === 'shell') {
@@ -243,6 +251,16 @@ describe('harness configuration invariants', () => {
     expect(() => validateHarnessConfig(withBuild)).toThrow(
       /unexpected shell command: npm run build/,
     );
+
+    const withGrep = validConfig();
+    specialist(withGrep, 'challenger').permissions?.push({
+      action: 'grep',
+      resource: '*',
+      effect: 'allow',
+    });
+    expect(() => validateHarnessConfig(withGrep)).toThrow(
+      /unexpected allow action: grep/,
+    );
   });
 
   it('rejects delegation outside the developer or a wildcard delegate', () => {
@@ -264,6 +282,26 @@ describe('harness configuration invariants', () => {
     });
     expect(() => validateHarnessConfig(developerWildcard)).toThrow(
       /Developer must delegate only to the named harness roles/,
+    );
+
+    const askDelegation = validConfig();
+    specialist(askDelegation, 'tester').permissions?.push({
+      action: 'subagent',
+      resource: 'challenger',
+      effect: 'ask',
+    });
+    expect(() => validateHarnessConfig(askDelegation)).toThrow(
+      /Only developer may delegate/,
+    );
+
+    const lateGlobalAllow = validConfig();
+    lateGlobalAllow.permissions?.push({
+      action: 'subagent',
+      resource: '*',
+      effect: 'allow',
+    });
+    expect(() => validateHarnessConfig(lateGlobalAllow)).toThrow(
+      /Global delegation must remain denied by default/,
     );
   });
 
