@@ -64,6 +64,7 @@ Fetching directly from the browser is the smallest viable design: no backend, se
 
 - **Vitest** runs pure weather-domain tests in Node and React/DOM integration tests in jsdom. It covers the complete WMO mapping, request/response validation and isolated field degradation, time formatting and Warsaw DST/midnight cases, strictly upcoming-point selection, leading coverage starts, the deterministic outlook rules, refresh/freshness/feedback lifecycle and appearance preference, plus the current-reading grouping and interval/instant forecast associations.
 - **Playwright** runs the production build at `/bbcast/` and intercepts only the weather API. The desktop project covers current reading, interval-first forecast groups, aligned comparisons, coverage warnings clearing at exact clock boundaries, missing values, refresh/failure/retry behaviour, focus and scroll stability, themes, the focused fixture scenarios and enlarged-text reflow. A focused mobile project adds coarse-pointer touch, a non-Warsaw browser timezone and narrow-viewport checks. Shared deterministic fixtures and support helpers live under [src/test/](src/test) and [e2e/support/](e2e/support).
+- **Harness guard** `src/harnessConfig.test.ts` runs in the same Vitest suite and parses `opencode.jsonc` with the installed TypeScript JSONC API to catch structural permission and delegation regressions. It is a cheap change detector, not proof of runtime enforcement; fresh OpenCode sessions validate actual behavior.
 
 Automated tests check that BBcast represents the source contract and state transitions correctly; they cannot establish the accuracy of the meteorological model or replace live browser verification on every platform. Browser tests use Chromium only.
 
@@ -97,9 +98,11 @@ BBcast is also a small exploration of high-quality software engineering with AI 
 | Principal | Optional read-only architectural advisor: challenges unnecessary complexity, failure modes and simpler alternatives before significant decisions. |
 | Designer | Optional read-only visual/UX advisor: inspects rendered evidence, recommends coherent hierarchy, copy and responsive/accessibility improvements, and reviews implemented views. |
 | Tester | Independent quality engineer: derives risks and expected behaviour from requirements, writes and runs focused tests in permitted paths, and reports evidence and defects. |
+| Challenger | Optional read-only exploratory tester: probes one uncertain contract question with the smallest realistic counterexample and reports evidence or missing evidence. |
+| Mutator | Optional read-only mutation-experiment advisor: proposes one realistic fault and checks the evidence; Developer runs the experiment in a disposable copy and Tester independently confirms material results. |
 | Reviewer | Independent read-only technical reviewer: examines the complete change, including tests, CI and docs, challenges assumptions and reports blocking findings separately from suggestions. |
 
-The human sets milestones, authorizes publication and makes merge decisions. Deterministic fixtures, controlled clocks, risk-based tests, test-effectiveness checks and separate independent verification make results traceable to a specific commit. Detailed role permissions, limits and the optional pinned Hallmark design skill are in [AGENTS.md](AGENTS.md) and [docs/agent-harness.md](docs/agent-harness.md).
+The human sets milestones, authorizes publication and makes merge decisions. Deterministic fixtures, controlled clocks, risk-based tests, focused exploratory challenges, targeted mutation evidence and separate independent verification make results traceable to a specific commit. Routine changes stay on the developer–tester–reviewer path; specialists are optional and used only when an uncertainty justifies them. Detailed role triggers, permissions, limits, delegation examples and the optional pinned Hallmark design skill are in [AGENTS.md](AGENTS.md) and [docs/agent-harness.md](docs/agent-harness.md).
 
 ## CI and deployment
 
@@ -125,6 +128,7 @@ For the first deployment, set **Settings → Pages → Build and deployment → 
 | [src/test/](src/test) | Shared deterministic fixtures, HTTP and appearance helpers for Vitest. |
 | [e2e/](e2e) | Playwright production-build scenarios and shared support helpers under [e2e/support/](e2e/support). |
 | [docs/weather-contract.md](docs/weather-contract.md) | Detailed data validation, time-scope, coverage, outlook and refresh reference. |
+| [src/harnessConfig.test.ts](src/harnessConfig.test.ts) | Structural guard for agent configuration invariants. |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Quality checks and GitHub Pages deployment. |
 | [scripts/smoke-check.mjs](scripts/smoke-check.mjs) | Bounded post-deployment static-asset check. |
 | [opencode.jsonc](opencode.jsonc) | Agent roles, models and permissions. |
