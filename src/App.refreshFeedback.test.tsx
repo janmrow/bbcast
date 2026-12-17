@@ -2,12 +2,15 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createResponse, stubFetch } from './test/http';
-import { REFRESH_FEEDBACK_DURATION_MS } from './weather/useWeather';
 import {
   FIXED_NOW_MS as NOW_MS,
   OBSERVED_UNIX_SECONDS,
   weatherPayload,
 } from './test/weatherFixtures';
+
+// Independent product contract: temporary confirmation feedback clears after
+// about four seconds.
+const FEEDBACK_LIFETIME_MS = 4_000;
 
 const HOUR_12_WARSAW = Math.floor(Date.UTC(2026, 0, 15, 11, 0) / 1000);
 const HOUR_13_WARSAW = HOUR_12_WARSAW + 3600;
@@ -40,12 +43,22 @@ function hourly(probability: number, temperature = 2.8) {
   ]);
 }
 
+function feedbackRegion(): HTMLElement {
+  const region = document.querySelector('.refresh-feedback');
+  if (!(region instanceof HTMLElement)) {
+    throw new Error('Missing refresh feedback region');
+  }
+  return region;
+}
+
 function feedbackText(): string {
-  return document.querySelector('.refresh-feedback')?.textContent ?? '';
+  return feedbackRegion().textContent ?? '';
 }
 
 function liveText(): string {
-  return document.querySelector('.refresh-feedback[aria-live="polite"]')?.textContent ?? '';
+  const region = document.querySelector('.refresh-feedback[aria-live="polite"]');
+  expect(region).not.toBeNull();
+  return region?.textContent ?? '';
 }
 
 beforeEach(() => {
@@ -418,7 +431,7 @@ describe('manual refresh feedback', () => {
     expect(liveText()).toBe('Sprawdzono dane.');
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(REFRESH_FEEDBACK_DURATION_MS - 1);
+      await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS - 1);
     });
     expect(feedbackText()).toBe('Sprawdzono dane.');
 
@@ -429,7 +442,9 @@ describe('manual refresh feedback', () => {
     expect(liveText()).toBe('');
     expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   });
 
   it('clears newer-reading feedback after about four seconds', async () => {
@@ -460,7 +475,12 @@ describe('manual refresh feedback', () => {
     expect(feedbackText()).toBe('Pobrano nowszy odczyt.');
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(REFRESH_FEEDBACK_DURATION_MS);
+      await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS - 1);
+    });
+    expect(feedbackText()).toBe('Pobrano nowszy odczyt.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
     });
     expect(feedbackText()).toBe('');
     expect(screen.getByText('12:33')).toBeInTheDocument();
@@ -545,21 +565,20 @@ describe('manual refresh feedback', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
 
     unmount();
-    expect(() => {
-      vi.advanceTimersByTime(REFRESH_FEEDBACK_DURATION_MS);
-    }).not.toThrow();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('keeps retained failure and rate-limit information after the success notice lifetime', async () => {
+  it('keeps failure and rate-limit information after the success notice lifetime', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW_MS);
     stubFetch(async (_input, _init, callCount) => {
-      if (callCount === 1) {
+      if (callCount <= 2) {
         return createResponse(weatherPayload({ hourly: hourly(10) }));
       }
-      if (callCount === 2) {
+      if (callCount === 3) {
         throw new TypeError('Failed to fetch');
       }
       return createResponse(null, { status: 429, headers: { 'retry-after': '300' } });
@@ -570,16 +589,16 @@ describe('manual refresh feedback', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
+    // Establish the precondition: a success notice is shown and its lifetime
+    // actually elapses before failure and rate-limit states are checked.
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
-
+    expect(feedbackText()).toBe('Sprawdzono dane.');
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS);
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
     expect(feedbackText()).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -587,6 +606,22 @@ describe('manual refresh feedback', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Widzisz ostatnie dostępne dane.');
+    expect(feedbackText()).toBe('');
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -594,12 +629,14 @@ describe('manual refresh feedback', () => {
     expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS);
     });
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
     expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+    expect(feedbackText()).toBe('');
   });
 });
