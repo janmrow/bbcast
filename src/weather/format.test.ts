@@ -246,6 +246,17 @@ describe('compact current and forecast presentation', () => {
     expect(formatPrecipitationPeriod(justAfterMidnight, 900)).toBe(
       '23:50–00:05 przed odczytem',
     );
+    // A window crossing a DST transition keeps both zone qualifiers, and a
+    // window spanning the repeated autumn hour is not collapsed to one
+    // ambiguous clock range.
+    const springAfter = Date.UTC(2026, 2, 29, 1, 30) / 1000; // 03:30 CEST
+    expect(formatPrecipitationPeriod(springAfter, 3600)).toBe(
+      '01:30 (czas zimowy)–03:30 (czas letni)',
+    );
+    const autumnSecond = Date.UTC(2026, 9, 25, 1, 15) / 1000; // 02:15 CET, second occurrence
+    expect(formatPrecipitationPeriod(autumnSecond, 3600)).toBe(
+      '02:15 (czas letni)–02:15 (czas zimowy)',
+    );
   });
 
   it('abbreviates whole-hour forecast ranges but keeps ambiguous ranges full', () => {

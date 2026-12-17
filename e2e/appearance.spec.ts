@@ -125,6 +125,60 @@ test('applies the stored theme before the application renders', async ({ page })
   expect(probe?.themeColor).toBe(finalThemeColor);
 });
 
+test('applies the dark system theme before the application renders when no explicit choice is stored', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  await page.addInitScript(() => {
+    const probe: ThemeProbe = {
+      theme: null,
+      themeColor: null,
+      renderedElementsAtThemeChange: -1,
+    };
+    window.__bbcastThemeProbe = probe;
+
+    const observer = new MutationObserver(() => {
+      if (probe.theme !== null) {
+        return;
+      }
+      const theme = document.documentElement.dataset.theme;
+      if (theme === undefined) {
+        return;
+      }
+      probe.theme = theme;
+      probe.themeColor =
+        document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null;
+      probe.renderedElementsAtThemeChange =
+        document.getElementById('root')?.childElementCount ?? -1;
+      observer.disconnect();
+    });
+
+    observer.observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  });
+
+  await mockDefaultWeather(page);
+  await page.goto('/bbcast/');
+
+  await expect(page.getByText('2,4')).toBeVisible();
+  await expectRenderedTheme(page, 'dark');
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+
+  const probe = await page.evaluate(() => window.__bbcastThemeProbe);
+  expect(probe?.theme).toBe('dark');
+  expect(probe?.renderedElementsAtThemeChange).toBeLessThanOrEqual(0);
+
+  const finalThemeColor = await page
+    .locator('meta[name="theme-color"]')
+    .getAttribute('content');
+  expect(probe?.themeColor).toBe(finalThemeColor);
+});
+
 test('shows the next action for the effective theme and changes it from the keyboard without another request', async ({
   page,
 }) => {

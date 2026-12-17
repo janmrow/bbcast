@@ -561,4 +561,93 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rowTime(retainedRows[1])).toBe('16:00');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the recent 0 mm current sum distinct from the ongoing 19:00–20:00 70% snow chance at 19:35', async () => {
+    // 19:35 Warsaw. The current reading at 19:30 reports 0 mm over the
+    // preceding 15 minutes with a snow code for that past window; the
+    // forecast point at 20:00 carries a 70% chance and a snow code for the
+    // full ongoing 19:00–20:00 interval and an endpoint temperature.
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 18, 35));
+    const observed1930 = Math.floor(Date.UTC(2026, 0, 15, 18, 30) / 1000);
+    const endpoint2000 = Math.floor(Date.UTC(2026, 0, 15, 19, 0) / 1000);
+    stubFetch(async () =>
+      createResponse(
+        payloadWith(
+          [
+            {
+              at: endpoint2000,
+              temperature: -0.5,
+              code: 71,
+              probability: 70,
+              apparentTemperature: -3,
+              precipitation: null,
+              windSpeed: 9,
+              windGusts: 18,
+            },
+          ],
+          {
+            time: observed1930,
+            interval: 900,
+            weather_code: 71,
+            precipitation: 0,
+            temperature_2m: -1.2,
+          },
+        ),
+      ),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText('-1,2')).toBeInTheDocument();
+    expect(screen.getByText('Stan na')).toBeInTheDocument();
+    expect(document.querySelector('.observed time')).toHaveTextContent('19:30');
+
+    // Current scope: the past window, its snow description and the 0 mm sum
+    // stay together under the reading, with no present-tense snowfall claim
+    // and no forecast probability leaked into the current panel.
+    const shared = document.querySelector('.condition-block--precip');
+    expect(shared).not.toBeNull();
+    expect(shared).toHaveTextContent('Słabe opady śniegu');
+    expect(shared).toHaveTextContent('19:15–19:30');
+    expect(shared).toHaveTextContent(/Opady:\s*0\s*mm/);
+    expect(shared).toHaveTextContent('przed odczytem');
+    expect(shared).not.toHaveTextContent('70%');
+    expect(document.querySelector('.current-panel')).not.toHaveTextContent(
+      /Pada śnieg|Teraz pada|Nie pada/,
+    );
+
+    // Forecast scope: the outlook names the complete ongoing interval, and
+    // the row keeps the snow icon with the interval chance while the
+    // endpoint group carries only the 20:00 temperature.
+    expect(screen.getByText(/W trwającej godzinie 19:00–20:00 · Szansa opadów wynosi 70%\./)).toBeInTheDocument();
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row.querySelector('.forecast-range-compact')).toHaveTextContent('19–20');
+    expect(row.querySelector('.forecast-probability-value')).toHaveTextContent('70%');
+    expect(row.querySelector('.forecast-at')).toHaveTextContent('o 20:00');
+    expect(row.querySelector('.forecast-temperature')).toHaveTextContent('-0,5°');
+    expect(
+      row.querySelector('.forecast-probability-cell .weather-icon--compact'),
+    ).not.toBeNull();
+    expect(row.querySelector('.forecast-endpoint-icon')).toBeEmptyDOMElement();
+    expect(row.querySelector('.forecast-note')).toHaveTextContent(
+      'W trakcie · pełna godzina',
+    );
+    expect(row.querySelector('.forecast-note')).toHaveTextContent(
+      'Słabe opady śniegu',
+    );
+
+    fireEvent.click(row.querySelector('.forecast-summary') as HTMLElement);
+    const groups = row.querySelectorAll('.forecast-detail-group');
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toHaveTextContent('19:00–20:00 · pełna godzina');
+    expect(groups[0]).toHaveTextContent('Słabe opady śniegu');
+    expect(detailValue(row, 'Szansa opadów')).toBe('70%');
+    expect(detailValue(row, 'Suma opadów')).toBe('Brak danych');
+    expect(groups[1]).toHaveTextContent('O 20:00');
+    expect(detailValue(row, 'Temperatura')).toBe('-0,5 °C');
+    expect(groups[1].querySelector('.forecast-detail-condition')).toBeNull();
+    expect(groups[1]).not.toHaveTextContent('Słabe opady śniegu');
+  });
 });

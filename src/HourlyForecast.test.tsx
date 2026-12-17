@@ -876,4 +876,34 @@ describe('HourlyForecast', () => {
     expect(otherButton).toHaveFocus();
     expect(forecastRows()).toHaveLength(1);
   });
+
+  it('moves focus to the previous surviving row when the focused last row disappears, then to the heading when none remain', () => {
+    const { rerender } = renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_14_WARSAW),
+      point(HOUR_15_WARSAW),
+    ]);
+
+    let rows = forecastRows();
+    summaryOf(rows[2]).focus();
+    expect(summaryOf(rows[2])).toHaveFocus();
+
+    rerender(
+      <HourlyForecast
+        hourly={[point(HOUR_13_WARSAW), point(HOUR_14_WARSAW)]}
+        nowMs={NOW_MS}
+      />,
+    );
+    rows = forecastRows();
+    expect(rows).toHaveLength(2);
+    expect(summaryOf(rows[1])).toHaveFocus();
+
+    rerender(
+      <HourlyForecast hourly={[]} nowMs={HOUR_15_WARSAW * 1000} />,
+    );
+    expect(forecastRows()).toHaveLength(0);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Najbliższe godziny' }),
+    ).toHaveFocus();
+  });
 });

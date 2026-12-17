@@ -104,6 +104,24 @@ describe('getForecastRowNotes', () => {
     ).toEqual([]);
   });
 
+  it('keeps thunderstorm and freezing cues visible while clear weather stays quiet', () => {
+    expect(
+      getForecastRowNotes(point({ weatherCode: 95 }), NOW_MS).map((note) => note.text),
+    ).toEqual(['Burza']);
+    expect(
+      getForecastRowNotes(point({ weatherCode: 66 }), NOW_MS).map((note) => note.text),
+    ).toEqual(['Słaby marznący deszcz']);
+    expect(getForecastRowNotes(point({ weatherCode: 0 }), NOW_MS)).toEqual([]);
+    // The amount stays visible at the inclusive low-probability boundary,
+    // where the evidence is contradictory, not only at exactly zero chance.
+    expect(
+      getForecastRowNotes(
+        point({ precipitationProbabilityPercent: 10, precipitationMillimetres: 1.2 }),
+        NOW_MS,
+      ).map((note) => note.text),
+    ).toEqual(['Suma opadów 1,2 mm']);
+  });
+
   it('keeps gusts below the current threshold out of the collapsed note', () => {
     expect(getForecastRowNotes(point({ windGustsKmh: 39.9 }), NOW_MS)).toEqual([]);
     expect(

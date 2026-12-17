@@ -525,3 +525,37 @@ test('keeps zero and missing values distinguishable and keeps a partially useful
     rows.nth(2).locator('.forecast-detail-fact').filter({ hasText: 'Szansa opadów' }).locator('dd'),
   ).toHaveText('Brak danych');
 });
+
+test('operates a forecast disclosure from the keyboard under its full accessible name', async ({
+  page,
+}) => {
+  const mock = await mockWeather(page, (route) =>
+    fulfillWeather(route, weatherPayload({ hourly: hourlyForecast(FORECAST_POINTS) })),
+  );
+
+  await page.goto('/bbcast/');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+
+  // The summary's accessible name carries the full interval, chance and
+  // endpoint temperature with units, not only the compact visible range.
+  const summary = page
+    .locator('details.forecast-row')
+    .first()
+    .locator('summary');
+  await expect(summary).toHaveAccessibleName(
+    /Godzina 12:00–13:00.*Szansa opadów 40%.*O godzinie 13:00.*stopni Celsjusza/s,
+  );
+  await expect(summary).toBeVisible();
+  const details = page.getByRole('listitem').first().locator('details.forecast-row');
+  await expect(details).not.toHaveAttribute('open', '');
+
+  await summary.focus();
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+  await expect(page.getByRole('listitem').first().locator('.forecast-details')).toBeVisible();
+
+  await page.keyboard.press('Space');
+  await expect(details).not.toHaveAttribute('open', '');
+  expect(mock.requests()).toBe(1);
+});
