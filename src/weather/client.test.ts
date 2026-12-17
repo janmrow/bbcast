@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   fetchWeather,
+  getWeatherFailure,
   parseRetryAfter,
   WEATHER_REQUEST_URL,
   WeatherRequestError,
@@ -18,6 +19,7 @@ describe('WEATHER_REQUEST_URL', () => {
 
     expect(url.protocol).toBe('https:');
     expect(url.hostname).toBe('api.open-meteo.com');
+    expect(url.pathname).toBe('/v1/forecast');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       latitude: '49.82',
       longitude: '19.04',
@@ -37,31 +39,36 @@ describe('WEATHER_REQUEST_URL', () => {
 
 describe('fetchWeather', () => {
   it('fetches with a bounded, credential-free request and validates the response', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW_MS);
     const fetchMock = vi.fn<typeof fetch>(async () => createResponse(weatherPayload()));
     const controller = new AbortController();
 
-    const result = await fetchWeather(controller.signal, fetchMock);
+    try {
+      const result = await fetchWeather(controller.signal, fetchMock);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(WEATHER_REQUEST_URL, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'omit',
-    });
-    expect(result).toEqual({
-      current: {
-        temperatureCelsius: 2.4,
-        observedAtUnixSeconds: OBSERVED_SECONDS,
-        apparentTemperatureCelsius: -1.2,
-        precipitationMillimetres: 0.2,
-        reportingIntervalSeconds: 900,
-        windSpeedKmh: 12.6,
-        weatherCode: 61,
-        isDay: true,
-      },
-      hourly: null,
-    });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(WEATHER_REQUEST_URL, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'omit',
+      });
+      expect(result).toEqual({
+        current: {
+          temperatureCelsius: 2.4,
+          observedAtUnixSeconds: OBSERVED_SECONDS,
+          apparentTemperatureCelsius: -1.2,
+          precipitationMillimetres: 0.2,
+          reportingIntervalSeconds: 900,
+          windSpeedKmh: 12.6,
+          weatherCode: 61,
+          isDay: true,
+        },
+        hourly: null,
+      });
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('classifies a network failure', async () => {
@@ -133,6 +140,22 @@ describe('fetchWeather', () => {
 
     await expect(fetchWeather(controller.signal, fetchMock)).rejects.toBe(abortError);
   });
+
+  it('passes an abort through when it happens while reading the response body', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const abortError = new DOMException('Aborted', 'AbortError');
+    const fetchMock = vi.fn<typeof fetch>(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => {
+        throw abortError;
+      },
+    }) as unknown as Response);
+
+    await expect(fetchWeather(controller.signal, fetchMock)).rejects.toBe(abortError);
+  });
 });
 
 describe('WeatherRequestError', () => {
@@ -140,6 +163,21 @@ describe('WeatherRequestError', () => {
     const error = new WeatherRequestError({ kind: 'timeout' });
 
     expect(error.failure).toEqual({ kind: 'timeout' });
+  });
+});
+
+describe('getWeatherFailure', () => {
+  it('preserves the typed failure of a weather request error', () => {
+    const failure = { kind: 'http' as const, status: 429, retryAtMs: NOW_MS + 60_000 };
+
+    expect(getWeatherFailure(new WeatherRequestError(failure))).toEqual(failure);
+  });
+
+  it('classifies an unexpected error as invalid data', () => {
+    expect(getWeatherFailure(new TypeError('Unexpected failure'))).toEqual({
+      kind: 'invalid-data',
+    });
+    expect(getWeatherFailure('not an error')).toEqual({ kind: 'invalid-data' });
   });
 });
 
@@ -170,6 +208,7 @@ describe('parseRetryAfter', () => {
     'soon',
     '-5',
     '1.5',
+    new Date(NOW_MS + 60_000).toISOString(),
     '999999999999999999999',
     String(8_640_000_000_001),
   ])('returns null for an invalid value: %s', (value) => {

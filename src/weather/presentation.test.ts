@@ -78,26 +78,28 @@ describe('getWeatherPresentation', () => {
     });
   });
 
-  it('describes a fresh partial reading', () => {
+  it('describes a fresh partial reading when all supplementaries are unavailable', () => {
     expect(present({ reading: PARTIAL_READING })).toMatchObject({
       statusText: 'Część odczytu jest niedostępna',
       statusTone: 'partial',
     });
   });
 
-  it('describes a fresh reading missing only the precipitation sum as partial', () => {
-    expect(present({ reading: { ...READING, precipitationMillimetres: null } })).toMatchObject({
-      statusText: 'Część odczytu jest niedostępna',
-      statusTone: 'partial',
-    });
-  });
-
-  it('describes a fresh reading missing only the reporting interval as partial', () => {
-    expect(present({ reading: { ...READING, reportingIntervalSeconds: null } })).toMatchObject({
-      statusText: 'Część odczytu jest niedostępna',
-      statusTone: 'partial',
-    });
-  });
+  it.each([
+    ['apparent temperature', 'apparentTemperatureCelsius'],
+    ['precipitation sum', 'precipitationMillimetres'],
+    ['reporting interval', 'reportingIntervalSeconds'],
+    ['wind speed', 'windSpeedKmh'],
+    ['weather code', 'weatherCode'],
+  ] as const)(
+    'describes a fresh reading missing only the %s as partial',
+    (_label, field) => {
+      expect(present({ reading: { ...READING, [field]: null } })).toMatchObject({
+        statusText: 'Część odczytu jest niedostępna',
+        statusTone: 'partial',
+      });
+    },
+  );
 
   it('keeps a reading fresh at exactly 30 minutes and stale immediately after', () => {
     const observedMs = OBSERVED_UNIX_SECONDS * 1000;
@@ -153,21 +155,30 @@ describe('getWeatherPresentation', () => {
   });
 
   it.each([
-    ['partial', PARTIAL_READING, 'partial', 'Część odczytu jest niedostępna'],
+    [
+      'partial',
+      PARTIAL_READING,
+      FIXED_NOW_MS,
+      'partial',
+      'Część odczytu jest niedostępna',
+    ],
     [
       'stale',
       READING,
+      OBSERVED_UNIX_SECONDS * 1000 + THIRTY_MINUTES_MS + 1,
       'stale',
       'Dane sprzed ponad 30 min',
     ],
-  ] as ReadonlyArray<[string, WeatherReading, string, string]>)(
+    [
+      'stale and partial',
+      PARTIAL_READING,
+      OBSERVED_UNIX_SECONDS * 1000 + THIRTY_MINUTES_MS + 1,
+      'stale',
+      'Dane sprzed ponad 30 min',
+    ],
+  ] as ReadonlyArray<[string, WeatherReading, number, string, string]>)(
     'keeps the %s status tone after a failed refresh',
-    (_label, reading, expectedTone, expectedStatus) => {
-      const now =
-        _label === 'stale'
-          ? OBSERVED_UNIX_SECONDS * 1000 + THIRTY_MINUTES_MS + 1
-          : FIXED_NOW_MS;
-
+    (_label, reading, now, expectedTone, expectedStatus) => {
       expect(present({ reading, failure: { kind: 'network' }, now })).toMatchObject({
         statusText: expectedStatus,
         statusTone: expectedTone,
@@ -215,8 +226,16 @@ describe('getWeatherPresentation', () => {
   });
 
   it.each([
-    ['network', { kind: 'network' }, 'Nie udało się połączyć z Open-Meteo.'],
-    ['timeout', { kind: 'timeout' }, 'Pobieranie danych trwało zbyt długo.'],
+    [
+      'network',
+      { kind: 'network' },
+      'Nie udało się połączyć z Open-Meteo. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    ],
+    [
+      'timeout',
+      { kind: 'timeout' },
+      'Pobieranie danych trwało zbyt długo. Spróbuj ponownie.',
+    ],
     [
       'invalid data',
       { kind: 'invalid-data' },
@@ -225,17 +244,17 @@ describe('getWeatherPresentation', () => {
     [
       'rate limit',
       { kind: 'http', status: 429, retryAtMs: null },
-      'Open-Meteo ogranicza liczbę zapytań.',
+      'Open-Meteo ogranicza liczbę zapytań. Spróbuj ponownie później.',
     ],
     [
       'server error',
       { kind: 'http', status: 503, retryAtMs: null },
-      'Serwer Open-Meteo zwrócił błąd HTTP 503.',
+      'Serwer Open-Meteo zwrócił błąd HTTP 503. Spróbuj ponownie później.',
     ],
   ] as ReadonlyArray<[string, WeatherFailure, string]>)(
     'describes a %s failure',
-    (_label, failure, expectedFragment) => {
-      expect(describeWeatherFailure(failure)).toContain(expectedFragment);
+    (_label, failure, expectedMessage) => {
+      expect(describeWeatherFailure(failure)).toBe(expectedMessage);
     },
   );
 });

@@ -168,14 +168,22 @@ describe('required core reading', () => {
 });
 
 describe('location plausibility', () => {
-  it('accepts coordinates at the exact model-grid tolerance boundary', () => {
-    const result = parse({
-      latitude: REFERENCE_LATITUDE + LOCATION_TOLERANCE_DEGREES,
-      longitude: REFERENCE_LONGITUDE - LOCATION_TOLERANCE_DEGREES,
-    });
+  it.each([
+    ['north-east', 1, 1],
+    ['north-west', 1, -1],
+    ['south-east', -1, 1],
+    ['south-west', -1, -1],
+  ] as ReadonlyArray<[string, number, number]>)(
+    'accepts %s coordinates at the exact model-grid tolerance boundary',
+    (_label, latitudeSign, longitudeSign) => {
+      const result = parse({
+        latitude: REFERENCE_LATITUDE + latitudeSign * LOCATION_TOLERANCE_DEGREES,
+        longitude: REFERENCE_LONGITUDE + longitudeSign * LOCATION_TOLERANCE_DEGREES,
+      });
 
-    expect(result.temperatureCelsius).toBe(2.4);
-  });
+      expect(result.temperatureCelsius).toBe(2.4);
+    },
+  );
 
   it.each([
     ['Warsaw', { latitude: 52.2297, longitude: 21.0122 }],
@@ -187,8 +195,10 @@ describe('location plausibility', () => {
     ['infinite longitude', { latitude: 49.82, longitude: Number.POSITIVE_INFINITY }],
     ['latitude out of geographic range', { latitude: 91, longitude: 19.04 }],
     ['longitude out of geographic range', { latitude: 49.82, longitude: 181 }],
-    ['latitude outside the tolerance', { latitude: 50.0701, longitude: 19.04 }],
-    ['longitude outside the tolerance', { latitude: 49.82, longitude: 19.2901 }],
+    ['north latitude outside the tolerance', { latitude: 50.0701, longitude: 19.04 }],
+    ['south latitude outside the tolerance', { latitude: 49.5699, longitude: 19.04 }],
+    ['east longitude outside the tolerance', { latitude: 49.82, longitude: 19.2901 }],
+    ['west longitude outside the tolerance', { latitude: 49.82, longitude: 18.7899 }],
   ])('rejects %s coordinates', (_label, options) => {
     expect(() => parse(options as WeatherPayloadOptions)).toThrow(InvalidWeatherDataError);
   });

@@ -2,7 +2,11 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { expectMeasurement, expectSharedCondition } from './test/dom';
+import {
+  expectMeasurement,
+  expectSharedCondition,
+  expectWeatherIconMeaning,
+} from './test/dom';
 import { createResponse, stubFetch } from './test/http';
 import { FIXED_NOW_MS as NOW_MS, weatherPayload } from './test/weatherFixtures';
 
@@ -122,7 +126,7 @@ describe('App', () => {
     expect(screen.queryByText(/12:20–12:35/)).not.toBeInTheDocument();
   });
 
-  it('shares one period label for precipitation conditions and keeps instant cloud/fog separate', async () => {
+  it('shares one period label for precipitation conditions and keeps instant fog separate', async () => {
     stubFetch(async () => createResponse(weatherPayload()));
 
     const { container, unmount } = render(<App />);
@@ -232,7 +236,7 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Część odczytu jest niedostępna');
   });
 
-  it('keeps instant cloud and fog conditions free of a reporting period scope', async () => {
+  it('keeps instant fog conditions free of a reporting period scope', async () => {
     stubFetch(async () =>
       createResponse(weatherPayload({ current: { weather_code: 45 } })),
     );
@@ -240,6 +244,8 @@ describe('App', () => {
     const { container } = render(<App />);
 
     expect(await screen.findByText('Mgła')).toBeInTheDocument();
+    expect(container.querySelector('.condition-block')?.textContent).toBe('Mgła');
+    expect(container.querySelector('.condition-block--precip')).toBeNull();
     expect(container.querySelector('.condition-block .visually-hidden')).toBeNull();
     // The precipitation fact carries its own backward-looking period.
     expectMeasurement('Opady', /^0,2\s*mm, okres 12:15–12:30$/);
@@ -330,20 +336,21 @@ describe('App', () => {
     expect(icon).toHaveAttribute('focusable', 'false');
     expect(icon?.textContent).toBe('');
     expect(icon?.querySelector('title')).toBeNull();
+    expectWeatherIconMeaning(icon, 'rain', true);
   });
 
   it('renders a neutral icon with valid condition text when day/night is unavailable', async () => {
     stubFetch(async () =>
-      createResponse(weatherPayload({ current: { weather_code: 61, is_day: 3 } })),
+      createResponse(weatherPayload({ current: { weather_code: 2, is_day: 3 } })),
     );
 
     const { container } = render(<App />);
 
-    expect(await screen.findByText('Słaby deszcz')).toBeInTheDocument();
+    expect(await screen.findByText('Częściowe zachmurzenie')).toBeInTheDocument();
     const icon = container.querySelector('svg.weather-icon');
     expect(icon).not.toBeNull();
     expect(icon).toHaveAttribute('aria-hidden', 'true');
-    expect(icon?.childElementCount).toBeGreaterThan(0);
+    expectWeatherIconMeaning(icon, 'partly-cloudy', null);
     expect(screen.queryByText('Bezchmurnie')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
@@ -401,7 +408,9 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnych danych');
     expect(screen.getByRole('status')).not.toHaveTextContent('Open-Meteo');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
+    expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   });
 
   it('explains data, time scopes, freshness and privacy concisely for residents', async () => {
