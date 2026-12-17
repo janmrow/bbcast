@@ -486,6 +486,49 @@ test('leaves focus on the body when focus was deliberately left before the focus
   });
 });
 
+test('keeps focus ownership when focus moves from one summary to the next before the newly focused row expires', async ({
+  page,
+}) => {
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        hourly: hourlyForecast([
+          { at: HOUR_13, temperature: -2, code: 3, probability: 40 },
+          { at: HOUR_14, temperature: 0, code: 3, probability: 20 },
+          { at: HOUR_15, temperature: -1, code: 3, probability: 10 },
+        ]),
+      }),
+    ),
+  );
+
+  await page.goto('/bbcast/');
+  const rows = page.getByRole('listitem');
+  await expect(rows).toHaveCount(3);
+
+  await rows.nth(0).locator('summary').focus();
+  await expect(rows.nth(0).locator('summary')).toBeFocused();
+  await rows.nth(1).locator('summary').focus();
+  await expect(rows.nth(1).locator('summary')).toBeFocused();
+
+  // The first row expires while focus rests on the second row: focus stays put.
+  await page.clock.fastForward(25 * 60 * 1000);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('summary')).toBeFocused();
+
+  // The transferred-to row then expires while focused: focus recovers onwards.
+  await page.clock.fastForward(60 * 60 * 1000);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0).locator('.forecast-range-compact')).toHaveText('14–15');
+  await expect(rows.nth(0).locator('summary')).toBeFocused();
+
+  await page.clock.fastForward(60 * 60 * 1000);
+  await expect(rows).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Najbliższe godziny' }),
+  ).toBeFocused();
+});
+
 test('groups midnight fog and Jutro with its endpoint at 390px and 320px without repeating the time', async ({
   page,
 }) => {
