@@ -52,7 +52,7 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await page.evaluate(() => document.fonts.ready);
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
   const refreshButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(refreshButton).toBeFocused();

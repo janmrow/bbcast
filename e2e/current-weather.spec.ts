@@ -242,6 +242,25 @@ test('allows an immediate retry when the browser cannot read Retry-After', async
   expect(mock.requests()).toBe(2);
 });
 
+test('serves the static ridge favicon from the built base path', async ({ page }) => {
+  const response = await page.request.get('/bbcast/favicon.svg');
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toContain('image/svg+xml');
+  const favicon = await response.text();
+  expect(favicon).toContain('viewBox="0 0 32 32"');
+  expect(favicon).toContain('stroke="#8bd1fb"');
+  expect(favicon).toContain('M2 18 10 6l8 12');
+  expect(favicon).toContain('M15 14 21.5 4 30 18h-6.5');
+  expect(favicon).not.toContain('>BB<');
+
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+  await page.goto('/bbcast/');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    'href',
+    '/bbcast/favicon.svg',
+  );
+});
+
 test('requests only the weather API and its own origin', async ({ page }) => {
   const requestedUrls: string[] = [];
   page.on('request', (request) => {
@@ -280,7 +299,7 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
   const refreshButton = page.getByRole('button', { name: 'Odśwież' });
   await expect(refreshButton).toBeFocused();
@@ -340,7 +359,7 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -378,7 +397,7 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Włącz ciemny motyw' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
   await page.keyboard.press('Enter');

@@ -1,7 +1,7 @@
-import type { ResolvedAppearance } from './appearance';
+import type { Appearance } from './appearance';
 
 interface AppearanceControlProps {
-  theme: ResolvedAppearance;
+  theme: Appearance;
   onToggle: () => void;
 }
 
