@@ -332,3 +332,84 @@ test('respects reduced motion while providing a delayed non-motion busy cue and 
   await expect.poll(async () => (await dotState()).dotOpacity).toBe('0');
   expect(mock.requests()).toBe(2);
 });
+
+test('clears success feedback after about four seconds while keeping stale and failure notices', async ({
+  page,
+}) => {
+  const staleObservedSeconds = OBSERVED_UNIX_SECONDS - 31 * 60;
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount <= 2) {
+      await fulfillWeather(
+        route,
+        completePayload({ time: staleObservedSeconds }),
+      );
+      return;
+    }
+    await fulfillWeather(route, { error: true }, 503);
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
+
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await refreshButton.click();
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
+
+  await page.clock.fastForward(4_001);
+  await expect(page.locator('.refresh-feedback')).toHaveText('');
+  await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
+  await expect(page.getByRole('status')).toHaveAttribute('data-tone', 'stale');
+
+  await refreshButton.click();
+  await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć.');
+  await expect(page.locator('.refresh-feedback')).toHaveText('');
+  await page.clock.fastForward(10_000);
+  await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć.');
+  await expect(page.getByRole('alert')).toContainText('HTTP 503');
+  await expect(refreshButton).not.toHaveAttribute('aria-disabled', 'true');
+  expect(mock.requests()).toBe(3);
+});
+
+test('never lets an earlier success timer clear a later identical confirmation', async ({
+  page,
+}) => {
+  let releaseThird: (() => void) | undefined;
+  const thirdGate = new Promise<void>((resolve) => {
+    releaseThird = resolve;
+  });
+  const mock = await mockWeather(page, async (route, requestCount) => {
+    if (requestCount === 3) {
+      await thirdGate;
+    }
+    await fulfillWeather(route, completePayload());
+  });
+
+  await page.goto('/bbcast/');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+
+  await refreshButton.click();
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await page.clock.fastForward(2_000);
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+
+  // A new refresh supersedes the prior notice while the check is pending.
+  await refreshButton.click();
+  await expect(page.locator('.refresh-feedback')).toHaveText('');
+  await expect.poll(() => mock.requests()).toBe(3);
+  releaseThird?.();
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+
+  // The first timer would have fired by now, 4 s after the first success.
+  await page.clock.fastForward(2_000);
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+
+  await page.clock.fastForward(1_000);
+  await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
+  await page.clock.fastForward(1_500);
+  await expect(page.locator('.refresh-feedback')).toHaveText('');
+  await expect(refreshButton).not.toHaveAttribute('aria-busy', 'true');
+  expect(mock.requests()).toBe(3);
+});

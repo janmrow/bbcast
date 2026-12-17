@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createResponse, stubFetch } from './test/http';
+import { REFRESH_FEEDBACK_DURATION_MS } from './weather/useWeather';
 import {
   FIXED_NOW_MS as NOW_MS,
   OBSERVED_UNIX_SECONDS,
@@ -387,5 +388,218 @@ describe('manual refresh feedback', () => {
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('11:59')).toBeInTheDocument();
+  });
+
+  it('clears neutral success feedback after about four seconds while keeping a stale warning', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    const staleObservedSeconds = OBSERVED_UNIX_SECONDS - 31 * 60;
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          current: { time: staleObservedSeconds },
+          hourly: hourly(10),
+        }),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(liveText()).toBe('Sprawdzono dane.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_FEEDBACK_DURATION_MS - 1);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(feedbackText()).toBe('');
+    expect(liveText()).toBe('');
+    expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+  });
+
+  it('clears newer-reading feedback after about four seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    stubFetch(async (_input, _init, callCount) =>
+      createResponse(
+        callCount === 1
+          ? weatherPayload({ hourly: hourly(10) })
+          : weatherPayload({
+              current: {
+                time: OBSERVED_UNIX_SECONDS + 180,
+                temperature_2m: 3.1,
+              },
+              hourly: hourly(10, 3.4),
+            }),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Pobrano nowszy odczyt.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_FEEDBACK_DURATION_MS);
+    });
+    expect(feedbackText()).toBe('');
+    expect(screen.getByText('12:33')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  it('never lets an earlier success timer clear a later identical success', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(weatherPayload({ hourly: hourly(10) })),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    // The first timer would have fired 2 s after the second success.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+    expect(liveText()).toBe('Sprawdzono dane.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_999);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(feedbackText()).toBe('');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('supersedes a prior success notice when a new refresh starts and cleans up on unmount', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    let resolveSecond: ((response: Response) => void) | undefined;
+    stubFetch((_input, _init, callCount) => {
+      if (callCount <= 2) {
+        return Promise.resolve(createResponse(weatherPayload({ hourly: hourly(10) })));
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+
+    const { unmount } = render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    expect(feedbackText()).toBe('');
+    await act(async () => {
+      resolveSecond?.(createResponse(weatherPayload({ hourly: hourly(10) })));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(feedbackText()).toBe('Sprawdzono dane.');
+
+    unmount();
+    expect(() => {
+      vi.advanceTimersByTime(REFRESH_FEEDBACK_DURATION_MS);
+    }).not.toThrow();
+  });
+
+  it('keeps retained failure and rate-limit information after the success notice lifetime', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW_MS);
+    stubFetch(async (_input, _init, callCount) => {
+      if (callCount === 1) {
+        return createResponse(weatherPayload({ hourly: hourly(10) }));
+      }
+      if (callCount === 2) {
+        throw new TypeError('Failed to fetch');
+      }
+      return createResponse(null, { status: 429, headers: { 'retry-after': '300' } });
+    });
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+    expect(feedbackText()).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
   });
 });
