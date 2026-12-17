@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { expectMeasurement } from './test/dom';
+import { expectMeasurement, expectSharedCondition } from './test/dom';
 import { createResponse, stubFetch } from './test/http';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -92,7 +92,7 @@ describe('refresh lifecycle', () => {
     expect(screen.getByText(FIRST_LABEL)).toBeInTheDocument();
     expect(screen.getByText('Słaby deszcz')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-1,2\s*°C$/);
-    expectMeasurement('Opady', /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
+    expectSharedCondition('12:15–12:30 przed odczytem', 'Słaby deszcz', /0,2\s*mm/);
     expectMeasurement('Wiatr', /^12,6\s*km\/h$/);
     expect(screen.getByRole('status')).toHaveTextContent('Aktualny odczyt');
     // A retained reading after a failed refresh must not read like a success.
@@ -311,7 +311,7 @@ describe('snapshot replacement', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
     expectMeasurement('Odczuwalna', /^-4,5\s*°C$/);
-    expectMeasurement('Opady', /^2,7\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
+    expectSharedCondition('12:15–12:30 przed odczytem', 'Burza', /2,7\s*mm/);
     expectMeasurement('Wiatr', /^17,3\s*km\/h$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
@@ -418,7 +418,7 @@ describe('snapshot replacement', () => {
     expect(screen.getByText('2,7')).toBeInTheDocument();
     expect(screen.getByText('17,3')).toBeInTheDocument();
     expect(screen.getByText('Burza')).toBeInTheDocument();
-    expectMeasurement('Opady', /^2,7\s*mm\s*\(12:15–12:30 przed odczytem\)$/);
+    expectSharedCondition('12:15–12:30 przed odczytem', 'Burza', /2,7\s*mm/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 

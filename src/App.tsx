@@ -23,6 +23,20 @@ import { useWeatherClock } from './weather/useWeatherClock';
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
+function PrecipitationAmount({ millimetres }: { millimetres: number | null }) {
+  if (millimetres === null) {
+    return <span className="measurement-unavailable">Brak danych</span>;
+  }
+  return (
+    <>
+      <span className="measurement-value">
+        {formatMeasurementValue(millimetres)}
+      </span>{' '}
+      <span className="measurement-unit">mm</span>
+    </>
+  );
+}
+
 function App() {
   const { preference, setPreference } = useAppearance();
   const { snapshot, failure, isBusy, refresh, refreshOutcome } = useWeather();
@@ -67,28 +81,19 @@ function App() {
             reading.observedAtUnixSeconds - reportingInterval,
             reading.observedAtUnixSeconds,
           );
-  const conditionScopeAccessible =
-    reading !== null && conditionPrecedingPeriod
-      ? precipPeriodBase !== null
-        ? `opis dotyczy okresu ${precipPeriodBase} przed odczytem`
-        : 'opis dotyczy okresu poprzedzającego odczyt'
-      : null;
+  const precipPeriodLabel =
+    precipPeriodBase !== null
+      ? `${precipPeriodBase} przed odczytem`
+      : 'w poprzednim okresie';
   const precipitationFact =
     reading === null ? null : (
       <dl className="precipitation-fact" aria-label="Ostatnie opady">
         <div className="precipitation-row">
           <dt>Opady</dt>
           <dd>
-            {reading.precipitationMillimetres === null ? (
-              <span className="measurement-unavailable">Brak danych</span>
-            ) : (
-              <>
-                <span className="measurement-value">
-                  {formatMeasurementValue(reading.precipitationMillimetres)}
-                </span>{' '}
-                <span className="measurement-unit">mm</span>
-              </>
-            )}{' '}
+            <PrecipitationAmount
+              millimetres={reading.precipitationMillimetres}
+            />{' '}
             <span className="measurement-note">
               {precipPeriodBase !== null
                 ? `(${precipPeriodBase} przed odczytem)`
@@ -203,26 +208,46 @@ function App() {
                   <>
                     {condition === null ? (
                       <p className="condition condition--unavailable">Brak opisu pogody</p>
-                    ) : (
-                      <div
-                        className={
-                          conditionPrecedingPeriod
-                            ? 'condition condition--preceding'
-                            : 'condition'
-                        }
-                      >
+                    ) : conditionPrecedingPeriod ? (
+                      <div className="condition condition--preceding">
                         <WeatherIcon family={condition.family} isDay={reading.isDay} />
                         <div className="condition-text">
-                          <p className="condition-label">{condition.label}</p>
-                          {conditionScopeAccessible !== null ? (
-                            <span className="visually-hidden">
-                              {conditionScopeAccessible}
+                          <p className="condition-shared">
+                            <span className="condition-period">{precipPeriodLabel}</span>
+                            <span className="condition-shared-item">
+                              <span className="condition-separator" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="condition-label">{condition.label}</span>
+                            </span>
+                            <span className="condition-shared-item">
+                              <span className="condition-separator" aria-hidden="true">
+                                ·
+                              </span>
+                              <span className="condition-amount">
+                                <span className="visually-hidden">Opady: </span>
+                                <PrecipitationAmount
+                                  millimetres={reading.precipitationMillimetres}
+                                />
+                              </span>
+                            </span>
+                          </p>
+                          {reportingInterval === null ? (
+                            <span className="measurement-note measurement-note--block">
+                              Długość okresu nieznana
                             </span>
                           ) : null}
                         </div>
                       </div>
+                    ) : (
+                      <div className="condition">
+                        <WeatherIcon family={condition.family} isDay={reading.isDay} />
+                        <div className="condition-text">
+                          <p className="condition-label">{condition.label}</p>
+                        </div>
+                      </div>
                     )}
-                    {precipitationFact}
+                    {conditionPrecedingPeriod ? null : precipitationFact}
                   </>
                 )}
               </div>

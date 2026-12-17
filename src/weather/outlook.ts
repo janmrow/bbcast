@@ -162,10 +162,24 @@ function formatTemperatureChange(fromCelsius: number, toCelsius: number): string
   return `${formatMeasurementValue(fromCelsius)} do ${formatMeasurementValue(toCelsius)}°C`;
 }
 
-function buildPrecipitationStatement(
+interface PrecipitationHighlight {
+  point: HourlyForecast;
+  kind: 'probability' | 'amount';
+  value: number;
+  rises: boolean;
+  fallsAfter: boolean;
+  laterProbability: number | null;
+}
+
+interface SignificantGust {
+  point: HourlyForecast;
+  value: number;
+}
+
+function selectPrecipitationHighlight(
   upcoming: readonly HourlyForecast[],
   nowMs: number,
-): string | null {
+): PrecipitationHighlight | null {
   const probabilityCandidates = upcoming.filter(
     (point) =>
       point.precipitationProbabilityPercent !== null &&
@@ -205,17 +219,14 @@ function buildPrecipitationStatement(
         OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
       );
 
-    const phrase = formatPrecedingHourPhrase(peak.atUnixSeconds, nowMs);
-    const fallPhrase = isPrecedingHourPartiallyElapsed(peak.atUnixSeconds, nowMs)
-      ? 'a w następnej godzinie spada do'
-      : 'potem spada do';
-    const changeClause = fallsAfter
-      ? `, ${fallPhrase} ${formatMeasurementValue(laterProbability!)}%`
-      : '';
-
-    return capitalize(
-      `${phrase} szansa opadów ${rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(peakProbability)}%${changeClause}.`,
-    );
+    return {
+      point: peak,
+      kind: 'probability',
+      value: peakProbability,
+      rises,
+      fallsAfter,
+      laterProbability,
+    };
   }
 
   // Without a notable probability signal, a substantial forecast sum can
@@ -242,9 +253,131 @@ function buildPrecipitationStatement(
     return null;
   }
 
-  return capitalize(
-    `${formatPrecedingHourPhrase(peak.atUnixSeconds, nowMs)} prognozowana suma opadów ${formatMeasurementValue(peak.precipitationMillimetres!)} mm.`,
+  return {
+    point: peak,
+    kind: 'amount',
+    value: peak.precipitationMillimetres!,
+    rises: false,
+    fallsAfter: false,
+    laterProbability: null,
+  };
+}
+
+function formatCompactIntervalPhrase(
+  atUnixSeconds: number,
+  nowMs: number,
+): string {
+  if (isPrecedingHourPartiallyElapsed(atUnixSeconds, nowMs)) {
+    return formatPrecedingHourPhrase(atUnixSeconds, nowMs);
+  }
+
+  const { startUnixSeconds, endUnixSeconds } = getPrecedingHourRange(atUnixSeconds);
+  const startMarker = formatHourlyDayMarker(startUnixSeconds, nowMs);
+  const endMarker = formatHourlyDayMarker(endUnixSeconds, nowMs);
+  const prefix =
+    startMarker !== null && startMarker === endMarker ? dayPrefix(startMarker) : '';
+  return `${prefix}${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)}`;
+}
+
+function selectNearGust(
+  upcoming: readonly HourlyForecast[],
+  precipitationPoint: HourlyForecast,
+  nowMs: number,
+): SignificantGust | null {
+  const nowHourStartUnixSeconds =
+    Math.floor(nowMs / (HOURLY_INTERVAL_SECONDS * 1000)) * HOURLY_INTERVAL_SECONDS;
+  const followingHourStartUnixSeconds =
+    nowHourStartUnixSeconds + HOURLY_INTERVAL_SECONDS;
+  const precipitationRange = getPrecedingHourRange(precipitationPoint.atUnixSeconds);
+
+  const nearCandidates = upcoming.filter((point) => {
+    if (
+      point.windGustsKmh === null ||
+      !isAtLeast(point.windGustsKmh, OUTLOOK_GUST_KMH)
+    ) {
+      return false;
+    }
+    const range = getPrecedingHourRange(point.atUnixSeconds);
+    const inNearWindow =
+      range.startUnixSeconds === nowHourStartUnixSeconds ||
+      range.startUnixSeconds === followingHourStartUnixSeconds;
+    return (
+      inNearWindow && range.endUnixSeconds <= precipitationRange.startUnixSeconds
+    );
+  });
+
+  const peak = selectIntervalPeak(
+    nearCandidates,
+    (point) => point.windGustsKmh!,
+    nowMs,
   );
+  if (peak === null) {
+    return null;
+  }
+  return { point: peak, value: peak.windGustsKmh! };
+}
+
+function formatOrdinaryPrecipitationStatement(
+  highlight: PrecipitationHighlight,
+  nowMs: number,
+): string {
+  const phrase = formatPrecedingHourPhrase(highlight.point.atUnixSeconds, nowMs);
+  if (highlight.kind === 'amount') {
+    return capitalize(
+      `${phrase} prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm.`,
+    );
+  }
+
+  const fallPhrase = isPrecedingHourPartiallyElapsed(
+    highlight.point.atUnixSeconds,
+    nowMs,
+  )
+    ? 'a w następnej godzinie spada do'
+    : 'potem spada do';
+  const changeClause =
+    highlight.fallsAfter && highlight.laterProbability !== null
+      ? `, ${fallPhrase} ${formatMeasurementValue(highlight.laterProbability)}%`
+      : '';
+
+  return capitalize(
+    `${phrase} szansa opadów ${highlight.rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(highlight.value)}%${changeClause}.`,
+  );
+}
+
+function formatPrecipitationConflict(
+  highlight: PrecipitationHighlight,
+  gust: SignificantGust,
+  nowMs: number,
+): string {
+  const gustPhrase = capitalize(
+    formatCompactIntervalPhrase(gust.point.atUnixSeconds, nowMs),
+  );
+  const precipitationPhrase = capitalize(
+    formatCompactIntervalPhrase(highlight.point.atUnixSeconds, nowMs),
+  );
+  const precipitationFact =
+    highlight.kind === 'probability'
+      ? `${formatMeasurementValue(highlight.value)}% szansy opadów`
+      : `prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm`;
+
+  return `${gustPhrase} • porywy do ${formatMeasurementValue(gust.value)} km/h. ${precipitationPhrase} • ${precipitationFact}.`;
+}
+
+function buildPrecipitationStatement(
+  upcoming: readonly HourlyForecast[],
+  nowMs: number,
+): string | null {
+  const highlight = selectPrecipitationHighlight(upcoming, nowMs);
+  if (highlight === null) {
+    return null;
+  }
+
+  const nearGust = selectNearGust(upcoming, highlight.point, nowMs);
+  if (nearGust !== null) {
+    return formatPrecipitationConflict(highlight, nearGust, nowMs);
+  }
+
+  return formatOrdinaryPrecipitationStatement(highlight, nowMs);
 }
 
 function buildWindStatement(

@@ -111,9 +111,7 @@ describe('HourlyForecast', () => {
     ]);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Godzina po godzinie' })).toBeInTheDocument();
-    expect(
-      screen.getByText('Szansa opadów, suma i porywy: cały podany przedział.'),
-    ).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByText(/cały podany przedział/)).not.toBeInTheDocument();
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(6);
     expect(rowTime(rows[0])).toBe('13:00');
@@ -232,7 +230,11 @@ describe('HourlyForecast', () => {
     expect(rowRange(rows[0]).querySelector('.forecast-whole-hour')).toHaveTextContent(
       '· cała godzina',
     );
-    expect(rowRange(rows[0])).toHaveTextContent('Podane wartości dotyczą całej godziny');
+    expect(rowRange(rows[0]).querySelector('.forecast-ongoing')).not.toHaveAttribute(
+      'aria-hidden',
+    );
+    expect(rowRange(rows[0])).not.toHaveTextContent('Podane wartości dotyczą całej godziny');
+    expect(rowRange(rows[0])).not.toHaveTextContent('Część tego okresu już minęła');
     expect(rowRange(rows[1])).not.toHaveTextContent('w trakcie');
   });
 
@@ -278,7 +280,7 @@ describe('HourlyForecast', () => {
     expect(rowRange(rows[0])).toHaveTextContent('13:00–14:00');
   });
 
-  it('marks internal missing periods without hiding surrounding forecast rows', () => {
+  it('marks internal missing interval and endpoint values without hiding surrounding forecast rows', () => {
     renderForecast([
       point(HOUR_13_WARSAW, { weatherCode: 61, precipitationProbabilityPercent: 40 }),
       point(HOUR_15_WARSAW),
@@ -294,12 +296,15 @@ describe('HourlyForecast', () => {
       '16:00',
     ]);
     expect(rows[1]).toHaveClass('forecast-gap');
-    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00');
+    expect(rows[1]).toHaveTextContent(
+      'Brak danych za 13:00–14:00 i na godz. 14:00',
+    );
     expect(rowRange(rows[2])).toHaveTextContent('14:00–15:00');
-    expect(rows[2]).not.toHaveTextContent('Brak prognozy');
+    expect(rows[2]).not.toHaveTextContent('Brak danych');
+    expect(rows[0]).not.toHaveTextContent('Brak danych');
   });
 
-  it('names two missing hourly entries without implying a single accumulation interval', () => {
+  it('uses one concise range for consecutive missing points and their missing interval', () => {
     renderForecast([
       point(HOUR_13_WARSAW),
       point(HOUR_16_WARSAW),
@@ -308,9 +313,10 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 2 wpisów godzinowych (14:00, 15:00)',
+      'Brak danych za 13:00–15:00 i na godz. 14:00–15:00',
     );
     expect(rows[1]).toHaveClass('forecast-gap');
+    expect(rowRange(rows[2])).toHaveTextContent('15:00–16:00');
   });
 
   it('keeps longer missing hourly gaps compact and bounded', () => {
@@ -322,7 +328,7 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 4 wpisów godzinowych (14:00–17:00)',
+      'Brak danych za 13:00–17:00 i na godz. 14:00–17:00',
     );
     expect(rows[1]).not.toHaveTextContent('15:00');
     expect(rows[1]).not.toHaveTextContent('16:00');
@@ -337,16 +343,16 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 3 wpisów godzinowych (14:00–16:00)',
+      'Brak danych za 13:00–16:00 i na godz. 14:00–16:00',
     );
     expect(rows[1]).toHaveClass('forecast-gap');
     expect(rows[1]).not.toHaveTextContent('15:00');
-    expect(rows[1]).not.toHaveTextContent('Brak prognozy na');
   });
 
   it('qualifies a two-entry gap across the spring daylight-saving jump', () => {
-    // 2026-03-29: 02:00 CET jumps to 03:00 CEST, so the two missing entries
-    // read 01:00 (czas zimowy) and 03:00 (czas letni).
+    // 2026-03-29: 02:00 CET jumps to 03:00 CEST, so the missing interval
+    // spans 00:00 (czas zimowy)–03:00 (czas letni) and the missing point
+    // values begin at 01:00 (czas zimowy) and end at 03:00 (czas letni).
     const beforeGap = Date.UTC(2026, 2, 28, 23, 0) / 1000;
     const afterGap = Date.UTC(2026, 2, 29, 2, 0) / 1000;
 
@@ -357,9 +363,8 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 2 wpisów godzinowych (01:00 (czas zimowy), 03:00 (czas letni))',
+      'Brak danych za 00:00 (czas zimowy)–03:00 (czas letni) i na godz. 01:00 (czas zimowy)–03:00 (czas letni)',
     );
-    expect(rows[1]).not.toHaveTextContent('01:00–03:00');
   });
 
   it('qualifies repeated autumn hours in a two-entry gap', () => {
@@ -376,12 +381,12 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 2 wpisów godzinowych (02:00 (czas letni), 02:00 (czas zimowy))',
+      'Brak danych za 01:00 (czas letni)–02:00 (czas zimowy) i na godz. 02:00 (czas letni)–02:00 (czas zimowy)',
     );
     expect(rows[1]).not.toHaveTextContent('Brak prognozy na 02:00');
   });
 
-  it('keeps a gap crossing midnight explicit by entry time', () => {
+  it('keeps a gap crossing midnight explicit by interval and missing points', () => {
     const beforeMidnight = Date.UTC(2026, 0, 15, 21, 0) / 1000;
     const afterGap = Date.UTC(2026, 0, 16, 0, 0) / 1000;
 
@@ -393,7 +398,7 @@ describe('HourlyForecast', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent(
-      'Brak 2 wpisów godzinowych (23:00, 00:00)',
+      'Brak danych za 22:00–00:00 i na godz. 23:00–00:00',
     );
   });
 
@@ -418,8 +423,36 @@ describe('HourlyForecast', () => {
     expect(rows).toHaveLength(4);
     expect(rows.map(rowTime)).toEqual(['13:00', '', '15:00', '16:00']);
     expect(rows[1]).toHaveClass('forecast-gap');
-    expect(rows[1]).toHaveTextContent('Brak prognozy na 14:00');
+    expect(rows[1]).toHaveTextContent(
+      'Brak danych za 13:00–14:00 i na godz. 14:00',
+    );
     expect(rowRange(rows[2])).toHaveTextContent('14:00–15:00');
+  });
+
+  it('keeps a partially available point as a real row instead of a gap marker', () => {
+    renderForecast([
+      point(HOUR_13_WARSAW),
+      point(HOUR_14_WARSAW, {
+        temperatureCelsius: -3,
+        apparentTemperatureCelsius: null,
+        windSpeedKmh: null,
+        precipitationProbabilityPercent: null,
+        precipitationMillimetres: null,
+        windGustsKmh: null,
+        weatherCode: null,
+        isDay: null,
+      }),
+      point(HOUR_15_WARSAW),
+    ]);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).not.toHaveClass('forecast-gap');
+    expect(rowTime(rows[1])).toBe('14:00');
+    expect(rowRange(rows[1])).toHaveTextContent('13:00–14:00');
+    expect(rows[1]).toHaveTextContent(/Temperatura: -3\s*°C/);
+    expect(rows[1]).toHaveTextContent(/Szansa opadów:.*Brak danych/);
+    expect(rows[1]).toHaveTextContent(/Porywy do:.*Brak danych/);
   });
 
   it('associates the forecast list with an accessible description of both scopes', () => {

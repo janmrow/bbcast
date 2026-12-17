@@ -300,6 +300,7 @@ main {
 }
 
 .reading {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
@@ -493,6 +494,65 @@ main {
   font-weight: var(--weight-medium);
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.condition-shared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.4rem;
+  align-items: baseline;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.condition-shared-item {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.condition-period {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: var(--weight-regular);
+  line-height: 1.35;
+}
+
+.condition-separator {
+  flex: none;
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+
+.condition-shared .condition-label {
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+}
+
+.condition-amount {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 0.2rem;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.35;
+}
+
+.condition-amount .measurement-value {
+  font-weight: var(--weight-medium);
+}
+
+.condition-amount .measurement-unavailable {
+  font-size: 0.8125rem;
 }
 
 .precipitation-fact {
@@ -812,6 +872,7 @@ main {
   --forecast-columns:
     minmax(0, 1.75fr) minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 0.85fr)
     minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.95fr) minmax(0, 0.85fr);
+  container-type: inline-size;
   margin-top: var(--space-xs);
   padding-top: var(--space-xs);
   border-top: 1px solid var(--line);
@@ -823,14 +884,6 @@ main {
   font-size: 1.0625rem;
   font-weight: var(--weight-medium);
   line-height: 1.3;
-}
-
-.forecast-caption {
-  margin: 0 0 var(--space-xs);
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.35;
-  text-wrap: pretty;
 }
 
 .forecast-message {
@@ -854,20 +907,9 @@ main {
 }
 
 .outlook {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
   max-width: 68ch;
   min-width: 0;
   margin: 0 0 var(--space-sm);
-}
-
-.outlook-heading {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: var(--weight-medium);
-  line-height: 1.35;
 }
 
 .outlook-text {
@@ -899,19 +941,17 @@ main {
 }
 
 .forecast-row + .forecast-row,
-.forecast-row + .forecast-gap,
 .forecast-gap + .forecast-row {
-  border-top: 1px solid var(--line);
+  border-top: 2px solid var(--line-strong);
 }
 
 .forecast-gap {
-  padding-block: var(--space-sm);
-  padding-left: var(--space-sm);
-  border-left: 2px solid var(--line-strong);
+  padding-block: var(--space-xs);
   color: var(--muted);
   font-size: 0.8125rem;
   font-variant-numeric: lining-nums tabular-nums;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .forecast-interval-group,
@@ -920,11 +960,6 @@ main {
   flex-direction: column;
   gap: var(--space-2xs);
   min-width: 0;
-}
-
-.forecast-instant-group {
-  padding-top: var(--space-xs);
-  border-top: 1px solid var(--line);
 }
 
 .forecast-interval-header,
@@ -1048,8 +1083,9 @@ main {
 .forecast-interval-values,
 .forecast-instant-values {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  gap: var(--space-2xs) var(--space-xs);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.35rem), 1fr));
+  column-gap: var(--space-xs);
+  row-gap: var(--space-xs);
   align-items: start;
   min-width: 0;
 }
@@ -1060,11 +1096,12 @@ main {
 .forecast-temp,
 .forecast-apparent,
 .forecast-wind {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 0.25rem;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 0;
+  align-content: start;
+  justify-items: start;
   min-width: 0;
   margin: 0;
   color: var(--ink);
@@ -1074,6 +1111,7 @@ main {
 }
 
 .forecast-mobile-label {
+  display: block;
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: var(--weight-regular);
@@ -1084,11 +1122,10 @@ main {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: flex-end;
-  margin-left: auto;
+  justify-content: flex-start;
   min-width: 0;
   max-width: 100%;
-  text-align: right;
+  text-align: left;
 }
 
 .forecast-value {
@@ -1103,12 +1140,11 @@ main {
 }
 
 .forecast-unavailable {
-  margin-left: auto;
   color: var(--muted);
   font-size: 0.8125rem;
   font-weight: var(--weight-regular);
   line-height: 1.3;
-  text-align: right;
+  text-align: left;
   overflow-wrap: break-word;
 }
 
@@ -1211,6 +1247,27 @@ main {
     padding-block: var(--space-sm);
   }
 
+  .provenance {
+    gap: var(--space-2xs) var(--space-lg);
+  }
+
+  .refresh {
+    min-width: 8.5rem;
+    margin-left: auto;
+    padding-inline: var(--space-md);
+  }
+
+  .forecast {
+    margin-top: var(--space-xs);
+    padding-top: var(--space-sm);
+  }
+
+  .about-body {
+    gap: var(--space-lg);
+  }
+}
+
+@container (min-width: 58rem) {
   .reading-top {
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -1239,6 +1296,14 @@ main {
     overflow-wrap: break-word;
   }
 
+  .condition-shared {
+    gap: 0.1rem 0.25rem;
+  }
+
+  .condition-shared .condition-label {
+    font-size: 1.0625rem;
+  }
+
   .precipitation-row dd {
     font-size: 0.9375rem;
   }
@@ -1257,28 +1322,9 @@ main {
     display: none;
   }
 
-  .provenance {
-    gap: var(--space-2xs) var(--space-lg);
-  }
-
-  .refresh {
-    min-width: 8.5rem;
-    margin-left: auto;
-    padding-inline: var(--space-md);
-  }
-
-  .forecast {
-    margin-top: var(--space-xs);
-    padding-top: var(--space-sm);
-  }
-
   .forecast-heading {
     margin-bottom: var(--space-xs);
     font-size: 1.375rem;
-  }
-
-  .forecast-caption {
-    display: none;
   }
 
   .forecast-coverage-warning {
@@ -1337,6 +1383,16 @@ main {
   .forecast-head--columns span:nth-child(5) {
     padding-left: var(--space-md);
     border-left: 1px solid var(--line);
+  }
+
+  .forecast-row + .forecast-row,
+  .forecast-row + .forecast-gap,
+  .forecast-gap + .forecast-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .forecast-gap {
+    padding-block: var(--space-sm);
   }
 
   .forecast-row {
@@ -1418,7 +1474,10 @@ main {
   .forecast-temp,
   .forecast-apparent,
   .forecast-wind {
+    display: flex;
     flex-wrap: wrap;
+    grid-row: auto;
+    grid-template-rows: none;
     justify-content: flex-end;
     gap: 0;
     font-size: 0.875rem;
@@ -1440,10 +1499,6 @@ main {
     margin-left: 0;
     font-size: 0.8125rem;
     text-align: inherit;
-  }
-
-  .about-body {
-    gap: var(--space-lg);
   }
 }
 

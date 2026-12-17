@@ -53,10 +53,12 @@ test('renders a complete Europe/Warsaw reading and measurement associations in t
   await expect(page.getByText('2,4', { exact: true })).toBeVisible();
   await expect(page.getByText('°C', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Słaby deszcz', { exact: true })).toBeVisible();
+  const sharedCondition = page.locator('.condition-shared');
+  await expect(sharedCondition).toBeVisible();
+  await expect(sharedCondition).toContainText('12:15–12:30 przed odczytem');
+  await expect(sharedCondition).toContainText('Słaby deszcz');
+  await expect(sharedCondition).toContainText(/0,2\s*mm/);
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2\s*°C$/);
-  await expect(measurement(page, 'Opady')).toHaveText(
-    /^0,2\s*mm\s*\(12:15–12:30 przed odczytem\)$/,
-  );
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.getByText(OBSERVED_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Aktualny odczyt');
@@ -367,21 +369,82 @@ test('aligns mobile forecast metric columns across hours with different content 
     await expect(page.getByRole('listitem')).toHaveCount(5);
 
     for (const metric of ['probability', 'precipitation', 'gusts']) {
-      const labelEdges = await page
-        .locator(`.forecast-${metric} .forecast-mobile-label`)
+      const cells = await page
+        .locator(`.forecast-${metric}`)
         .evaluateAll((elements) =>
-          elements.map((element) => Math.round(element.getBoundingClientRect().left)),
+          elements.map((element) => {
+            const label = element.querySelector('.forecast-mobile-label');
+            const value = element.querySelector('.forecast-number');
+            if (label === null || value === null) {
+              throw new Error('Missing mobile label or value');
+            }
+            const labelRect = label.getBoundingClientRect();
+            const valueRect = value.getBoundingClientRect();
+            return {
+              labelLeft: Math.round(labelRect.left),
+              valueLeft: Math.round(valueRect.left),
+              labelBottom: labelRect.bottom,
+              valueTop: valueRect.top,
+            };
+          }),
         );
-      const valueEdges = await page
-        .locator(`.forecast-${metric} .forecast-number`)
-        .evaluateAll((elements) =>
-          elements.map((element) => Math.round(element.getBoundingClientRect().right)),
-        );
-      expect(labelEdges).toHaveLength(5);
-      expect(new Set(labelEdges).size).toBe(1);
-      expect(valueEdges).toHaveLength(5);
-      expect(new Set(valueEdges).size).toBe(1);
+      expect(cells).toHaveLength(5);
+      expect(new Set(cells.map((cell) => cell.labelLeft)).size).toBe(1);
+      expect(new Set(cells.map((cell) => cell.valueLeft)).size).toBe(1);
+      expect(cells.every((cell) => cell.valueTop >= cell.labelBottom - 0.5)).toBe(true);
     }
+
+    const firstRow = page.getByRole('listitem').first();
+    for (const band of ['.forecast-interval-values', '.forecast-instant-values']) {
+      const metrics = await firstRow
+        .locator(`${band} > p`)
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const value = element.querySelector('.forecast-number');
+            if (value === null) {
+              throw new Error('Missing band value');
+            }
+            return {
+              cellTop: Math.round(element.getBoundingClientRect().top),
+              valueTop: Math.round(value.getBoundingClientRect().top),
+            };
+          }),
+        );
+      expect(metrics).toHaveLength(3);
+      const rowsByTop = new Map<number, number[]>();
+      for (const metric of metrics) {
+        const values = rowsByTop.get(metric.cellTop) ?? [];
+        values.push(metric.valueTop);
+        rowsByTop.set(metric.cellTop, values);
+      }
+      for (const values of rowsByTop.values()) {
+        expect(new Set(values).size).toBe(1);
+      }
+    }
+
+    const secondInterval = page.getByRole('listitem').nth(1);
+    await expect(secondInterval.locator('.forecast-range')).toContainText('13:00–14:00');
+    await expect(secondInterval.locator('.forecast-time time')).toHaveText('14:00');
+    const gusts = secondInterval.locator(
+      '.forecast-interval-group .forecast-gusts',
+    );
+    await expect(gusts.locator('.forecast-mobile-label')).toBeVisible();
+    await expect(gusts.locator('.forecast-mobile-label')).toHaveText('Porywy do');
+    await expect(gusts.locator('.forecast-value')).toBeVisible();
+    await expect(gusts.locator('.forecast-value')).toHaveText('14');
+    await expect(gusts.locator('.forecast-unit')).toBeVisible();
+    await expect(gusts.locator('.forecast-unit')).toHaveText('km/h');
+    const probability = secondInterval.locator(
+      '.forecast-interval-group .forecast-probability',
+    );
+    await expect(probability.locator('.forecast-mobile-label')).toBeVisible();
+    await expect(probability.locator('.forecast-mobile-label')).toHaveText(
+      'Szansa opadów',
+    );
+    await expect(probability.locator('.forecast-value')).toBeVisible();
+    await expect(probability.locator('.forecast-value')).toHaveText('10');
+    await expect(probability.locator('.forecast-unit')).toBeVisible();
+    await expect(probability.locator('.forecast-unit')).toHaveText('%');
 
     expect(await overflowingElements(page)).toEqual([]);
   }

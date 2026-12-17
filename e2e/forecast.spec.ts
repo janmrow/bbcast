@@ -473,7 +473,9 @@ test('marks a missing forecast period between valid hours without manufacturing 
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0).locator('.forecast-time time')).toHaveText('13:00');
-  await expect(rows.nth(1)).toContainText('Brak prognozy na 14:00');
+  await expect(rows.nth(1)).toContainText(
+    'Brak danych za 13:00–14:00 i na godz. 14:00',
+  );
   await expect(rows.nth(2).locator('.forecast-time time')).toHaveText('15:00');
   await expect(rows.nth(3).locator('.forecast-time time')).toHaveText('16:00');
   await expect(

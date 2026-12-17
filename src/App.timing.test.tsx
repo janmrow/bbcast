@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { expectMeasurement } from './test/dom';
+import { expectSharedCondition } from './test/dom';
 import { createResponse, stubFetch } from './test/http';
 import {
   FIXED_NOW_MS as NOW_MS,
@@ -157,7 +157,7 @@ describe('freshness from the source timestamp', () => {
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     // A stale reading keeps the reporting window of its own source reading.
-    expectMeasurement('Opady', /^0,2\s*mm\s*\(11:44–11:59 przed odczytem\)$/);
+    expectSharedCondition('11:44–11:59 przed odczytem', 'Słaby deszcz', /0,2\s*mm/);
 
     await act(async () => {
       resolveRefresh(

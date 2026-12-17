@@ -320,9 +320,15 @@ test('fixture A: current reading and both nearest intervals fit 390x844 and the 
   await expect(page.locator('.reading-condition .condition-label')).toHaveText(
     'Słaby deszcz',
   );
-  await expect(measurement(page, 'Opady')).toHaveText(
-    /^0,2\s*mm\s*\(12:30–12:45 przed odczytem\)$/,
-  );
+  const sharedCondition = page.locator('.condition-shared');
+  await expect(sharedCondition).toContainText('12:30–12:45 przed odczytem');
+  await expect(sharedCondition).toContainText('Słaby deszcz');
+  await expect(sharedCondition).toContainText(/0,2\s*mm/);
+  await expect(page.locator('.precipitation-fact')).toHaveCount(0);
+  const outlookText = page.locator('.outlook-text');
+  await expect(outlookText).toBeVisible();
+  await expect(outlookText).toContainText('13:00–14:00 • porywy do 55 km/h');
+  await expect(outlookText).toContainText('16:00–17:00 • 60% szansy opadów');
   await expect(page.getByText('15 stycznia 2026, 12:45', { exact: true })).toBeVisible();
   await expect(page.getByText('Dane modelowe Open-Meteo', { exact: true })).toBeVisible();
   const refresh = page.getByRole('button', { name: 'Odśwież' });
@@ -365,13 +371,14 @@ test('fixture A: current reading and both nearest intervals fit 390x844 and the 
 
   const condition = page.locator('.condition');
   const observed = page.locator('.observed');
-  const [conditionBox, observedBox, refreshBox360, firstBox360, intervalValuesBox] =
+  const [conditionBox, observedBox, refreshBox360, firstBox360, intervalValuesBox, outlookBox360] =
     await Promise.all([
       condition.boundingBox(),
       observed.boundingBox(),
       refresh.boundingBox(),
       first.boundingBox(),
       first.locator('.forecast-interval-values').boundingBox(),
+      outlookText.boundingBox(),
     ]);
   for (const box of [
     conditionBox,
@@ -379,12 +386,14 @@ test('fixture A: current reading and both nearest intervals fit 390x844 and the 
     refreshBox360,
     firstBox360,
     intervalValuesBox,
+    outlookBox360,
   ]) {
     expect(box).not.toBeNull();
   }
   expect(conditionBox!.y + conditionBox!.height).toBeLessThanOrEqual(640);
   expect(observedBox!.y + observedBox!.height).toBeLessThanOrEqual(640);
   expect(refreshBox360!.y + refreshBox360!.height).toBeLessThanOrEqual(640);
+  expect(outlookBox360!.y + outlookBox360!.height).toBeLessThanOrEqual(640);
   expect(firstBox360!.y).toBeLessThan(640);
   expect(intervalValuesBox!.y + intervalValuesBox!.height).toBeLessThanOrEqual(640);
   expect(await overflowingElements(page)).toEqual([]);
@@ -520,8 +529,10 @@ test('fixture B: compares gust, chance and point temperature trade-offs without 
   await expect(rows.nth(2).locator('.forecast-time-prefix')).toHaveText('O');
   await expect(rows.nth(2).locator('.forecast-time time')).toHaveText('15:00');
   await expect(rows.nth(2).locator('.forecast-temp')).toContainText('Temperatura: 6');
-  await expect(page.locator('.outlook-text')).toContainText('70%');
-  await expect(page.locator('.outlook-text')).toContainText('20%');
+  const outlookText = page.locator('.outlook-text');
+  await expect(outlookText).toContainText('13:00–14:00 • porywy do 55 km/h');
+  await expect(outlookText).toContainText('14:00–15:00 • 70% szansy opadów');
+  await expect(outlookText).not.toContainText('20%');
   await expect(page.locator('.forecast')).not.toContainText(
     /najlepsz|bezpieczn|polecam|zalecam/i,
   );

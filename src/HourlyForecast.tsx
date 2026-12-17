@@ -20,7 +20,6 @@ import {
   getHourlyRangeEndpoints,
   getHourlyTimeZoneQualifier,
   toIsoTimestamp,
-  type HourlyRangeEndpoint,
 } from './weather/format';
 import type { HourlyForecast as HourlyForecastPoint } from './weather/types';
 
@@ -68,31 +67,25 @@ function RangeTimes({
   );
 }
 
-function formatGapEndpoint(endpoint: HourlyRangeEndpoint): string {
-  return endpoint.qualifier === null
-    ? endpoint.time
-    : `${endpoint.time} (${endpoint.qualifier})`;
-}
-
 /**
- * Labels missing hourly forecast entries rather than a precipitation
- * accumulation interval. Short gaps name each missing entry; longer gaps stay
- * compact with the entry count and the existing range formatter, which keeps
- * midnight, DST and repeated-hour handling intact.
+ * Labels missing internal hourly forecast entries by both the uncovered
+ * preceding-hour interval and the missing endpoint values. The interval start
+ * is derived from the first missing endpoint minus one absolute hour and the
+ * end from the last missing endpoint, so midnight and daylight-saving
+ * transitions keep their absolute-time qualifiers.
  */
 function formatGapLabel(startUnixSeconds: number, endUnixSeconds: number): string {
-  if (startUnixSeconds === endUnixSeconds) {
-    return `Brak prognozy na ${formatHourlyTimeWithZoneQualifier(startUnixSeconds)}`;
-  }
+  const intervalStartUnixSeconds = startUnixSeconds - HOURLY_INTERVAL_SECONDS;
+  const missingInterval = formatHourlyTimeRange(
+    intervalStartUnixSeconds,
+    endUnixSeconds,
+  );
+  const missingPoints =
+    startUnixSeconds === endUnixSeconds
+      ? formatHourlyTimeWithZoneQualifier(startUnixSeconds)
+      : formatHourlyTimeRange(startUnixSeconds, endUnixSeconds);
 
-  const missingCount =
-    (endUnixSeconds - startUnixSeconds) / HOURLY_INTERVAL_SECONDS + 1;
-  if (missingCount === 2) {
-    const { start, end } = getHourlyRangeEndpoints(startUnixSeconds, endUnixSeconds);
-    return `Brak 2 wpisów godzinowych (${formatGapEndpoint(start)}, ${formatGapEndpoint(end)})`;
-  }
-
-  return `Brak ${missingCount} wpisów godzinowych (${formatHourlyTimeRange(startUnixSeconds, endUnixSeconds)})`;
+  return `Brak danych za ${missingInterval} i na godz. ${missingPoints}`;
 }
 
 function formatCoverageGapEnd(endUnixSeconds: number, nowMs: number): string {
@@ -124,15 +117,10 @@ function PrecedingHourRange({
         />
       </span>
       {partiallyElapsed ? (
-        <>
-          <span className="forecast-ongoing" aria-hidden="true">
-            <span className="forecast-partial">w trakcie</span>
-            <span className="forecast-whole-hour">· cała godzina</span>
-          </span>
-          <span className="visually-hidden">
-            Część tego okresu już minęła. Podane wartości dotyczą całej godziny.
-          </span>
-        </>
+        <span className="forecast-ongoing">
+          <span className="forecast-partial">w trakcie</span>
+          <span className="forecast-whole-hour">· cała godzina</span>
+        </span>
       ) : null}
     </p>
   );
@@ -168,16 +156,12 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
 
           {outlook !== null ? (
             <section className="outlook" aria-labelledby="outlook-heading">
-              <h3 className="outlook-heading" id="outlook-heading">
+              <h3 className="visually-hidden" id="outlook-heading">
                 W najbliższych godzinach
               </h3>
               <p className="outlook-text">{outlook}</p>
             </section>
           ) : null}
-
-          <p className="forecast-caption" aria-hidden="true">
-            Szansa opadów, suma i porywy: cały podany przedział.
-          </p>
 
           <div className="forecast-head forecast-head--groups" aria-hidden="true">
             <span className="forecast-head-group forecast-head-group--interval">

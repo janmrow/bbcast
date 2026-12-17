@@ -4,6 +4,7 @@ import { getOutlookSummary } from './outlook';
 import type { HourlyForecast } from './types';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 11, 35); // 12:35 Warsaw
+const NOW_1245_MS = Date.UTC(2026, 0, 15, 11, 45); // 12:45 Warsaw
 
 function warsawUnix(hour: number, day = 15): number {
   return Math.floor(Date.UTC(2026, 0, day, hour - 1, 0) / 1000);
@@ -247,6 +248,399 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe('Między 13:00 a 14:00 porywy do 45 km/h.');
+  });
+
+  it('surfaces the nearer significant gust before a later precipitation highlight (fixture A)', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 22,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 30,
+          precipitationMillimetres: 0.2,
+          windGustsKmh: 55,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 18,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+        point(18, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: 0,
+          windGustsKmh: 10,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(summary).toBe(
+      '13:00–14:00 • porywy do 55 km/h. 16:00–17:00 • 60% szansy opadów.',
+    );
+    expect(summary).not.toContain('80%');
+    expect(summary).not.toContain('spada');
+  });
+
+  it('surfaces an immediately following near gust before the next-hour precipitation highlight (fixture B)', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0.1,
+          windGustsKmh: 20,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 55,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 0.9,
+          windGustsKmh: 25,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0.2,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+        point(18, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: 0,
+          windGustsKmh: 10,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(summary).toBe(
+      '13:00–14:00 • porywy do 55 km/h. 14:00–15:00 • 70% szansy opadów.',
+    );
+    expect(summary).not.toContain('spada');
+  });
+
+  it('resolves multiple eligible near gusts deterministically with the existing selection rule', () => {
+    const hourly = [
+      point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 60 }),
+      point(14, { precipitationProbabilityPercent: 0, windGustsKmh: 45 }),
+      point(15, { precipitationProbabilityPercent: 0, windGustsKmh: 20 }),
+      point(16, {
+        precipitationProbabilityPercent: 20,
+        precipitationMillimetres: 0,
+        windGustsKmh: 15,
+      }),
+      point(17, {
+        precipitationProbabilityPercent: 60,
+        precipitationMillimetres: 0.8,
+        windGustsKmh: 25,
+      }),
+    ];
+
+    expect(getOutlookSummary(hourly, Date.UTC(2026, 0, 15, 11, 15))).toBe(
+      'W trwającej godzinie 12:00–13:00 • porywy do 60 km/h. 16:00–17:00 • 60% szansy opadów.',
+    );
+    expect(getOutlookSummary(hourly, NOW_1245_MS)).toBe(
+      '13:00–14:00 • porywy do 45 km/h. 16:00–17:00 • 60% szansy opadów.',
+    );
+  });
+
+  it('keeps the complete ongoing-hour qualifier when the only eligible near gust is ongoing', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 55 }),
+        point(14, { precipitationProbabilityPercent: 0, windGustsKmh: 20 }),
+        point(15, { precipitationProbabilityPercent: 0, windGustsKmh: 20 }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 • porywy do 55 km/h. 16:00–17:00 • 60% szansy opadów.',
+    );
+  });
+
+  it('applies the near-gust threshold and ignores missing or out-of-window gusts', () => {
+    const atThreshold = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 20 }),
+        point(14, { precipitationProbabilityPercent: 0, windGustsKmh: 40 }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+    const belowThreshold = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 14 }),
+        point(14, {
+          precipitationProbabilityPercent: 0,
+          windGustsKmh: 39.9,
+          windSpeedKmh: 50,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+    const missingGust = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 14 }),
+        point(14, {
+          precipitationProbabilityPercent: 0,
+          windGustsKmh: null,
+          windSpeedKmh: 50,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+    const outOfWindow = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 0, windGustsKmh: 14 }),
+        point(14, { precipitationProbabilityPercent: 0, windGustsKmh: 20 }),
+        point(15, { precipitationProbabilityPercent: 10, windGustsKmh: 55 }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+    const laterThanPrecipitation = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.5,
+          windGustsKmh: 14,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: null,
+          windGustsKmh: 55,
+        }),
+      ],
+      Date.UTC(2026, 0, 15, 11, 15),
+    );
+
+    expect(atThreshold).toContain('13:00–14:00 • porywy do 40 km/h');
+    expect(belowThreshold).not.toContain('porywy');
+    expect(missingGust).not.toContain('porywy');
+    expect(outOfWindow).not.toContain('porywy');
+    expect(laterThanPrecipitation).toBe(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 60%.',
+    );
+  });
+
+  it('uses absolute interval times rather than available-row positions and does not bridge missing coverage', () => {
+    const shifted = getOutlookSummary(
+      [
+        point(15, {
+          precipitationProbabilityPercent: 0,
+          windGustsKmh: 55,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+        point(18, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: 0,
+          windGustsKmh: 10,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+    const followed = getOutlookSummary(
+      [
+        point(14, {
+          precipitationProbabilityPercent: 10,
+          windGustsKmh: 55,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 20,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: 60,
+          precipitationMillimetres: 0.8,
+          windGustsKmh: 25,
+        }),
+        point(18, {
+          precipitationProbabilityPercent: 5,
+          precipitationMillimetres: 0,
+          windGustsKmh: 10,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(shifted).toBe(
+      'Między 16:00 a 17:00 szansa opadów wzrasta do 60%, potem spada do 5%.',
+    );
+    expect(shifted).not.toContain('porywy');
+    expect(followed).toBe(
+      '13:00–14:00 • porywy do 55 km/h. 16:00–17:00 • 60% szansy opadów.',
+    );
+  });
+
+  it('keeps the later precipitation fact when its highlight is an amount fallback', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 20,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0,
+          windGustsKmh: 55,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 18,
+        }),
+        point(16, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 15,
+        }),
+        point(17, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 2,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(summary).toBe(
+      '13:00–14:00 • porywy do 55 km/h. 16:00–17:00 • prognozowana suma opadów 2 mm.',
+    );
+  });
+
+  it('keeps daylight-saving qualifiers and midnight markers explicit in the near-event summary', () => {
+    const springHour = Math.floor(Date.UTC(2026, 2, 29, 1, 0) / 1000);
+    const springSummary = getOutlookSummary(
+      [
+        pointAt(springHour, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 55,
+        }),
+        pointAt(springHour + 7200, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 1,
+          windGustsKmh: 20,
+        }),
+      ],
+      Date.UTC(2026, 2, 29, 0, 45),
+    );
+    const lateEveningNow = Date.UTC(2026, 0, 15, 22, 15);
+    const midnightSummary = getOutlookSummary(
+      [
+        point(0, {
+          precipitationProbabilityPercent: 0,
+          windGustsKmh: 55,
+        }, 16),
+        point(2, {
+          precipitationProbabilityPercent: 70,
+          precipitationMillimetres: 1,
+          windGustsKmh: 20,
+        }, 16),
+      ],
+      lateEveningNow,
+    );
+
+    expect(springSummary).toBe(
+      'W trwającej godzinie 01:00 (czas zimowy)–03:00 (czas letni) • porywy do 55 km/h. 04:00–05:00 • 70% szansy opadów.',
+    );
+    expect(midnightSummary).toBe(
+      'W trwającej godzinie 23:00–00:00 • porywy do 55 km/h. Jutro 01:00–02:00 • 70% szansy opadów.',
+    );
+  });
+
+  it('keeps a calm quiet forecast quiet without inventing a near-event claim', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 5, windGustsKmh: 22 }),
+        point(14, { precipitationProbabilityPercent: 5, windGustsKmh: 26 }),
+        point(15, { precipitationProbabilityPercent: 5, windGustsKmh: 18 }),
+      ],
+      NOW_1245_MS,
+    );
+
+    expect(summary).toBe(
+      'Między 13:00 a 15:00 temperatura i wiatr bez większych zmian. Mała szansa opadów.',
+    );
+    expect(summary).not.toContain('porywy');
   });
 
   it('keeps a high probability with a low amount free of intensity claims', () => {
