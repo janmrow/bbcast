@@ -136,6 +136,39 @@ describe('official IMGW warnings', () => {
     ).toBeTruthy();
   });
 
+  it('shows a meaningful comment and zero probability, suppressing a Brak. comment', async () => {
+    const commented = warningItem({
+      id: 'commented',
+      komentarz: 'Na szczytach porywy mogą przekraczać 100 km/h.',
+      prawdopodobienstwo: '0',
+    });
+    const plain = warningItem({
+      id: 'plain',
+      nazwa_zdarzenia: 'Intensywne opady śniegu',
+      stopien: '1',
+      komentarz: 'Brak.',
+      prawdopodobienstwo: '75',
+    });
+    stubFetch(async () => createResponse(weatherPayload()), {
+      warnings: async () =>
+        createResponse(warningsPayload([commented, plain])),
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const section = warningsSection();
+    expect(section).toHaveTextContent(
+      'Na szczytach porywy mogą przekraczać 100 km/h.',
+    );
+    expect(section).toHaveTextContent('Prawdopodobieństwo: 0%');
+    const plainCard = screen
+      .getByText('Intensywne opady śniegu')
+      .closest('li');
+    expect(plainCard).not.toBeNull();
+    expect(plainCard).not.toHaveTextContent('Brak.');
+    expect(plainCard).toHaveTextContent('Prawdopodobieństwo: 75%');
+  });
+
   it('shows verified no-warning state and stops claiming it when the check is stale', async () => {
     stubFetch(async () => createResponse(weatherPayload()), {
       warnings: async () => createResponse([]),
@@ -330,6 +363,28 @@ describe('model-based air quality', () => {
     expect(section).toHaveTextContent(/PM2\.5\s*0\s*μg\/m³/);
     expect(section).toHaveTextContent(/PM10\s*Brak danych/);
     expect(section).toHaveTextContent('Część danych jest niedostępna');
+  });
+
+  it('shows all air values unavailable without inferring an index', async () => {
+    stubFetch(async () => createResponse(weatherPayload()), {
+      airQuality: async () =>
+        createResponse(
+          airQualityPayload({
+            current: { european_aqi: null, pm2_5: null, pm10: null },
+          }),
+        ),
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const section = airSection();
+    expect(section).toHaveTextContent('Indeks niedostępny');
+    expect(section).toHaveTextContent(/PM2\.5\s*Brak danych/);
+    expect(section).toHaveTextContent(/PM10\s*Brak danych/);
+    expect(section).toHaveTextContent('Brak dostępnych danych');
+    expect(section).not.toHaveTextContent('Część danych jest niedostępna');
+    expect(section).not.toHaveTextContent('Dobra');
+    expect(section).toHaveTextContent('Dane modelu na 12:00');
   });
 
   it('marks hourly model data stale after two hours', async () => {

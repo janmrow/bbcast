@@ -251,6 +251,32 @@ describe('getOutlookSummary', () => {
     );
   });
 
+  it('leads with the ongoing 61% interval over a distant 100% peak (audit scenario)', () => {
+    const nowMs = Date.UTC(2026, 0, 15, 16, 35); // 17:35 Warsaw
+    const distantPeak = getOutlookSummary(
+      [
+        point(18, { precipitationProbabilityPercent: 61 }),
+        point(23, { precipitationProbabilityPercent: 100 }),
+      ],
+      nowMs,
+    );
+    const belowLaterThreshold = getOutlookSummary(
+      [
+        point(18, { precipitationProbabilityPercent: 61 }),
+        point(23, { precipitationProbabilityPercent: 80 }),
+      ],
+      nowMs,
+    );
+
+    expect(distantPeak).toBe(
+      'W trwającej godzinie 17:00–18:00 · Szansa opadów wynosi 61%. Później: 22:00–23:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(belowLaterThreshold).toBe(
+      'W trwającej godzinie 17:00–18:00 · Szansa opadów wynosi 61%.',
+    );
+    expect(belowLaterThreshold).not.toContain('22:00');
+  });
+
   it('leads with the nearest significant gust interval without inventing a later peak', () => {
     const summary = getOutlookSummary(
       [
