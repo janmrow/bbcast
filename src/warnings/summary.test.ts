@@ -241,11 +241,23 @@ describe('getWarningLead', () => {
     }
   });
 
-  it('does not silently drop an approximation qualifier from snow accumulation', () => {
-    expectVerbatimOrPreservingQualifiers(
-      'Prognozowane są opady śniegu, mogące powodować przyrost pokrywy śnieżnej około 10–20 cm.',
-      ['około', '10', '20', 'cm'],
+  it('falls back verbatim for a modal snow warning instead of dropping its uncertainty', () => {
+    const text =
+      'Prognozowane są opady śniegu, mogące powodować przyrost pokrywy śnieżnej około 10–20 cm.';
+
+    expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+  });
+
+  it('keeps an approximation qualifier on a supported snow-accumulation lead', () => {
+    const lead = getWarningLead(
+      'Prognozowany przyrost pokrywy śnieżnej około 10–20 cm.',
     );
+
+    expect(lead.kind).toBe('concise');
+    expect(lead.text).toContain('około');
+    expect(lead.text).toContain('10');
+    expect(lead.text).toContain('20');
+    expect(lead.text).toContain('cm');
   });
 
   it('keeps other approximation and uncertainty qualifiers instead of dropping them', () => {
@@ -357,6 +369,31 @@ describe('getWarningLead', () => {
       'Prognozowany przyrost pokrywy śnieżnej powyżej 700 m n.p.m.',
       'Prognozowane są opady śniegu o 20 cm powyżej 700 m n.p.m.',
       'Prognozowany silny wiatr w porywach do 80 km/h w górach.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
+  });
+
+  it('falls back verbatim for multiple recognised altitude restrictions', () => {
+    const examples = [
+      'Prognozowane są opady śniegu powyżej 700 m n.p.m., powodujące przyrost pokrywy śnieżnej o 20 cm poniżej 700 m n.p.m.',
+      'Prognozowany przyrost pokrywy śnieżnej o 20 cm powyżej 700 m n.p.m. i o 10 cm poniżej 700 m n.p.m.',
+      'Prognozowany przyrost pokrywy śnieżnej o 20 cm powyżej 700 m n.p.m. powyżej 700 m n.p.m.',
+      'Prognozowany silny wiatr powyżej 700 m n.p.m., w porywach do 80 km/h, poniżej 900 m n.p.m.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
+  });
+
+  it('falls back verbatim for percent qualifiers attached to an effect', () => {
+    const examples = [
+      'Prognozowany silny wiatr w porywach do 80 km/h (70%).',
+      'Prognozowany silny wiatr w porywach do 80 km/h z prawdopodobieństwem 70%.',
+      'Prognozowany przyrost pokrywy śnieżnej o 20 cm (80%).',
     ];
 
     for (const text of examples) {

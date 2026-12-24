@@ -21,10 +21,10 @@ export type WarningLead =
  * wind-gust warnings and snow-cover accumulation warnings. The effect text is
  * derived from official source values/phrasing (snow ranges are normalized and
  * approximation qualifiers such as `około` are preserved), followed by any
- * explicit altitude phrase. Unmatched wording, numeric/time qualifiers, extra
- * hazards or ambiguous scopes keep the complete official warning verbatim.
- * When a concise lead is shown, the complete official text remains available
- * in the card details.
+ * explicit altitude phrase. Unmatched wording, modal uncertainty such as
+ * `mogące powodować`, numeric/time qualifiers, extra hazards or ambiguous
+ * scopes keep the complete official warning verbatim. When a concise lead is
+ * shown, the complete official text remains available in the card details.
  */
 interface ConciseLeadMatch {
   displayText: string;
@@ -47,7 +47,7 @@ const SNOWFALL_TEMPLATE = new RegExp(
   String.raw`^Prognozowane\s+są\s+opady\s+śniegu` +
     String.raw`(?:,\s*okresami\s+o\s+natężeniu\s+(?:słabym|umiarkowanym|silnym))?` +
     ALTITUDE_AFTER +
-    String.raw`(?:,\s*|\s+)(?:powodujące|mogące\s+powodować)\s+` +
+    String.raw`(?:,\s*|\s+)powodujące\s+` +
     ALTITUDE_BEFORE +
     SNOW_EFFECT_SOURCE +
     ALTITUDE_AFTER +
