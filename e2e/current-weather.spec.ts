@@ -8,13 +8,20 @@ import {
 } from './support/weather';
 
 const WEATHER_API_ORIGIN = 'https://api.open-meteo.com';
+const AIR_QUALITY_API_ORIGIN = 'https://air-quality-api.open-meteo.com';
+const WARNINGS_API_ORIGIN = 'https://danepubliczne.imgw.pl';
+const ALLOWED_API_ORIGINS = new Set([
+  WEATHER_API_ORIGIN,
+  AIR_QUALITY_API_ORIGIN,
+  WARNINGS_API_ORIGIN,
+]);
 
 function isExternalHttpRequest(url: string, appOrigin: string): boolean {
   const parsed = new URL(url);
   return (
     (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
     parsed.origin !== appOrigin &&
-    parsed.origin !== WEATHER_API_ORIGIN
+    !ALLOWED_API_ORIGINS.has(parsed.origin)
   );
 }
 
@@ -55,10 +62,9 @@ test('renders a complete current-weather reading, shared precipitation window an
   await expect(page.getByText('Aktualny odczyt', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Dane modelowe Open-Meteo', { exact: true })).toHaveCount(0);
 
-  await expect(page.getByRole('link', { name: 'Open-Meteo' })).toHaveAttribute(
-    'href',
-    'https://open-meteo.com/',
-  );
+  await expect(
+    page.getByRole('link', { name: 'Open-Meteo', exact: true }),
+  ).toHaveAttribute('href', 'https://open-meteo.com/');
   await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
     'href',
     'https://creativecommons.org/licenses/by/4.0/',
@@ -66,7 +72,7 @@ test('renders a complete current-weather reading, shared precipitation window an
 
   await page.getByText('O danych', { exact: true }).click();
   await expect(page.getByText(/centrum Bielska-Białej/)).toBeVisible();
-  await expect(page.getByText(/Model pogodowy wykorzystuje pomiary/)).toBeVisible();
+  await expect(page.getByText(/Model szacuje pogodę/)).toBeVisible();
   await expect(page.getByText(/adres IP/)).toBeVisible();
   await expect(page.getByText(/zapamiętuje tylko wybrany motyw/i)).toBeVisible();
   await expect(page.getByText(/bbcast:appearance/)).toHaveCount(0);
@@ -196,7 +202,7 @@ test('marks data stale as time passes and never polls the provider', async ({ pa
   expect(mock.requests()).toBe(1);
 });
 
-test('blocks manual retry until a Retry-After deadline and releases it in the browser', async ({
+test('pauses the weather request until a Retry-After deadline while keeping other sources refreshable', async ({
   page,
 }) => {
   const mock = await mockWeather(page, async (route, requestCount) => {
@@ -213,7 +219,7 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   await page.goto('/bbcast/');
 
   const coolingButton = page.getByRole('button', { name: 'Odśwież' });
-  await expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
   await expect(page.getByText(/Możesz spróbować ponownie po godz. \d{2}:\d{2}:\d{2}\./)).toBeVisible();
 
   await coolingButton.click({ force: true });
@@ -225,8 +231,9 @@ test('blocks manual retry until a Retry-After deadline and releases it in the br
   await page.clock.runFor(30_000);
   await expect(page.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
     'aria-disabled',
-    'true',
+    'false',
   );
+  await expect(page.getByText(/Możesz spróbować ponownie/)).toBeVisible();
   expect(mock.requests()).toBe(1);
 
   await page.clock.runFor(15_001);
@@ -279,7 +286,7 @@ test('serves the static ridge favicon from the built base path', async ({ page }
   );
 });
 
-test('requests only the weather API and its own origin', async ({ page }) => {
+test('requests only the documented provider APIs and its own origin', async ({ page }) => {
   const requestedUrls: string[] = [];
   page.on('request', (request) => {
     requestedUrls.push(request.url());
@@ -305,9 +312,32 @@ test('requests only the weather API and its own origin', async ({ page }) => {
   expect(weatherUrl.searchParams.get('longitude')).toBe('19.04');
   expect(weatherUrl.searchParams.get('timezone')).toBe('Europe/Warsaw');
   expect(weatherUrl.searchParams.get('forecast_hours')).toBe('7');
+  expect(weatherUrl.searchParams.get('forecast_days')).toBe('3');
+  expect(weatherUrl.searchParams.get('daily')).toBe(
+    'temperature_2m_max,temperature_2m_min,weather_code',
+  );
   expect(weatherUrl.searchParams.get('temperature_unit')).toBe('celsius');
   expect(weatherUrl.searchParams.get('wind_speed_unit')).toBe('kmh');
   expect(weatherUrl.searchParams.get('precipitation_unit')).toBe('mm');
+  expect(weatherUrl.searchParams.get('timeformat')).toBe('unixtime');
+
+  const airRequests = initialRequests.filter(
+    (url) => new URL(url).origin === AIR_QUALITY_API_ORIGIN,
+  );
+  expect(airRequests).toHaveLength(1);
+  const airUrl = new URL(airRequests[0]);
+  expect(airUrl.pathname).toBe('/v1/air-quality');
+  expect(airUrl.searchParams.get('latitude')).toBe('49.82');
+  expect(airUrl.searchParams.get('longitude')).toBe('19.04');
+  expect(airUrl.searchParams.get('current')).toBe('pm10,pm2_5,european_aqi');
+  expect(airUrl.searchParams.get('timezone')).toBe('Europe/Warsaw');
+  expect(airUrl.searchParams.get('timeformat')).toBe('unixtime');
+
+  const warningRequests = initialRequests.filter(
+    (url) => new URL(url).origin === WARNINGS_API_ORIGIN,
+  );
+  expect(warningRequests).toHaveLength(1);
+  expect(new URL(warningRequests[0]).pathname).toBe('/api/data/warningsmeteo');
 
   // Unrelated origins that merely share a textual prefix with an allowed
   // origin must still count as external. Both synthetic probes are fulfilled
@@ -340,6 +370,14 @@ test('requests only the weather API and its own origin', async ({ page }) => {
     requestedUrls.filter((url) => isExternalHttpRequest(url, appOrigin)),
   ).toEqual(syntheticUrls);
   expect(requestedUrls.filter(isWeatherApiRequest)).toEqual(weatherRequests);
+  expect(
+    requestedUrls.filter(
+      (url) => new URL(url).origin === AIR_QUALITY_API_ORIGIN,
+    ),
+  ).toEqual(airRequests);
+  expect(
+    requestedUrls.filter((url) => new URL(url).origin === WARNINGS_API_ORIGIN),
+  ).toEqual(warningRequests);
 });
 
 test('keeps keyboard focus on the refresh control across successful refreshes', async ({
@@ -460,8 +498,11 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
   await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
   await page.keyboard.press('Enter');
 
-  const openMeteoLink = page.getByRole('link', { name: 'Open-Meteo' });
-  await page.keyboard.press('Tab');
+  const openMeteoLink = page.getByRole('link', {
+    name: 'Open-Meteo',
+    exact: true,
+  });
+  await page.getByText('O danych', { exact: true }).focus();
   await expect(page.getByText('O danych', { exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(openMeteoLink).toBeFocused();

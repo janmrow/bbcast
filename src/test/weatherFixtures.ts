@@ -10,6 +10,23 @@ export const OBSERVED_UNIX_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 
 export const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 } as const;
 
 /**
+ * Open-Meteo encodes local daily boundaries with the response's fixed
+ * `utc_offset_seconds`, including across DST transitions.
+ */
+export function openMeteoDailyTimestamp(
+  date: string,
+  utcOffsetSeconds: number,
+): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 1000 - utcOffsetSeconds;
+}
+
+export function civilDayNumber(date: string): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+/**
  * Independent provider contract example: the complete documented Open-Meteo
  * WMO weather interpretation code set.
  */
@@ -52,20 +69,50 @@ const DEFAULT_HOURLY_UNITS = {
   is_day: '',
 };
 
+const DEFAULT_DAILY_UNITS = {
+  time: 'unixtime',
+  temperature_2m_max: '°C',
+  temperature_2m_min: '°C',
+  weather_code: 'wmo code',
+};
+
+export interface DailyPoint {
+  at: number;
+  min: number | null;
+  max: number | null;
+  code: number | null;
+}
+
+export function dailyForecast(
+  points: readonly DailyPoint[],
+): Record<string, unknown> {
+  return {
+    time: points.map((point) => point.at),
+    temperature_2m_max: points.map((point) => point.max),
+    temperature_2m_min: points.map((point) => point.min),
+    weather_code: points.map((point) => point.code),
+  };
+}
+
 export interface WeatherPayloadOptions {
   latitude?: unknown;
   longitude?: unknown;
   timezone?: unknown;
+  utcOffsetSeconds?: unknown;
   current?: unknown;
   currentUnits?: unknown;
   hourly?: unknown;
   hourlyUnits?: unknown;
+  daily?: unknown;
+  dailyUnits?: unknown;
   omit?: {
     top?: readonly string[];
     current?: readonly string[];
     currentUnits?: readonly string[];
     hourly?: readonly string[];
     hourlyUnits?: readonly string[];
+    daily?: readonly string[];
+    dailyUnits?: readonly string[];
   };
 }
 
@@ -87,6 +134,7 @@ export function weatherPayload(
     latitude: NEARBY_GRID_POINT.latitude,
     longitude: NEARBY_GRID_POINT.longitude,
     timezone: 'Europe/Warsaw',
+    utc_offset_seconds: 3600,
     current_units: { ...DEFAULT_CURRENT_UNITS },
     current: { ...DEFAULT_CURRENT },
   };
@@ -95,6 +143,9 @@ export function weatherPayload(
     if (Object.hasOwn(options, key)) {
       payload[key] = options[key];
     }
+  }
+  if (Object.hasOwn(options, 'utcOffsetSeconds')) {
+    payload.utc_offset_seconds = options.utcOffsetSeconds;
   }
 
   if (Object.hasOwn(options, 'current')) {
@@ -117,6 +168,18 @@ export function weatherPayload(
     payload.hourly_units = applySectionOverrides(
       DEFAULT_HOURLY_UNITS,
       options.hourlyUnits,
+    );
+  }
+
+  if (Object.hasOwn(options, 'daily')) {
+    payload.daily = options.daily;
+    payload.daily_units = Object.hasOwn(options, 'dailyUnits')
+      ? applySectionOverrides(DEFAULT_DAILY_UNITS, options.dailyUnits)
+      : { ...DEFAULT_DAILY_UNITS };
+  } else if (Object.hasOwn(options, 'dailyUnits')) {
+    payload.daily_units = applySectionOverrides(
+      DEFAULT_DAILY_UNITS,
+      options.dailyUnits,
     );
   }
 
@@ -145,6 +208,18 @@ export function weatherPayload(
   if (isPlainRecord(payload.hourly_units)) {
     for (const key of options.omit?.hourlyUnits ?? []) {
       delete payload.hourly_units[key];
+    }
+  }
+
+  if (isPlainRecord(payload.daily)) {
+    for (const key of options.omit?.daily ?? []) {
+      delete payload.daily[key];
+    }
+  }
+
+  if (isPlainRecord(payload.daily_units)) {
+    for (const key of options.omit?.dailyUnits ?? []) {
+      delete payload.daily_units[key];
     }
   }
 

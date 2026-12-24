@@ -240,9 +240,10 @@ describe('the appearance preference in the running app', () => {
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
 
     vi.setSystemTime(NOW_MS + 61_000);
     act(() => {

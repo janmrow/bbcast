@@ -77,7 +77,7 @@ describe('short-term outlook in the running app', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const outlookRegion = screen.getByRole('region', {
-      name: 'W najbliższych godzinach',
+      name: 'W skrócie: najbliższe zmiany',
     });
     expect(
       outlookRegion.querySelector('.outlook-text')?.textContent,
@@ -90,6 +90,103 @@ describe('short-term outlook in the running app', () => {
     );
     expect(rows[1]).toHaveTextContent(/suma opadów.*1,2\s*mm/i);
     expect(rows[1]).toHaveTextContent(/szansa opadów.*70\s*%/i);
+  });
+
+  it('keeps nearer precipitation amounts and same-interval immediate gusts consistent with visible rows', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 2.8,
+              code: 3,
+              probability: null,
+              apparentTemperature: 0,
+              precipitation: 4,
+              windSpeed: 10,
+              windGusts: 18,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 1.9,
+              code: 61,
+              probability: 80,
+              apparentTemperature: -1.5,
+              precipitation: 1.2,
+              windSpeed: 16,
+              windGusts: 32,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    const first = render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const amountOutlook = screen.getByRole('region', {
+      name: 'W skrócie: najbliższe zmiany',
+    });
+    expect(amountOutlook.querySelector('.outlook-text')?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    const amountRows = screen.getAllByRole('listitem');
+    expect(amountRows).toHaveLength(2);
+    expect(amountRows[0].querySelector('.forecast-probability-value')).toHaveTextContent(
+      'Brak danych',
+    );
+    expect(amountRows[0].querySelector('.forecast-note')).toHaveTextContent(
+      'Suma opadów 4 mm',
+    );
+    expect(amountRows[1].querySelector('.forecast-probability-value')).toHaveTextContent(
+      '80%',
+    );
+    first.unmount();
+
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 2.8,
+              code: 61,
+              probability: 61,
+              apparentTemperature: 0,
+              precipitation: 1.2,
+              windSpeed: 20,
+              windGusts: 85,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 1.9,
+              code: 63,
+              probability: 100,
+              apparentTemperature: -1.5,
+              precipitation: 1.5,
+              windSpeed: 15,
+              windGusts: 25,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const gustOutlook = screen.getByRole('region', {
+      name: 'W skrócie: najbliższe zmiany',
+    });
+    expect(gustOutlook.querySelector('.outlook-text')?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 85 km/h. Szansa opadów wynosi 61%. Później: 13:00–14:00 · Szansa opadów wynosi 100%.',
+    );
+    const gustRows = screen.getAllByRole('listitem');
+    expect(gustRows).toHaveLength(2);
+    expect(gustRows[0]).toHaveTextContent('61%');
+    expect(gustRows[0].querySelector('.forecast-note')).toHaveTextContent(
+      'Porywy do 85 km/h',
+    );
+    expect(gustRows[1]).toHaveTextContent('100%');
   });
 
   it('recomputes and drops expired evidence at the exact forecast boundary without polling', async () => {
@@ -129,7 +226,7 @@ describe('short-term outlook in the running app', () => {
     });
 
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
     );
@@ -138,7 +235,7 @@ describe('short-term outlook in the running app', () => {
       await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs - 1);
     });
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
     );
@@ -148,7 +245,7 @@ describe('short-term outlook in the running app', () => {
     });
 
     expect(
-      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).not.toBeInTheDocument();
     const remainingRows = screen.getAllByRole('listitem');
     expect(remainingRows).toHaveLength(1);
@@ -215,15 +312,15 @@ describe('short-term outlook in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
-      '13:00–14:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByRole('region', { name: 'W najbliższych godzinach' }),
+      await screen.findByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent('13:00–14:00 · Szansa opadów wzrasta do 75%.');
     expect(
       document.querySelector('.refresh-feedback')?.textContent,
@@ -258,7 +355,7 @@ describe('short-term outlook in the running app', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
     );
@@ -272,14 +369,17 @@ describe('short-term outlook in the running app', () => {
       'Nie udało się odświeżyć.',
     );
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
     );
-    expect(screen.queryByText(/Zaktualizowano|Sprawdzono|Pobrano/)).not.toBeInTheDocument();
+    expect(document.querySelector('.refresh-feedback')?.textContent).toBe(
+      'Odświeżono część danych.',
+    );
+    expect(screen.queryByText(/Zaktualizowano|Pobrano|Sprawdzono dane/)).not.toBeInTheDocument();
   });
 
   it('omits the outlook when the validated forecast has no supported summary', async () => {
@@ -306,7 +406,7 @@ describe('short-term outlook in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(
-      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Bez opadów|nie przewiduje opadów/i)).not.toBeInTheDocument();
   });

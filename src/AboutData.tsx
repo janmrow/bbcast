@@ -1,3 +1,11 @@
+import {
+  CREATIVE_COMMONS_ATTRIBUTION_URL,
+  IMGW_API_DOCS_URL,
+  IMGW_WARNINGS_URL,
+  OPEN_METEO_AIR_QUALITY_DOCS_URL,
+  OPEN_METEO_URL,
+} from './links';
+
 export function AboutData() {
   return (
     <footer className="footer">
@@ -7,49 +15,81 @@ export function AboutData() {
           <section>
             <h3>Skąd znamy pogodę?</h3>
             <p>
-              Dane pochodzą z Open-Meteo. Model pogodowy wykorzystuje pomiary, by
-              oszacować obecną i przyszłą pogodę w centrum Bielska-Białej. Nawet bieżąca
-              temperatura jest takim oszacowaniem. W Twojej dzielnicy warunki mogą być
-              inne. BBcast nie służy do oceny bezpieczeństwa w górach.
+              Dane pochodzą z Open-Meteo. Model szacuje pogodę dla centrum Bielska-Białej;
+              bieżąca temperatura też jest oszacowaniem; w Twojej dzielnicy może być
+              inaczej. BBcast nie służy do oceny bezpieczeństwa w górach. Opis na jutro to
+              najbardziej znaczący warunek dnia, nie pogoda całodobowa ani dokładny czas
+              zjawiska.
+            </p>
+          </section>
+          <section>
+            <h3>Skąd znamy jakość powietrza?</h3>
+            <p>
+              To model CAMS ENSEMBLE (Copernicus) przez Open-Meteo, nie pomiar ze
+              stacji: europejski indeks EAQI (nie polski indeks GIOŚ) oraz PM2.5 i PM10
+              dla okolicy (11 km). Link do stacji GIOŚ przy ul. Partyzantów jest w
+              sekcji jakości powietrza.
+            </p>
+          </section>
+          <section>
+            <h3>Ostrzeżenia IMGW</h3>
+            <p>
+              Dane IMGW-PIB filtrowane po TERYT 2461 (miasto Bielsko-Biała) i
+              przetworzone. Źródłem pochodzenia danych jest Instytut Meteorologii i
+              Gospodarki Wodnej – Państwowy Instytut Badawczy. Ostrzeżenia obejmują
+              obszar administracyjny i góry; sprawdź ograniczenia IMGW.
             </p>
           </section>
           <section>
             <h3>Jak czytać godziny?</h3>
-            <p>Opady w górnym panelu dotyczą minionego okresu. Mogło już przestać padać.</p>
             <p>
-              W wierszu 20–21 szansa opadów, ich suma i porywy dotyczą całej godziny,
-              nawet jeśli część już minęła. Temperatura i wiatr dotyczą godziny 21:00.
-              Rozwiń wiersz, żeby zobaczyć szczegóły.
+              Opady u góry dotyczą minionego okresu. W wierszu 20–21 szansa opadów, ich
+              suma i porywy dotyczą całej godziny, nawet częściowo minionej. Temperatura i
+              wiatr dotyczą godziny 21:00. Skrót wskazuje najbliższe zmiany, a
+              „Później” dalszy szczyt lub zagrożenie; przedziały nie wyznaczają dokładnego
+              początku ani końca zjawiska.
             </p>
           </section>
           <section>
             <h3>Jak świeże są dane?</h3>
             <p>
-              „Stan na” wskazuje godzinę, której dotyczą dane. Gdy dane mają ponad 30
-              minut, zobaczysz ostrzeżenie. Wszystkie godziny podajemy według czasu w
-              Polsce.
+              Godziny podajemy według czasu w Polsce. Dane pogodowe starsze niż 30
+              minut oraz jakość powietrza i niepotwierdzone ostrzeżenia starsze niż 2
+              godziny oznaczamy jako nieaktualne.
             </p>
           </section>
           <section>
             <h3>Prywatność</h3>
             <p>
-              Przeglądarka pobiera pogodę bezpośrednio z Open-Meteo. Serwis otrzymuje
-              m.in. Twój adres IP i informacje o przeglądarce; jest niezależnym
-              administratorem tych danych. BBcast zapamiętuje tylko wybrany motyw — i
-              dopiero po Twoim wyborze. Nie używamy reklam, kont, plików cookie ani
-              narzędzi analitycznych.
+              Przeglądarka pobiera pogodę i jakość powietrza z Open-Meteo oraz ostrzeżenia
+              z IMGW-PIB; serwisy otrzymują m.in. Twój adres IP i informacje o
+              przeglądarce jako niezależni administratorzy tych danych. BBcast
+              zapamiętuje tylko wybrany motyw; bez reklam, kont, plików cookie i
+              analityki.
             </p>
           </section>
         </div>
       </details>
       <p className="attribution">
         Dane:{' '}
-        <a href="https://open-meteo.com/" rel="noopener">
+        <a href={OPEN_METEO_URL} rel="noopener">
           Open-Meteo
         </a>{' '}
         ·{' '}
-        <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">
+        <a href={OPEN_METEO_AIR_QUALITY_DOCS_URL} rel="noopener">
+          CAMS ENSEMBLE / Copernicus
+        </a>{' '}
+        ·{' '}
+        <a href={CREATIVE_COMMONS_ATTRIBUTION_URL} rel="noopener">
           CC BY 4.0
+        </a>{' '}
+        ·{' '}
+        <a href={IMGW_API_DOCS_URL} rel="noopener">
+          IMGW-PIB
+        </a>{' '}
+        (dane przetworzone) ·{' '}
+        <a href={IMGW_WARNINGS_URL} rel="noopener">
+          Oficjalne ostrzeżenia IMGW
         </a>
       </p>
     </footer>

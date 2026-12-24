@@ -51,7 +51,10 @@ describe('App', () => {
     );
     await userEvent.click(screen.getByText('O danych'));
     expect(
-      screen.getByText(/Serwis otrzymuje m\.in\. Twój adres IP i informacje o przeglądarce/),
+      screen.getByText(/Przeglądarka pobiera pogodę i jakość powietrza z Open-Meteo/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/serwisy otrzymują m\.in\. Twój adres IP i informacje o przeglądarce/),
     ).toBeInTheDocument();
     expect(screen.getByText(/zapamiętuje tylko wybrany motyw/i)).toBeInTheDocument();
     expect(screen.queryByText(/bbcast:appearance/)).not.toBeInTheDocument();
@@ -139,10 +142,11 @@ describe('App', () => {
     expect(container.querySelectorAll('.condition-block--precip')).toHaveLength(1);
     expectSharedCondition('12:15–12:30', 'Słaby deszcz', /0,2\s*mm/);
     expect(container.querySelector('.fact--precip')).toBeNull();
-    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
-      'Odczuwalna',
-      'Wiatr',
-    ]);
+    expect(
+      within(document.querySelector('.current-column') as HTMLElement)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Odczuwalna', 'Wiatr']);
     unmount();
 
     stubFetch(async () =>
@@ -155,11 +159,11 @@ describe('App', () => {
     expect(instantRender.container.querySelector('.condition-block')).not.toHaveTextContent(
       'przed odczytem',
     );
-    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
-      'Odczuwalna',
-      'Wiatr',
-      'Opady',
-    ]);
+    expect(
+      within(document.querySelector('.current-column') as HTMLElement)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Odczuwalna', 'Wiatr', 'Opady']);
     expect(instantRender.container.querySelectorAll('.fact--precip')).toHaveLength(1);
     expect(instantRender.container.querySelector('.fact--precip')).toHaveTextContent(
       /Opady\s*0,2\s*mm, okres 12:15–12:30/,
@@ -441,6 +445,8 @@ describe('App', () => {
       [...(body as HTMLElement).querySelectorAll('h3')].map((heading) => heading.textContent),
     ).toEqual([
       'Skąd znamy pogodę?',
+      'Skąd znamy jakość powietrza?',
+      'Ostrzeżenia IMGW',
       'Jak czytać godziny?',
       'Jak świeże są dane?',
       'Prywatność',
@@ -451,17 +457,20 @@ describe('App', () => {
       .split(/\s+/)
       .filter(Boolean).length;
     expect(wordCount).toBeGreaterThanOrEqual(120);
-    expect(wordCount).toBeLessThanOrEqual(155);
+    expect(wordCount).toBeLessThanOrEqual(230);
 
     expect(body).toHaveTextContent('centrum Bielska-Białej');
     expect(body).toHaveTextContent(/nie służy do oceny bezpieczeństwa w górach/i);
     expect(body).toHaveTextContent('20–21');
     expect(body).toHaveTextContent('Temperatura i wiatr dotyczą godziny 21:00');
-    expect(body).toHaveTextContent('ponad 30 minut');
+    expect(body).toHaveTextContent('starsze niż 30 minut');
     expect(body).toHaveTextContent('czasu w Polsce');
     expect(body).toHaveTextContent('adres IP');
-    expect(body).toHaveTextContent('niezależnym administratorem');
+    expect(body).toHaveTextContent('niezależni administratorzy');
     expect(body).toHaveTextContent('tylko wybrany motyw');
+    expect(body).toHaveTextContent('CAMS');
+    expect(body).toHaveTextContent('EAQI');
+    expect(body).toHaveTextContent('TERYT 2461');
     expect(body).not.toHaveTextContent(/49,82|19,04|siatk|bbcast:appearance|po lewej|po prawej/);
     expect(screen.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible();

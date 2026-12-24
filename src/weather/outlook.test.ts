@@ -63,7 +63,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–15:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–15:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(summary?.match(/[.!?](?:\s|$)/g)).toHaveLength(2);
   });
@@ -88,7 +88,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–15:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–15:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -202,7 +202,7 @@ describe('getOutlookSummary', () => {
     expect(summary).not.toMatch(/usta|kończ|o 14:00/);
   });
 
-  it('prefers a meaningful fully future signal over a nearly expired ongoing hour', () => {
+  it('leads with the nearest ongoing precipitation interval and keeps later peaks secondary', () => {
     const summary = getOutlookSummary(
       [
         point(13, {
@@ -218,28 +218,198 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–14:00 · Szansa opadów wynosi 70%.',
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 90%.',
     );
-    expect(summary).not.toContain('12:00–13:00');
+    expect(summary).not.toContain('Później');
   });
 
-  it('keeps the ongoing hour at the start of the hour and flips only after majority elapsed', () => {
+  it('keeps the nearest ongoing hour highlighted until it expires and mentions a later peak when useful', () => {
     const hourly = [
       point(13, { precipitationProbabilityPercent: 90 }),
       point(14, { precipitationProbabilityPercent: 70 }),
     ];
-    const earlyNow = Math.floor(Date.UTC(2026, 0, 15, 11, 5) / 1000) * 1000;
-    const halfElapsedNow = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 1000) * 1000;
+    const earlyNow = Date.UTC(2026, 0, 15, 11, 5);
+    const halfElapsedNow = Date.UTC(2026, 0, 15, 11, 30);
 
     expect(getOutlookSummary(hourly, earlyNow)).toBe(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 90%.',
     );
     expect(getOutlookSummary(hourly, halfElapsedNow)).toBe(
-      '13:00–14:00 · Szansa opadów wynosi 70%.',
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 90%.',
+    );
+
+    const distantPeak = getOutlookSummary(
+      [
+        point(13, { precipitationProbabilityPercent: 61 }),
+        point(14, { precipitationProbabilityPercent: 20 }),
+        point(18, { precipitationProbabilityPercent: 100 }),
+      ],
+      Date.UTC(2026, 0, 15, 11, 35),
+    );
+    expect(distantPeak).toBe(
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 61%. Później: 17:00–18:00 · Szansa opadów wynosi 100%.',
     );
   });
 
-  it('prefers a fully future gust interval over a nearly expired higher gust', () => {
+  it('leads with the ongoing 61% interval over a distant 100% peak (audit scenario)', () => {
+    const nowMs = Date.UTC(2026, 0, 15, 16, 35); // 17:35 Warsaw
+    const distantPeak = getOutlookSummary(
+      [
+        point(18, { precipitationProbabilityPercent: 61 }),
+        point(23, { precipitationProbabilityPercent: 100 }),
+      ],
+      nowMs,
+    );
+    const belowLaterThreshold = getOutlookSummary(
+      [
+        point(18, { precipitationProbabilityPercent: 61 }),
+        point(23, { precipitationProbabilityPercent: 80 }),
+      ],
+      nowMs,
+    );
+
+    expect(distantPeak).toBe(
+      'W trwającej godzinie 17:00–18:00 · Szansa opadów wynosi 61%. Później: 22:00–23:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(belowLaterThreshold).toBe(
+      'W trwającej godzinie 17:00–18:00 · Szansa opadów wynosi 61%.',
+    );
+    expect(belowLaterThreshold).not.toContain('22:00');
+  });
+
+  it('keeps a nearer meaningful precipitation amount ahead of a later qualifying probability', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+        }),
+      ],
+      NOW_MS,
+    );
+    const subThresholdAmount = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0.9,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+        }),
+      ],
+      NOW_MS,
+    );
+    const belowProbabilityThreshold = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 49,
+          precipitationMillimetres: 0,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    expect(subThresholdAmount).toBe(
+      '13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    expect(belowProbabilityThreshold).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm.',
+    );
+  });
+
+  it('keeps significant gusts in the same immediate interval as precipitation', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 61,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 85,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 100,
+          precipitationMillimetres: 1.5,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_MS,
+    );
+    const amountWithGust = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+          windGustsKmh: 68,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 85 km/h. Szansa opadów wynosi 61%. Później: 13:00–14:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(amountWithGust).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 68 km/h. Prognozowana suma opadów 4 mm.',
+    );
+  });
+
+  it('keeps significant gusts in the same following-hour interval as precipitation', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 12,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 61,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 85,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 100,
+          precipitationMillimetres: 1.5,
+          windGustsKmh: 20,
+        }),
+      ],
+      NOW_MS,
+    );
+    const amountGustAndLaterPeak = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+          windGustsKmh: 68,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 20,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      '13:00–14:00 · Porywy do 85 km/h. Szansa opadów wzrasta do 61%. Później: 14:00–15:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(amountGustAndLaterPeak).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 68 km/h. Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+  });
+
+  it('leads with the nearest significant gust interval without inventing a later peak', () => {
     const summary = getOutlookSummary(
       [
         point(13, { windSpeedKmh: 20, windGustsKmh: 57 }),
@@ -248,10 +418,12 @@ describe('getOutlookSummary', () => {
       NOW_MS,
     );
 
-    expect(summary).toBe('13:00–14:00 · Porywy do 45 km/h.');
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 57 km/h.',
+    );
   });
 
-  it('surfaces the nearer significant gust before a later precipitation highlight (fixture A)', () => {
+  it('surfaces the nearest precipitation and an approaching gust hazard (fixture A)', () => {
     const summary = getOutlookSummary(
       [
         point(13, {
@@ -289,9 +461,8 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–14:00 · Porywy do 55 km/h. 16:00–17:00 · 60% szansy opadów.',
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%. Później: 13:00–14:00 · Porywy do 55 km/h.',
     );
-    expect(summary).not.toContain('80%');
     expect(summary).not.toContain('spada');
   });
 
@@ -359,7 +530,7 @@ describe('getOutlookSummary', () => {
       'W trwającej godzinie 12:00–13:00 · Porywy do 60 km/h. 16:00–17:00 · 60% szansy opadów.',
     );
     expect(getOutlookSummary(hourly, NOW_1245_MS)).toBe(
-      '13:00–14:00 · Porywy do 45 km/h. 16:00–17:00 · 60% szansy opadów.',
+      'W trwającej godzinie 12:00–13:00 · Porywy do 60 km/h. 16:00–17:00 · 60% szansy opadów.',
     );
   });
 
@@ -487,7 +658,7 @@ describe('getOutlookSummary', () => {
     expect(missingGust).not.toContain('porywy');
     expect(outOfWindow).not.toContain('porywy');
     expect(laterThanPrecipitation).toBe(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 60%.',
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 60%. Później: 13:00–14:00 · Porywy do 55 km/h.',
     );
   });
 
@@ -639,7 +810,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–15:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–15:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(summary).not.toContain('porywy');
   });
@@ -888,7 +1059,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -936,7 +1107,7 @@ describe('getOutlookSummary', () => {
     expect(gustWithoutWind).toBe('13:00–14:00 · Porywy do 45 km/h.');
     expect(windWithoutGusts).toBe('Około 14:00 · Wiatr osiągnie 50 km/h.');
     expect(stableWithoutGusts).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura bez większych zmian.',
     );
     expect(stableWithoutGusts).not.toContain('Wiatr bez większych zmian');
   });
@@ -1128,7 +1299,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '02:00 (czas letni)–02:00 (czas zimowy) · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '02:00 (czas letni)–02:00 (czas zimowy) · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -1140,7 +1311,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '19:00–20:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '19:00–20:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(summary).not.toContain('Do 20:00');
     expect(summary).not.toContain('17:00');
@@ -1234,7 +1405,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(atLowChanceBoundary).toBe(
-      '13:00–15:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–15:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(aboveLowChanceBoundary).toBe(
       '13:00–15:00 · Temperatura i wiatr bez większych zmian.',
@@ -1325,10 +1496,10 @@ describe('getOutlookSummary', () => {
       '13:00–15:00 · Temperatura i wiatr bez większych zmian.',
     );
     expect(getOutlookSummary(hourly, warsawUnix(13) * 1000)).toBe(
-      '14:00–15:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '14:00–15:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(getOutlookSummary(hourly, warsawUnix(13) * 1000 + 1)).toBe(
-      '14:00–15:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '14:00–15:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -1440,7 +1611,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '19:00–20:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '19:00–20:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -1455,7 +1626,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '18:00–19:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '18:00–19:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(summary).not.toContain('pogody');
   });
@@ -1471,7 +1642,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '18:00–19:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '18:00–19:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(summary).not.toContain('pogody');
   });
@@ -1537,13 +1708,13 @@ describe('getOutlookSummary', () => {
     );
 
     expect(atLimit).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(windRangeExceeded).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura bez większych zmian.',
     );
     expect(gustRangeExceeded).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura bez większych zmian.',
     );
   });
 
@@ -1555,7 +1726,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(summary).toBe(
-      '23:00–01:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '23:00–01:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
   });
 
@@ -1593,7 +1764,6 @@ describe('getOutlookSummary', () => {
     );
     const fallExactly = getOutlookSummary(
       [
-        point(13, { precipitationProbabilityPercent: 50 }),
         point(14, { precipitationProbabilityPercent: 69 }),
         point(15, { precipitationProbabilityPercent: 49 }),
       ],
@@ -1601,7 +1771,6 @@ describe('getOutlookSummary', () => {
     );
     const fallToNotable = getOutlookSummary(
       [
-        point(13, { precipitationProbabilityPercent: 55 }),
         point(14, { precipitationProbabilityPercent: 70 }),
         point(15, { precipitationProbabilityPercent: 50 }),
       ],
@@ -1652,16 +1821,16 @@ describe('getOutlookSummary', () => {
     );
 
     expect(windRange).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(gustRange).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(windRangeExceeded).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura bez większych zmian.',
     );
     expect(gustRangeExceeded).toBe(
-      '13:00–14:00 · Bez opadów. Temperatura bez większych zmian.',
+      '13:00–14:00 · Prognoza: bez opadów. Temperatura bez większych zmian.',
     );
   });
 
@@ -1676,7 +1845,7 @@ describe('getOutlookSummary', () => {
     );
 
     expect(lowChance).toBe(
-      '13:00–14:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
     expect(aboveLowChance).toBe(
       '13:00–14:00 · Temperatura i wiatr bez większych zmian.',

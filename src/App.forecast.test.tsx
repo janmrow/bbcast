@@ -179,7 +179,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'W najbliższych godzinach' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'W skrócie: najbliższe zmiany' })).not.toBeInTheDocument();
   });
 
   it('replaces current and forecast together on a successful refresh', async () => {
@@ -278,7 +278,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.queryByText('Słabe opady śniegu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'W najbliższych godzinach' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'W skrócie: najbliższe zmiany' })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -448,7 +448,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
     const warning = screen.getByText('Brak prognozy godzinowej do 13:00.');
-    const outlook = screen.getByRole('region', { name: 'W najbliższych godzinach' });
+    const outlook = screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' });
     expect(
       warning.compareDocumentPosition(outlook) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -630,7 +630,7 @@ describe('forecast integration with the weather snapshot', () => {
     render(<App />);
 
     expect(await screen.findByText('-1,2')).toBeInTheDocument();
-    expect(screen.getByText('Stan na')).toBeInTheDocument();
+    expect(document.querySelector('.observed')).toHaveTextContent('Stan na');
     expect(document.querySelector('.observed time')).toHaveTextContent('19:30');
 
     // Current scope: the past window, its snow description and the 0 mm sum

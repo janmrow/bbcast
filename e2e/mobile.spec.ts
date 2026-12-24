@@ -9,11 +9,17 @@ import {
 } from './support/geometry';
 import {
   OBSERVED_UNIX_SECONDS,
+  dailyForecast,
+  fulfillWarnings,
   fulfillWeather,
   hourlyForecast,
   measurement,
+  mockWarnings,
   mockWeather,
+  openMeteoDailyTimestamp,
   setupWeatherPage,
+  warningItem,
+  warningsPayload,
   weatherPayload,
 } from './support/weather';
 
@@ -476,6 +482,102 @@ test('keeps a qualified autumn-fold precipitation scope readable at 320px with l
   expect(await overflowingElements(page)).toEqual([]);
 });
 
+test('uses the Warsaw calendar day for tomorrow and Warsaw warning times in a foreign browser timezone', async ({
+  page,
+}) => {
+  const todayAt = Date.UTC(2026, 0, 14, 23, 0) / 1000;
+  const tomorrowAt = Date.UTC(2026, 0, 15, 23, 0) / 1000;
+  const dayAfterAt = Date.UTC(2026, 0, 16, 23, 0) / 1000;
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        daily: dailyForecast([
+          { at: todayAt, min: 1, max: 4, code: 3 },
+          { at: tomorrowAt, min: -1.2, max: 5.1, code: 53 },
+          { at: dayAfterAt, min: 10, max: 12, code: 0 },
+        ]),
+      }),
+    ),
+  );
+  await mockWarnings(page, (route) =>
+    fulfillWarnings(route, warningsPayload([warningItem()])),
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bbcast/');
+  expect(
+    await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  ).toBe('America/New_York');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+
+  const tomorrow = page.getByRole('region', { name: 'Jutro' });
+  await expect(tomorrow).toContainText('16 stycznia');
+  await expect(tomorrow).not.toContainText('15 stycznia');
+  await expect(tomorrow).toContainText(/Minimalna\s*-1,2\s*°C/);
+  await expect(tomorrow).toContainText(/Maksymalna\s*5,1\s*°C/);
+
+  const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
+  await expect(warnings).toContainText('15.01.2026, 10:00');
+  await expect(warnings).toContainText('15.01.2026, 18:00');
+  await expect(warnings).toContainText('Obowiązuje teraz');
+});
+
+test('selects the intended provider daily values across autumn DST in a foreign browser timezone', async ({
+  page,
+}) => {
+  const offsetSeconds = 7200;
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 9, 25, 11, 0)));
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        current: {
+          time: Math.floor(Date.UTC(2026, 9, 25, 10, 45) / 1000),
+        },
+        utcOffsetSeconds: offsetSeconds,
+        daily: dailyForecast([
+          {
+            at: openMeteoDailyTimestamp('2026-10-25', offsetSeconds),
+            min: 1,
+            max: 3,
+            code: 3,
+          },
+          {
+            at: openMeteoDailyTimestamp('2026-10-26', offsetSeconds),
+            min: -4.5,
+            max: 2.5,
+            code: 71,
+          },
+          {
+            at: openMeteoDailyTimestamp('2026-10-27', offsetSeconds),
+            min: 10,
+            max: 12,
+            code: 0,
+          },
+        ]),
+      }),
+    ),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bbcast/');
+
+  expect(
+    await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  ).toBe('America/New_York');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.getByText('prognoza: centrum', { exact: true })).toBeVisible();
+  const tomorrow = page.getByRole('region', { name: 'Jutro' });
+  await expect(tomorrow).toContainText('26 października');
+  await expect(tomorrow).not.toContainText('25 października');
+  await expect(tomorrow).not.toContainText('27 października');
+  await expect(tomorrow).toContainText(/Minimalna\s*-4,5\s*°C/);
+  await expect(tomorrow).toContainText(/Maksymalna\s*2,5\s*°C/);
+  await expect(tomorrow).toContainText('Słabe opady śniegu');
+  await expect(tomorrow).not.toContainText('Bezchmurnie');
+  expect(await overflowingElements(page)).toEqual([]);
+});
+
 test('keeps current facts, timestamp, refresh, outlook and the start of the forecast visible on representative phones', async ({
   page,
 }) => {
@@ -524,10 +626,12 @@ test('keeps current facts, timestamp, refresh, outlook and the start of the fore
     const refreshButton = page.getByRole('button', { name: 'Odśwież' });
     await expect(refreshButton).toBeVisible();
 
-    const outlook = page.getByRole('region', { name: 'W najbliższych godzinach' });
+    const outlook = page.getByRole('region', {
+      name: 'W skrócie: najbliższe zmiany',
+    });
     await expect(outlook).toBeVisible();
     await expect(outlook).toContainText(
-      '16:00–17:00 · Szansa opadów wzrasta do 80%, potem spada do 20%.',
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%. Później: 15:00–16:00 · Porywy do 45 km/h.',
     );
     await expect(page.locator('.forecast-column-head')).toBeVisible();
 

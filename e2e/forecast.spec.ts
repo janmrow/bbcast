@@ -129,9 +129,13 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
     page.getByRole('heading', { level: 2, name: 'Najbliższe godziny' }),
   ).toBeVisible();
 
-  const outlook = page.getByRole('region', { name: 'W najbliższych godzinach' });
+  const outlook = page.getByRole('region', {
+    name: 'W skrócie: najbliższe zmiany',
+  });
   await expect(outlook).toBeVisible();
-  await expect(outlook).toContainText('14:00–15:00 · Szansa opadów wzrasta do 100%, potem spada do 0%.');
+  await expect(outlook).toContainText(
+    '13:00–14:00 · Szansa opadów wynosi 55%. Później: 14:00–15:00 · Szansa opadów wynosi 100%.',
+  );
 
   const columnHead = page.locator('.forecast-column-head');
   await expect(columnHead).toBeVisible();
@@ -280,6 +284,8 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   const about = page.locator('.about-body');
   await expect(about.getByRole('heading', { level: 3 })).toHaveText([
     'Skąd znamy pogodę?',
+    'Skąd znamy jakość powietrza?',
+    'Ostrzeżenia IMGW',
     'Jak czytać godziny?',
     'Jak świeże są dane?',
     'Prywatność',
@@ -287,7 +293,10 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   await expect(about).toContainText('Dane pochodzą z Open-Meteo');
   await expect(about).toContainText('nie służy do oceny bezpieczeństwa w górach');
   await expect(about).toContainText('szansa opadów, ich suma i porywy dotyczą całej godziny');
-  await expect(about).toContainText('ponad 30 minut');
+  await expect(about).toContainText('starsze niż 30 minut');
+  await expect(about).toContainText('CAMS');
+  await expect(about).toContainText('EAQI');
+  await expect(about).toContainText('TERYT 2461');
   await expect(about).toContainText('adres IP');
   await expect(about).toContainText('zapamiętuje tylko wybrany motyw');
   await expect(about).not.toContainText('bbcast:appearance');
@@ -769,7 +778,9 @@ test('keeps a valid current reading when the forecast is unavailable', async ({
     page.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'W najbliższych godzinach' })).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
+  ).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

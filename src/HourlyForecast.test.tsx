@@ -448,7 +448,7 @@ describe('HourlyForecast', () => {
     );
 
     const warning = screen.getByText('Brak prognozy godzinowej do 13:00.');
-    const outlook = screen.getByRole('region', { name: 'W najbliższych godzinach' });
+    const outlook = screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' });
     expect(
       warning.compareDocumentPosition(outlook) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
