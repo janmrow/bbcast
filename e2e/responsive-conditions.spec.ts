@@ -60,7 +60,7 @@ for (const viewport of VIEWPORTS) {
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
-    await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeInViewport();
     expect(await overflowingElements(page)).toEqual([]);
   });
 }
@@ -98,7 +98,7 @@ test('keeps a partially unavailable reading readable at 320px without horizontal
   await expect(page.getByText('Brak danych', { exact: true })).toHaveCount(3);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText('Część odczytu jest niedostępna');
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeInViewport();
   expect(await overflowingElements(page)).toEqual([]);
 });
 
@@ -163,18 +163,18 @@ for (const viewport of FORECAST_VIEWPORTS) {
     const rows = page.getByRole('listitem');
     await expect(rows).toHaveCount(3);
 
-    await expect(rows.nth(0).locator('.forecast-note')).toContainText(
+    await expect(rows.nth(0).locator('.forecast-condition-cell')).toContainText(
       'Silny przelotny śnieg',
     );
-    await expect(rows.nth(1).locator('.forecast-note')).toContainText(
+    await expect(rows.nth(0).locator('.forecast-note')).toHaveCount(0);
+    await expect(rows.nth(1).locator('.forecast-condition-cell')).toContainText(
       'Słaba marznąca mżawka',
     );
-    await expect(rows.nth(2).locator('.forecast-endpoint-context')).toContainText(
-      'Mgła osadzająca szadź',
+    await expect(rows.nth(1).locator('.forecast-note')).toHaveCount(0);
+    await expect(rows.nth(2).locator('.forecast-condition-cell')).toContainText(
+      'Mgła osadzająca szadź o 15:00',
     );
-    await expect(rows.nth(2).locator('.forecast-endpoint-context')).not.toContainText(
-      'o 15:00',
-    );
+    await expect(rows.nth(2).locator('.forecast-endpoint-context')).toHaveCount(0);
 
     await expect(rows.nth(0).locator('.forecast-temperature')).toHaveText('-12,4°');
     await expect(rows.nth(0).locator('.forecast-probability-value')).toHaveText('0%');
@@ -220,7 +220,7 @@ for (const viewport of FORECAST_VIEWPORTS) {
       expect(bounds.right).toBeLessThanOrEqual(viewport.width + 1);
     }
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(page.getByRole('button', { name: 'Odśwież' })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeInViewport();
     expect(await overflowingElements(page)).toEqual([]);
   });
 }
@@ -333,7 +333,7 @@ test('reflows at 200% root text at 320px and 960px without losing controls or cl
       .toBe('32px');
 
     await expect(page.getByText('Słaba marznąca mżawka', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Odśwież' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeVisible();
     await expect(page.locator('.appearance-toggle')).toBeVisible();
     const summaries = page.locator('.forecast-summary');
     await expect(summaries).toHaveCount(3);

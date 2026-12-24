@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { splitWarningAltitudeRestrictions } from './format';
+import {
+  findWarningAltitudeRestrictions,
+  formatWarningEndCompact,
+  formatWarningRangeCompact,
+  splitWarningAltitudeRestrictions,
+} from './format';
 
 describe('splitWarningAltitudeRestrictions', () => {
   it('marks only explicit altitude phrases while preserving the complete source text', () => {
@@ -36,5 +41,56 @@ describe('splitWarningAltitudeRestrictions', () => {
     expect(splitWarningAltitudeRestrictions(incomplete)).toEqual([
       { text: incomplete, isRestriction: false },
     ]);
+  });
+
+  it('returns exact source offsets for every explicit altitude phrase', () => {
+    const text =
+      'Wiatr powyżej 700 m n.p.m., śnieg poniżej 500 m n.p.m.';
+
+    const matches = findWarningAltitudeRestrictions(text);
+
+    expect(matches.map((match) => match.text)).toEqual([
+      'powyżej 700 m n.p.m.',
+      'poniżej 500 m n.p.m.',
+    ]);
+    for (const match of matches) {
+      expect(text.slice(match.start, match.end)).toBe(match.text);
+    }
+    expect(findWarningAltitudeRestrictions('Prognozowany silny mróz.')).toEqual([]);
+  });
+});
+
+describe('compact warning validity formatting', () => {
+  const NOW_MS = Date.UTC(2026, 0, 15, 11, 35); // 12:35 Warsaw
+
+  it('shows a same-day end as a plain clock time and a range in words', () => {
+    const endToday = Date.UTC(2026, 0, 15, 17, 0); // 18:00 Warsaw
+    const startToday = Date.UTC(2026, 0, 15, 15, 0); // 16:00 Warsaw
+
+    expect(formatWarningEndCompact(endToday, NOW_MS)).toBe('18:00');
+    expect(formatWarningRangeCompact(startToday, endToday, NOW_MS)).toBe(
+      'od 16:00 do 18:00',
+    );
+  });
+
+  it('names tomorrow and explicit later dates without dropping the day', () => {
+    const endTomorrow = Date.UTC(2026, 0, 16, 0, 0); // 01:00 Warsaw next day
+    const endLater = Date.UTC(2026, 0, 20, 0, 0); // 01:00 Warsaw, Jan 20
+
+    expect(formatWarningEndCompact(endTomorrow, NOW_MS)).toBe('jutro, 01:00');
+    expect(formatWarningEndCompact(endLater, NOW_MS)).toBe('20.01.2026, 01:00');
+  });
+
+  it('keeps a tomorrow window compact and a midnight-crossing window explicit', () => {
+    const tomorrowStart = Date.UTC(2026, 0, 16, 0, 0); // 01:00 Warsaw
+    const tomorrowEnd = Date.UTC(2026, 0, 16, 1, 0); // 02:00 Warsaw
+    const todayLateStart = Date.UTC(2026, 0, 15, 22, 0); // 23:00 Warsaw
+
+    expect(formatWarningRangeCompact(tomorrowStart, tomorrowEnd, NOW_MS)).toBe(
+      'jutro, 01:00–02:00',
+    );
+    expect(formatWarningRangeCompact(todayLateStart, tomorrowStart, NOW_MS)).toBe(
+      'od 23:00 do jutro, 01:00',
+    );
   });
 });

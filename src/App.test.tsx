@@ -408,7 +408,7 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnych danych');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'error');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
@@ -427,7 +427,7 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
     expect(screen.getByRole('status')).toHaveTextContent('Brak aktualnych danych');
     expect(screen.getByRole('status')).not.toHaveTextContent('Open-Meteo');
-    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
     expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   });
@@ -457,20 +457,40 @@ describe('App', () => {
       .split(/\s+/)
       .filter(Boolean).length;
     expect(wordCount).toBeGreaterThanOrEqual(120);
-    expect(wordCount).toBeLessThanOrEqual(230);
+    // The bottom section now also carries the source explanations moved out
+    // of the weather/air/warning sections, so the conciseness bound grows
+    // with that consolidation rather than disappearing.
+    expect(wordCount).toBeLessThanOrEqual(300);
 
     expect(body).toHaveTextContent('centrum Bielska-Białej');
     expect(body).toHaveTextContent(/nie służy do oceny bezpieczeństwa w górach/i);
+    expect(body).toHaveTextContent(
+      'Opis na jutro to możliwa pogoda w ciągu dnia (najbardziej znaczący warunek), a nie pogoda całodobowa',
+    );
     expect(body).toHaveTextContent('20–21');
-    expect(body).toHaveTextContent('Temperatura i wiatr dotyczą godziny 21:00');
+    expect(body).toHaveTextContent(
+      'pogoda opadowa, szansa, suma opadów i porywy dotyczą całej godziny, także części, która już minęła',
+    );
+    expect(body).toHaveTextContent(
+      'Temperatura, wiatr i odczuwalna oraz pogoda bez opadów (mgła, zachmurzenie, słońce) dotyczą godziny na końcu przedziału, czyli 21:00',
+    );
     expect(body).toHaveTextContent('starsze niż 30 minut');
     expect(body).toHaveTextContent('czasu w Polsce');
+    expect(body).toHaveTextContent(
+      'Przycisk „Odśwież dane” sprawdza pogodę, jakość powietrza i ostrzeżenia IMGW.',
+    );
     expect(body).toHaveTextContent('adres IP');
     expect(body).toHaveTextContent('niezależni administratorzy');
     expect(body).toHaveTextContent('tylko wybrany motyw');
     expect(body).toHaveTextContent('CAMS');
     expect(body).toHaveTextContent('EAQI');
+    expect(body).toHaveTextContent('nie polski indeks GIOŚ');
+    expect(body).toHaveTextContent('w sekcji jakości powietrza, pod „Źródła i pomiary GIOŚ”');
     expect(body).toHaveTextContent('TERYT 2461');
+    expect(body).toHaveTextContent('Ostrzeżenia obejmują obszar administracyjny i góry');
+    expect(body).toHaveTextContent(
+      'pełna treść, terminy i prawdopodobieństwo są zawsze dostępne w szczegółach',
+    );
     expect(body).not.toHaveTextContent(/49,82|19,04|siatk|bbcast:appearance|po lewej|po prawej/);
     expect(screen.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible();

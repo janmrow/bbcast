@@ -146,7 +146,7 @@ test('recovers from an error through the visibly labelled manual retry', async (
 
   await expect(page.getByText('Nie udało się pobrać danych')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('HTTP 503');
-  const retry = page.getByRole('button', { name: 'Odśwież' });
+  const retry = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(retry).toBeVisible();
   await expect(retry.locator('.refresh-label')).toBeVisible();
 
@@ -170,7 +170,7 @@ test('preserves the last valid reading when a refresh fails', async ({ page }) =
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
 
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('Nie udało się odświeżyć.');
@@ -182,7 +182,7 @@ test('preserves the last valid reading when a refresh fails', async ({ page }) =
   await expect(measurement(page, 'Odczuwalna')).toHaveText(/^-1,2°\s*Celsjusza$/);
   await expect(measurement(page, 'Wiatr')).toHaveText(/^12,6\s*km\/h$/);
   await expect(page.locator('.condition-block--precip')).toContainText(/0,2\s*mm/);
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
   await expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   expect(mock.requests()).toBe(2);
@@ -218,7 +218,7 @@ test('pauses the weather request until a Retry-After deadline while keeping othe
 
   await page.goto('/bbcast/');
 
-  const coolingButton = page.getByRole('button', { name: 'Odśwież' });
+  const coolingButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
   await expect(page.getByText(/Możesz spróbować ponownie po godz. \d{2}:\d{2}:\d{2}\./)).toBeVisible();
 
@@ -229,7 +229,7 @@ test('pauses the weather request until a Retry-After deadline while keeping othe
   await page.clock.pauseAt(pauseAt);
 
   await page.clock.runFor(30_000);
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
     'aria-disabled',
     'false',
   );
@@ -237,7 +237,7 @@ test('pauses the weather request until a Retry-After deadline while keeping othe
   expect(mock.requests()).toBe(1);
 
   await page.clock.runFor(15_001);
-  const retryButton = page.getByRole('button', { name: 'Odśwież' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Możesz spróbować ponownie/)).toHaveCount(0);
   expect(mock.requests()).toBe(1);
@@ -258,7 +258,7 @@ test('allows an immediate retry when the browser cannot read Retry-After', async
 
   await page.goto('/bbcast/');
 
-  const retryButton = page.getByRole('button', { name: 'Odśwież' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(retryButton).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText(/Możesz spróbować ponownie/)).toHaveCount(0);
 
@@ -393,16 +393,23 @@ test('keeps keyboard focus on the refresh control across successful refreshes', 
 
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.getByText(/brak ostrzeżeń dla Bielska-Białej/)).toBeVisible();
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await expect(
+    page
+      .getByRole('region', { name: 'Ostrzeżenia IMGW' })
+      .getByRole('link', { name: /Oficjalne ostrzeżenia IMGW/ }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(refreshButton).toBeFocused();
 
   await page.keyboard.press('Enter');
 
-  const busyButton = page.getByRole('button', { name: 'Odśwież' });
+  const busyButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(busyButton).toBeFocused();
   await expect(busyButton).toHaveJSProperty('disabled', false);
   await expect(busyButton).toHaveAttribute('aria-disabled', 'true');
@@ -453,15 +460,24 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
 
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  // Reading/keyboard order is warnings before current weather: the quiet
+  // warnings line's official link is the first Tab stop after the header.
+  await expect(page.getByText(/brak ostrzeżeń dla Bielska-Białej/)).toBeVisible();
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
+  await expect(
+    page
+      .getByRole('region', { name: 'Ostrzeżenia IMGW' })
+      .getByRole('link', { name: /Oficjalne ostrzeżenia IMGW/ }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('alert')).toContainText('Nie udało się odświeżyć.');
-  const retryButton = page.getByRole('button', { name: 'Odśwież' });
+  const retryButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(retryButton).toBeFocused();
   expect(mock.requests()).toBe(2);
 
@@ -469,8 +485,8 @@ test('keeps keyboard focus on the refresh control after a failed refresh', async
 
   await expect(page.locator('.temperature-value')).toHaveText('3,1');
   await expect(page.getByRole('status')).toHaveText('');
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Odśwież' })).not.toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).not.toHaveAttribute(
     'aria-disabled',
     'true',
   );
@@ -491,11 +507,20 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
 
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  // Reading/keyboard order is warnings before current weather: the quiet
+  // warnings line's official link is the first Tab stop after the header.
+  await expect(page.getByText(/brak ostrzeżeń dla Bielska-Białej/)).toBeVisible();
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Odśwież' })).toBeFocused();
+  await expect(
+    page
+      .getByRole('region', { name: 'Ostrzeżenia IMGW' })
+      .getByRole('link', { name: /Oficjalne ostrzeżenia IMGW/ }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).toBeFocused();
   await page.keyboard.press('Enter');
 
   const openMeteoLink = page.getByRole('link', {
@@ -511,6 +536,6 @@ test('does not steal focus when the user moves away during a refresh', async ({ 
 
   await expect(page.getByRole('status')).toHaveText('');
   await expect(openMeteoLink).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Odśwież' })).not.toBeFocused();
+  await expect(page.getByRole('button', { name: 'Odśwież dane' })).not.toBeFocused();
   expect(mock.requests()).toBe(2);
 });

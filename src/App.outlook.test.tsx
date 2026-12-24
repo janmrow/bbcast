@@ -37,6 +37,18 @@ function hourlyForecastData(points: readonly ForecastPoint[]): Record<string, un
   };
 }
 
+function outlookElement(): HTMLElement | null {
+  return document.querySelector('.outlook-text');
+}
+
+function rowTime(row: HTMLElement): string {
+  const time =
+    row.querySelector(
+      '.forecast-detail-group:last-child .forecast-detail-heading time',
+    )?.textContent ?? '';
+  return /^\d{2}:\d{2}/.exec(time)?.[0] ?? '';
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
@@ -76,18 +88,25 @@ describe('short-term outlook in the running app', () => {
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    const outlookRegion = screen.getByRole('region', {
-      name: 'W skrócie: najbliższe zmiany',
-    });
+    // The outlook is a plain sentence above the rows: no redundant
+    // "W skrócie: najbliższe zmiany" subheading or extra landmark.
     expect(
-      outlookRegion.querySelector('.outlook-text')?.textContent,
-    ).toBe('13:00–14:00 · Szansa opadów wzrasta do 70%.');
+      screen.queryByRole('heading', { name: 'W skrócie: najbliższe zmiany' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('.forecast-heading')?.parentElement).toContainElement(
+      outlookElement(),
+    );
+    expect(outlookElement()?.textContent).toBe(
+      'Szansa opadów wzrasta z 30% (12–13) do 70% (13–14).',
+    );
 
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(rows[1].querySelector('.forecast-range-cell')?.textContent).toContain(
-      '13:00–14:00',
-    );
+    expect(rows[1].querySelector('.forecast-range-compact')).toHaveTextContent('13–14');
+    expect(rows[1]).toHaveTextContent('Godzina 13:00–14:00');
     expect(rows[1]).toHaveTextContent(/suma opadów.*1,2\s*mm/i);
     expect(rows[1]).toHaveTextContent(/szansa opadów.*70\s*%/i);
   });
@@ -124,11 +143,8 @@ describe('short-term outlook in the running app', () => {
 
     const first = render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    const amountOutlook = screen.getByRole('region', {
-      name: 'W skrócie: najbliższe zmiany',
-    });
-    expect(amountOutlook.querySelector('.outlook-text')?.textContent).toBe(
-      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    expect(outlookElement()?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 prognozowana suma opadów wynosi 4 mm. Później, w godzinie 13–14, szansa opadów wynosi 80%.',
     );
     const amountRows = screen.getAllByRole('listitem');
     expect(amountRows).toHaveLength(2);
@@ -174,11 +190,8 @@ describe('short-term outlook in the running app', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    const gustOutlook = screen.getByRole('region', {
-      name: 'W skrócie: najbliższe zmiany',
-    });
-    expect(gustOutlook.querySelector('.outlook-text')?.textContent).toBe(
-      'W trwającej godzinie 12:00–13:00 · Porywy do 85 km/h. Szansa opadów wynosi 61%. Później: 13:00–14:00 · Szansa opadów wynosi 100%.',
+    expect(outlookElement()?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 porywy do 85 km/h i szansa opadów wynosi 61%. Później szansa opadów wzrasta do 100% (13–14).',
     );
     const gustRows = screen.getAllByRole('listitem');
     expect(gustRows).toHaveLength(2);
@@ -225,36 +238,27 @@ describe('short-term outlook in the running app', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    expect(
-      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    expect(outlookElement()).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%, a w godzinie 13–14 spada do 20%.',
     );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs - 1);
     });
-    expect(
-      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    expect(outlookElement()).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%, a w godzinie 13–14 spada do 20%.',
     );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
 
-    expect(
-      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).not.toBeInTheDocument();
+    // The only remaining point supports no outlook (a stable claim needs a
+    // contiguous span), so the sentence disappears with its evidence.
+    expect(outlookElement()).toBeNull();
     const remainingRows = screen.getAllByRole('listitem');
     expect(remainingRows).toHaveLength(1);
-    expect(remainingRows[0].querySelector('.forecast-at')?.textContent).toBe(
-      'o 14:00',
-    );
-    expect(
-      screen.queryByText(/W trwającej godzinie 12:00–13:00.*Szansa opadów/),
-    ).not.toBeInTheDocument();
+    expect(rowTime(remainingRows[0])).toBe('14:00');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -311,17 +315,15 @@ describe('short-term outlook in the running app', () => {
 
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent(
-      '13:00–14:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+    expect(outlookElement()).toHaveTextContent(
+      'Między 13:00 a 14:00 opady są mało prawdopodobne, a temperatura i wiatr bez większych zmian.',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
-      await screen.findByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent('13:00–14:00 · Szansa opadów wzrasta do 75%.');
+      await screen.findByText('Szansa opadów wzrasta z 10% (12–13) do 75% (13–14).'),
+    ).toBeInTheDocument();
     expect(
       document.querySelector('.refresh-feedback')?.textContent,
     ).toBe('Sprawdzono dane.');
@@ -354,24 +356,20 @@ describe('short-term outlook in the running app', () => {
     render(<App />);
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
+    expect(outlookElement()).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć.',
     );
-    expect(
-      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).toHaveTextContent(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
+    expect(outlookElement()).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
@@ -405,9 +403,9 @@ describe('short-term outlook in the running app', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(
-      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Bez opadów|nie przewiduje opadów/i)).not.toBeInTheDocument();
+    expect(outlookElement()).toBeNull();
+    expect(document.querySelector('.forecast')).not.toHaveTextContent(
+      /nie przewiduje opadów/i,
+    );
   });
 });

@@ -26,7 +26,7 @@ describe('getForecastRowNotes', () => {
     expect(getForecastRowNotes(point())).toEqual([]);
   });
 
-  it('keeps precipitation and significant-gust cues visible in order without an ongoing note', () => {
+  it('keeps only the significant-gust cue as a second-line note without repeating condition or interval', () => {
     const notes = getForecastRowNotes(
       point({
         atUnixSeconds: HOUR_13,
@@ -34,29 +34,21 @@ describe('getForecastRowNotes', () => {
         windGustsKmh: 40,
       }),
     );
-    expect(notes.map((note) => note.text)).toEqual([
-      'Słabe opady śniegu (12:00–13:00)',
-      'Porywy do 40 km/h',
-    ]);
-    expect(notes.map((note) => note.text)).not.toContain('W trakcie · pełna godzina');
+    // The condition and its interval are primary cells now, not notes.
+    expect(notes).toEqual([{ kind: 'gust', text: 'Porywy do 40 km/h' }]);
   });
 
-  it('keeps DST ambiguity and missing weather distinct while fog and day cues belong to the endpoint', () => {
+  it('does not duplicate DST, missing-weather, fog or precipitation-condition facts as notes', () => {
     const repeatedHour = Date.UTC(2026, 9, 25, 1, 0) / 1000; // 02:00 CET
-    expect(
-      getForecastRowNotes(point({ atUnixSeconds: repeatedHour })).map(
-        (note) => note.text,
-      ),
-    ).toEqual(['czas zimowy']);
-
-    expect(getForecastRowNotes(point({ weatherCode: null }))).toEqual([
-      { kind: 'missing-condition', text: 'Brak opisu pogody' },
-    ]);
-
+    // DST qualifiers belong to the interval/endpoint labels, fog to the
+    // condition cell and a missing code to the condition cell's
+    // "Brak opisu pogody" — none of them is a second-line note.
+    expect(getForecastRowNotes(point({ atUnixSeconds: repeatedHour }))).toEqual([]);
+    expect(getForecastRowNotes(point({ weatherCode: null }))).toEqual([]);
     expect(getForecastRowNotes(point({ weatherCode: 45 }))).toEqual([]);
-    expect(getForecastRowNotes(point({ atUnixSeconds: HOUR_13, weatherCode: 71 }))).toEqual([
-      { kind: 'condition', text: 'Słabe opady śniegu (12:00–13:00)' },
-    ]);
+    expect(
+      getForecastRowNotes(point({ atUnixSeconds: HOUR_13, weatherCode: 71 })),
+    ).toEqual([]);
   });
 
   it('keeps a meaningful or contradictory amount visible when probability is unavailable', () => {
@@ -87,13 +79,11 @@ describe('getForecastRowNotes', () => {
     ).toEqual([]);
   });
 
-  it('keeps thunderstorm and freezing cues visible while clear weather stays quiet', () => {
-    expect(
-      getForecastRowNotes(point({ weatherCode: 95 })).map((note) => note.text),
-    ).toEqual(['Burza (13:00–14:00)']);
-    expect(
-      getForecastRowNotes(point({ weatherCode: 66 })).map((note) => note.text),
-    ).toEqual(['Słaby marznący deszcz (13:00–14:00)']);
+  it('does not repeat thunderstorm or freezing conditions as notes while clear weather stays quiet', () => {
+    // Thunderstorm/freezing conditions are shown by the primary condition
+    // cell (icon + concise text); only genuinely additional facts are notes.
+    expect(getForecastRowNotes(point({ weatherCode: 95 }))).toEqual([]);
+    expect(getForecastRowNotes(point({ weatherCode: 66 }))).toEqual([]);
     expect(getForecastRowNotes(point({ weatherCode: 0 }))).toEqual([]);
     // The amount stays visible at the inclusive low-probability boundary,
     // where the evidence is contradictory, not only at exactly zero chance.
