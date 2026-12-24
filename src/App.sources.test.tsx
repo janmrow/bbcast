@@ -217,8 +217,8 @@ describe('official IMGW warnings', () => {
     expect(
       altitudeCard?.querySelector('.warning-altitude-restriction'),
     ).toHaveTextContent('na obszarach położonych powyżej 700 m n.p.m.');
-    // A concise lead is only a lift of exact source substrings; the complete
-    // official wording is preserved verbatim in the details.
+    // A concise lead here lifts the source gust and altitude phrases; the
+    // complete official wording is preserved verbatim in the details.
     expect(altitudeCard?.querySelector('.warning-lead')?.textContent).toBe(
       'W porywach do 85 km/h, na obszarach położonych powyżej 700 m n.p.m.',
     );
@@ -246,6 +246,52 @@ describe('official IMGW warnings', () => {
     // together without hiding or rewriting either source.
     expect(screen.getByText('Bezchmurnie')).toBeVisible();
     expect(altitudeCard).toBeVisible();
+  });
+
+  it('shows a concise snow-accumulation lead and keeps the complete official text in the details', async () => {
+    const officialText =
+      'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.';
+    stubFetch(async () => createResponse(weatherPayload()), {
+      warnings: async () =>
+        createResponse(
+          warningsPayload([
+            warningItem({
+              id: 'real-world-snow',
+              nazwa_zdarzenia: 'Intensywne opady śniegu',
+              tresc: officialText,
+            }),
+          ]),
+        ),
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const card = within(warningsSection())
+      .getByText('Intensywne opady śniegu')
+      .closest('li');
+    expect(card).not.toBeNull();
+    const leadText = card?.querySelector('.warning-lead')?.textContent ?? '';
+    // A summary must add information over showing the whole official text:
+    // the lead carries the accumulation range and altitude restriction, and
+    // the complete official wording stays one disclosure away in the details.
+    expect(leadText).not.toBe(officialText);
+    expect(leadText.toLocaleLowerCase('pl-PL')).toContain(
+      'przyrost pokrywy śnieżnej',
+    );
+    expect(leadText).toContain('20');
+    expect(leadText).toContain('30');
+    expect(leadText).toContain('cm');
+    expect(
+      card?.querySelector(
+        '.warning-lead .warning-altitude-restriction',
+      )?.textContent ?? '',
+    ).toContain('na obszarach położonych powyżej 700 m n.p.m.');
+    expect(
+      card?.querySelector('.warning-details summary'),
+    ).toHaveTextContent('Pełna treść ostrzeżenia IMGW');
+    expect(card?.querySelector('.warning-text')?.textContent).toBe(
+      officialText,
+    );
   });
 
   it('shows a meaningful comment and zero probability, suppressing a Brak. comment', async () => {

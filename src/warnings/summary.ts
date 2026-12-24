@@ -17,212 +17,191 @@ export type WarningLead =
     };
 
 /**
- * Only a narrow set of explicit, measurable effects is lifted into a concise
- * lead. Wind effects reuse the exact official phrase; snow accumulation is
- * formatted only from the source's quantified range (`20 do 30 cm` ->
- * `20–30 cm śniegu`). Explicit altitude phrases are kept from the source.
- * Every other warning keeps its official wording verbatim, and the complete
- * official text always remains available in the card's details when a concise
- * lead is used.
+ * Only two explicit, narrowly supported IMGW templates are shortened:
+ * wind-gust warnings and snow-cover accumulation warnings. The effect text is
+ * derived from official source values/phrasing (snow ranges are normalized and
+ * approximation qualifiers such as `około` are preserved), followed by any
+ * explicit altitude phrase. Unmatched wording, numeric/time qualifiers, extra
+ * hazards or ambiguous scopes keep the complete official warning verbatim.
+ * When a concise lead is shown, the complete official text remains available
+ * in the card details.
  */
-interface EffectMatch {
-  kind: 'snow' | 'wind';
-  start: number;
-  end: number;
+interface ConciseLeadMatch {
   displayText: string;
+  restrictionText: string | null;
 }
 
-function formatSnowAccumulation(match: RegExpExecArray): string {
-  const prefix = match[1]?.toLowerCase() ?? '';
-  const low = match[2];
-  const high = match[3];
+const ALTITUDE_MARKER = '\uE000';
+const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
+const ALTITUDE_BEFORE = String.raw`(?:${ALTITUDE_MARKER}\s+)?`;
+const ALTITUDE_AFTER = String.raw`(?:\s*,?\s*${ALTITUDE_MARKER})?`;
+
+const SNOW_EFFECT_SOURCE =
+  String.raw`przyrost\s+pokrywy\s+śnieżnej\s+` +
+  String.raw`(?:(?<qualifier>około|od|do|o)\s+)?` +
+  String.raw`(?<low>${NUMBER})` +
+  String.raw`(?:\s*(?:cm)?\s*(?:do|[-–])\s*(?<high>${NUMBER}))?` +
+  String.raw`\s*cm`;
+
+const SNOWFALL_TEMPLATE = new RegExp(
+  String.raw`^Prognozowane\s+są\s+opady\s+śniegu` +
+    String.raw`(?:,\s*okresami\s+o\s+natężeniu\s+(?:słabym|umiarkowanym|silnym))?` +
+    ALTITUDE_AFTER +
+    String.raw`(?:,\s*|\s+)(?:powodujące|mogące\s+powodować)\s+` +
+    ALTITUDE_BEFORE +
+    SNOW_EFFECT_SOURCE +
+    ALTITUDE_AFTER +
+    String.raw`\.?$`,
+  'iu',
+);
+
+const SNOW_ACCUMULATION_TEMPLATE = new RegExp(
+  String.raw`^(?:Prognozowany\s+(?:jest\s+)?)?` +
+    ALTITUDE_BEFORE +
+    SNOW_EFFECT_SOURCE +
+    ALTITUDE_AFTER +
+    String.raw`\.?$`,
+  'iu',
+);
+
+const WIND_GUST_TEMPLATE = new RegExp(
+  String.raw`^Prognozowany\s+(?:jest\s+)?(?:silny\s+)?wiatr` +
+    ALTITUDE_AFTER +
+    String.raw`(?:,\s*|\s+)` +
+    String.raw`(?<effect>w\s+porywach\s+do\s+${NUMBER}\s*km\/h)` +
+    ALTITUDE_AFTER +
+    String.raw`\.?$`,
+  'iu',
+);
+
+const WIND_GUST_NOUN_TEMPLATE = new RegExp(
+  String.raw`^Prognozowane\s+(?:są\s+)?(?:silne\s+)?` +
+    ALTITUDE_BEFORE +
+    String.raw`(?<effect>porywy\s+(?:wiatru\s+)?do\s+${NUMBER}\s*km\/h)` +
+    ALTITUDE_AFTER +
+    String.raw`\.?$`,
+  'iu',
+);
+
+const WIND_SPEED_TEMPLATE = new RegExp(
+  String.raw`^Prognozowany\s+(?:jest\s+)?(?:silny\s+)?` +
+    ALTITUDE_BEFORE +
+    String.raw`(?<effect>wiatr\s+do\s+${NUMBER}\s*km\/h)` +
+    ALTITUDE_AFTER +
+    String.raw`\.?$`,
+  'iu',
+);
+
+function formatSnowAccumulation(match: RegExpExecArray): string | null {
+  const qualifier = match.groups?.qualifier?.toLocaleLowerCase('pl-PL') ?? '';
+  const low = match.groups?.low;
+  const high = match.groups?.high;
+  if (low === undefined) {
+    return null;
+  }
+  let amount: string;
   if (high !== undefined) {
-    return `${low}–${high} cm śniegu`;
+    if (qualifier === 'od') {
+      amount = `od ${low} do ${high} cm`;
+    } else {
+      const prefix = qualifier.length > 0 ? `${qualifier} ` : '';
+      amount = `${prefix}${low}–${high} cm`;
+    }
+  } else {
+    const prefix = qualifier.length > 0 ? `${qualifier} ` : '';
+    amount = `${prefix}${low} cm`;
   }
-  if (prefix === 'do') {
-    return `do ${low} cm śniegu`;
-  }
-  if (prefix === 'od') {
-    return `od ${low} cm śniegu`;
-  }
-  if (prefix === 'około') {
-    return `około ${low} cm śniegu`;
-  }
-  return `${low} cm śniegu`;
+  return `przyrost pokrywy śnieżnej ${amount}`;
 }
 
-function findEffectMatch(text: string): EffectMatch | null {
-  const snowPattern =
-    /przyrost\s+pokrywy\s+śnieżnej(?:\s+(o|od|do|około))?\s+(\d+(?:[.,]\d+)?)(?:\s*(?:cm)?\s*(?:do|[-–])\s*(\d+(?:[.,]\d+)?))?\s*cm/i;
-  const snow = snowPattern.exec(text);
-  if (snow !== null && snow.index !== undefined) {
-    return {
-      kind: 'snow',
-      start: snow.index,
-      end: snow.index + snow[0].length,
-      displayText: formatSnowAccumulation(snow),
-    };
-  }
-
-  const windPattern =
-    /(?:w\s+porywach\s+do|porywy\s+(?:wiatru\s+)?do|wiatr\s+do)\s+\d+(?:[.,]\d+)?\s*km\/h/i;
-  const wind = windPattern.exec(text);
-  if (wind !== null && wind.index !== undefined) {
-    return {
-      kind: 'wind',
-      start: wind.index,
-      end: wind.index + wind[0].length,
-      displayText: wind[0],
-    };
-  }
-  return null;
-}
-
-/** Other hazards made only of otherwise-allowed words that must fall back. */
-const SIDE_HAZARD_PATTERNS: Record<EffectMatch['kind'], RegExp> = {
-  snow: /(?:wiatr|wichur|burz|mgł|gołoled|mróz|mrozu|upal|deszcz|powódź|podtop)/i,
-  wind: /(?:śnieg|śnież|opad|deszcz|burz|mgł|gołoled|mróz|mrozu|upal|powódź|podtop)/i,
-};
+const ALTITUDE_ABBREVIATION_CONTINUATION = /\bn\.p\.m\.(?=\s+\p{Ll})/gu;
 
 /**
- * Any remaining word outside the selected effect and explicit altitude phrase
- * must be neutral framing vocabulary from these known templates. This is an
- * allowlist on purpose: an unknown qualifier, time, place, uncertainty or
- * second hazard forces the verbatim fallback rather than risking a dropped
- * restriction.
+ * `n.p.m.` followed by a lowercase continuation is an abbreviation inside one
+ * sentence, not a sentence boundary. Genuine sentence breaks elsewhere still
+ * force verbatim fallback.
  */
-const ALLOWED_FRAMING_WORDS: ReadonlySet<string> = new Set([
-  'prognozowane',
-  'prognozowany',
-  'prognozowana',
-  'prognozuje',
-  'się',
-  'są',
-  'jest',
-  'opady',
-  'opad',
-  'opadów',
-  'śniegu',
-  'śnieżne',
-  'śnieżny',
-  'śnieżna',
-  'śnieżnej',
-  'intensywne',
-  'intensywny',
-  'silne',
-  'silny',
-  'silna',
-  'umiarkowane',
-  'umiarkowany',
-  'umiarkowana',
-  'słabe',
-  'słaby',
-  'słaba',
-  'okresami',
-  'o',
-  'natężeniu',
-  'umiarkowanym',
-  'silnym',
-  'słabym',
-  'powodujące',
-  'powodujący',
-  'powodująca',
-  'powodować',
-  'mogące',
-  'mogący',
-  'skutkujące',
-  'skutkujący',
-  'wywołujące',
-  'wywołujący',
-  'wichury',
-  'wichura',
-  'wiatr',
-  'wiatru',
-  'wiatry',
-]);
-
-function hasOnlyExpectedFraming(leftover: string): boolean {
-  const words = leftover
-    .toLocaleLowerCase('pl-PL')
-    .split(/[^\p{L}]+/u)
-    .filter((word) => word.length > 0);
-  return words.every((word) => ALLOWED_FRAMING_WORDS.has(word));
-}
-
-interface SourceRange {
-  start: number;
-  end: number;
-  isRestriction: boolean;
-  displayText: string;
+function isSingleStatement(text: string): boolean {
+  if (text.includes('\n') || text.includes('\r') || text.includes(';')) {
+    return false;
+  }
+  const withoutAbbreviationPeriod = text.replace(
+    ALTITUDE_ABBREVIATION_CONTINUATION,
+    'n.p.m',
+  );
+  return !/[.!?]\s+(?=\S)/u.test(withoutAbbreviationPeriod);
 }
 
 function capitalizeFirst(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function isSingleStatement(text: string): boolean {
-  return (
-    !text.includes('\n') &&
-    !text.includes(';') &&
-    !/[.!?]\s+(?=\S)/u.test(text)
-  );
-}
+function findExplicitLead(trimmed: string): ConciseLeadMatch | null {
+  if (!isSingleStatement(trimmed) || trimmed.includes(ALTITUDE_MARKER)) {
+    return null;
+  }
+  const restrictions = findWarningAltitudeRestrictions(trimmed);
+  if (restrictions.length > 1) {
+    return null;
+  }
+  const restriction = restrictions[0] ?? null;
+  const normalized =
+    restriction === null
+      ? trimmed
+      : `${trimmed.slice(0, restriction.start)}${ALTITUDE_MARKER}${trimmed.slice(restriction.end)}`;
 
-function overlaps(a: SourceRange, b: SourceRange): boolean {
-  return a.start < b.end && b.start < a.end;
+  const snowMatch =
+    SNOWFALL_TEMPLATE.exec(normalized) ??
+    SNOW_ACCUMULATION_TEMPLATE.exec(normalized);
+  if (snowMatch !== null) {
+    const displayText = formatSnowAccumulation(snowMatch);
+    if (displayText !== null) {
+      return {
+        displayText,
+        restrictionText: restriction?.text ?? null,
+      };
+    }
+  }
+
+  for (const template of [
+    WIND_GUST_TEMPLATE,
+    WIND_GUST_NOUN_TEMPLATE,
+    WIND_SPEED_TEMPLATE,
+  ]) {
+    const match = template.exec(normalized);
+    if (match !== null) {
+      const effect = match.groups?.effect;
+      if (effect !== undefined && effect.length > 0) {
+        return {
+          displayText: effect,
+          restrictionText: restriction?.text ?? null,
+        };
+      }
+    }
+  }
+  return null;
 }
 
 export function getWarningLead(text: string): WarningLead {
   const trimmed = text.trim();
-  const effectMatch = findEffectMatch(trimmed);
-  if (effectMatch === null || !isSingleStatement(trimmed)) {
+  const matched = findExplicitLead(trimmed);
+  if (matched === null) {
     return { kind: 'verbatim', text };
   }
-  const effect: SourceRange = {
-    start: effectMatch.start,
-    end: effectMatch.end,
+
+  const segments: WarningLeadSegment[] = [];
+  const effectText = capitalizeFirst(matched.displayText.trim());
+  segments.push({
+    text: matched.restrictionText === null ? effectText : `${effectText},`,
     isRestriction: false,
-    displayText: effectMatch.displayText,
-  };
-
-  const restrictions: SourceRange[] = findWarningAltitudeRestrictions(trimmed).map(
-    (restriction) => ({
-      start: restriction.start,
-      end: restriction.end,
-      isRestriction: true,
-      displayText: restriction.text,
-    }),
-  );
-  if (restrictions.some((restriction) => overlaps(effect, restriction))) {
-    return { kind: 'verbatim', text };
-  }
-
-  const selected = [effect, ...restrictions];
-  const leftover = selected
-    .slice()
-    .sort((a, b) => b.start - a.start)
-    .reduce(
-      (remaining, range) =>
-        remaining.slice(0, range.start) + ' ' + remaining.slice(range.end),
-      trimmed,
-    );
-  if (
-    !hasOnlyExpectedFraming(leftover) ||
-    SIDE_HAZARD_PATTERNS[effectMatch.kind].test(leftover)
-  ) {
-    return { kind: 'verbatim', text };
-  }
-
-  const segments: WarningLeadSegment[] = selected.map((range, index) => {
-    let segmentText = range.displayText.trim();
-    if (index === 0) {
-      segmentText = capitalizeFirst(segmentText);
-      if (restrictions.length > 0) {
-        segmentText += ',';
-      }
-    }
-    return { text: segmentText, isRestriction: range.isRestriction };
   });
+  if (matched.restrictionText !== null) {
+    segments.push({
+      text: matched.restrictionText.trim(),
+      isRestriction: true,
+    });
+  }
+
   const lastSegment = segments[segments.length - 1];
   if (lastSegment !== undefined && !/[.!?]$/.test(lastSegment.text)) {
     lastSegment.text = `${lastSegment.text}.`;

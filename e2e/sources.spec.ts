@@ -371,6 +371,63 @@ test('keeps altitude-restricted warnings understandable alongside a calm city-ce
   }
 });
 
+test('summarizes the real-world snow-accumulation warning and keeps the full official text in its details', async ({
+  page,
+}) => {
+  const officialText =
+    'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.';
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+  await mockWarnings(page, (route) =>
+    fulfillWarnings(
+      route,
+      warningsPayload([
+        warningItem({
+          id: 'real-world-snow',
+          nazwa_zdarzenia: 'Intensywne opady śniegu',
+          stopien: '1',
+          tresc: officialText,
+        }),
+      ]),
+    ),
+  );
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/bbcast/');
+    await expect(page.locator('.temperature-value')).toHaveText('2,4');
+
+    const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
+    const lead = warnings.locator('.warning-lead');
+    await expect(lead).toBeVisible();
+    // The lead is a concise lift of the accumulation effect, not the whole
+    // official sentence repeated verbatim.
+    await expect(lead).not.toHaveText(officialText);
+    await expect(lead).toContainText(/przyrost pokrywy śnieżnej/i);
+    await expect(lead).toContainText('20');
+    await expect(lead).toContainText('30');
+    await expect(lead).toContainText('cm');
+
+    const restriction = lead.locator('.warning-altitude-restriction');
+    await expect(restriction).toBeVisible();
+    await expect(restriction).toHaveText(
+      'na obszarach położonych powyżej 700 m n.p.m.',
+    );
+    await expect(restriction).toHaveCSS('font-weight', '700');
+
+    const summary = warnings.locator('.warning-details summary');
+    await expect(summary).toContainText('Pełna treść ostrzeżenia IMGW');
+    await summary.click();
+    const fullText = warnings.locator('.warning-text');
+    await expect(fullText).toBeVisible();
+    await expect(fullText).toHaveText(officialText);
+
+    expect(await overflowingElements(page)).toEqual([]);
+  }
+});
+
 test('handles partial and missing air-quality values, zero, stale data and independent air failure', async ({
   page,
 }) => {

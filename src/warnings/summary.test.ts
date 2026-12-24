@@ -2,6 +2,51 @@
 import { describe, expect, it } from 'vitest';
 import { getWarningLead } from './summary';
 
+function expectVerbatimOrPreservingQualifiers(
+  text: string,
+  preserved: readonly string[],
+): void {
+  const lead = getWarningLead(text);
+  if (lead.kind === 'verbatim') {
+    expect(lead.text).toBe(text);
+    return;
+  }
+  const lowered = lead.text.toLocaleLowerCase('pl-PL');
+  for (const fragment of preserved) {
+    expect(lowered).toContain(fragment.toLocaleLowerCase('pl-PL'));
+  }
+}
+
+function expectConciseSnowLead(
+  text: string,
+  altitudePhrase: string,
+  low = '20',
+  high = '30',
+): void {
+  const lead = getWarningLead(text);
+  expect(lead.kind).toBe('concise');
+  expect(lead.text).toContain(low);
+  expect(lead.text).toContain(high);
+  expect(lead.text).toContain('cm');
+  expect(lead.text.toLocaleLowerCase('pl-PL')).toContain(
+    'przyrost pokrywy śnieżnej',
+  );
+  if (lead.kind === 'concise') {
+    expect(
+      lead.segments.some(
+        (segment) =>
+          segment.isRestriction && segment.text.includes(altitudePhrase),
+      ),
+    ).toBe(true);
+    const effectText = lead.segments
+      .filter((segment) => !segment.isRestriction)
+      .map((segment) => segment.text)
+      .join(' ')
+      .toLocaleLowerCase('pl-PL');
+    expect(effectText).toContain('przyrost pokrywy śnieżnej');
+  }
+}
+
 describe('getWarningLead', () => {
   it('puts the gust effect first even when the altitude phrase precedes it in the source', () => {
     const text =
@@ -23,18 +68,19 @@ describe('getWarningLead', () => {
     const text =
       'Prognozowany przyrost pokrywy śnieżnej o 20 do 30 cm na obszarach położonych powyżej 700 m n.p.m.';
 
-    const lead = getWarningLead(text);
-
-    expect(lead.kind).toBe('concise');
-    expect(lead.text).toBe(
-      '20–30 cm śniegu, na obszarach położonych powyżej 700 m n.p.m.',
+    expectConciseSnowLead(
+      text,
+      'na obszarach położonych powyżej 700 m n.p.m.',
     );
+
+    const lead = getWarningLead(text);
     if (lead.kind === 'concise') {
-      expect(lead.segments[0]).toEqual({ text: '20–30 cm śniegu,', isRestriction: false });
-      expect(lead.segments[1]).toEqual({
-        text: 'na obszarach położonych powyżej 700 m n.p.m.',
-        isRestriction: true,
-      });
+      // The accumulation effect leads; the altitude restriction follows as
+      // its own restriction segment rather than being folded into the effect.
+      expect(lead.segments[0]?.isRestriction).toBe(false);
+      expect(lead.segments[lead.segments.length - 1]?.isRestriction).toBe(
+        true,
+      );
     }
   });
 
@@ -70,7 +116,18 @@ describe('getWarningLead', () => {
     );
 
     expect(lead.kind).toBe('concise');
-    expect(lead.text).toContain('5–10 cm śniegu');
+    expect(lead.text.toLocaleLowerCase('pl-PL')).toContain(
+      'przyrost pokrywy śnieżnej',
+    );
+    expect(lead.text).toContain('5');
+    expect(lead.text).toContain('10');
+    expect(lead.text).toContain('cm');
+    if (lead.kind === 'concise') {
+      expect(lead.segments.every((segment) => !segment.isRestriction)).toBe(
+        true,
+      );
+    }
+    expect(lead.text).not.toContain('powyżej');
   });
 
   it('keeps the official wording verbatim when a qualifier cannot be preserved', () => {
@@ -163,5 +220,147 @@ describe('getWarningLead', () => {
       kind: 'verbatim',
       text: snowWithWind,
     });
+  });
+
+  it('does not silently drop a numeric time qualifier from a wind warning', () => {
+    for (const example of [
+      {
+        text: 'Prognozowany silny wiatr w porywach do 80 km/h (12:00–18:00).',
+        preserved: ['12:00–18:00'],
+      },
+      {
+        text: 'Prognozowany silny wiatr w porywach do 80 km/h 12:00–18:00.',
+        preserved: ['12:00–18:00'],
+      },
+      {
+        text: 'Prognozowany silny wiatr w porywach do 80 km/h, 110 km/h.',
+        preserved: ['110'],
+      },
+    ]) {
+      expectVerbatimOrPreservingQualifiers(example.text, example.preserved);
+    }
+  });
+
+  it('does not silently drop an approximation qualifier from snow accumulation', () => {
+    expectVerbatimOrPreservingQualifiers(
+      'Prognozowane są opady śniegu, mogące powodować przyrost pokrywy śnieżnej około 10–20 cm.',
+      ['około', '10', '20', 'cm'],
+    );
+  });
+
+  it('keeps other approximation and uncertainty qualifiers instead of dropping them', () => {
+    for (const example of [
+      {
+        text: 'Prognozowany silny wiatr w porywach do około 80 km/h.',
+        preserved: ['około', '80'],
+      },
+      {
+        text: 'Prognozowany przyrost pokrywy śnieżnej około 10 cm.',
+        preserved: ['około', '10', 'cm'],
+      },
+      {
+        text: 'Prognozowany silny wiatr w porywach do 80 km/h, prawdopodobnie jeszcze silniejszy.',
+        preserved: ['prawdopodobnie'],
+      },
+      {
+        text: 'Prognozowany przyrost pokrywy śnieżnej o ~10 cm.',
+        preserved: ['~10'],
+      },
+    ]) {
+      expectVerbatimOrPreservingQualifiers(example.text, example.preserved);
+    }
+  });
+
+  it('summarizes the real-world snow warning with the altitude restriction on the accumulation', () => {
+    expectConciseSnowLead(
+      'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.',
+      'na obszarach położonych powyżej 700 m n.p.m.',
+    );
+  });
+
+  it('keeps the altitude restriction with snow accumulation whether it precedes or follows the effect', () => {
+    expectConciseSnowLead(
+      'Prognozowane są opady śniegu, powodujące przyrost pokrywy śnieżnej o 20 cm do 30 cm na obszarach położonych powyżej 700 m n.p.m.',
+      'na obszarach położonych powyżej 700 m n.p.m.',
+    );
+    expectConciseSnowLead(
+      'Prognozowane są opady śniegu, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.',
+      'na obszarach położonych powyżej 700 m n.p.m.',
+    );
+    expectConciseSnowLead(
+      'Prognozowane są opady śniegu powyżej 700 m n.p.m., powodujące przyrost pokrywy śnieżnej o 20 cm do 30 cm.',
+      'powyżej 700 m n.p.m.',
+    );
+  });
+
+  it('keeps snow-accumulation wording distinct from generic snowfall', () => {
+    const lead = getWarningLead(
+      'Prognozowany przyrost pokrywy śnieżnej o 20 do 30 cm.',
+    );
+
+    expect(lead.kind).toBe('concise');
+    expect(lead.text.toLocaleLowerCase('pl-PL')).toContain(
+      'przyrost pokrywy śnieżnej',
+    );
+    expect(lead.text).toContain('20');
+    expect(lead.text).toContain('30');
+    expect(lead.text).toContain('cm');
+  });
+
+  it('keeps wind altitude restrictions before and after the gust effect', () => {
+    for (const text of [
+      'Prognozowany silny wiatr powyżej 700 m n.p.m., w porywach do 80 km/h.',
+      'Prognozowany silny wiatr w porywach do 80 km/h na obszarach położonych powyżej 700 m n.p.m.',
+    ]) {
+      const lead = getWarningLead(text);
+      expect(lead.kind).toBe('concise');
+      expect(lead.text).toContain('80 km/h');
+      if (lead.kind === 'concise') {
+        expect(
+          lead.segments.some(
+            (segment) =>
+              segment.isRestriction &&
+              segment.text.includes('700 m n.p.m.'),
+          ),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('falls back verbatim for multiple hazards and ambiguous altitude scope', () => {
+    const examples = [
+      'Prognozowane są opady śniegu, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm oraz silny wiatr w porywach do 80 km/h.',
+      'Prognozowany silny wiatr w porywach do 80 km/h, powodujący przyrost pokrywy śnieżnej o 20 cm do 30 cm.',
+      'Prognozowane są opady śniegu o natężeniu umiarkowanym powyżej 700 m n.p.m.',
+      'Prognozowane są opady śniegu, powodujące przyrost pokrywy śnieżnej o 20 cm do 30 cm, miejscami powyżej 700 m n.p.m.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
+  });
+
+  it('still falls back verbatim for genuine multi-sentence warnings after an altitude phrase', () => {
+    const examples = [
+      'Prognozowany przyrost pokrywy śnieżnej o 20 do 30 cm na obszarach położonych powyżej 700 m n.p.m. Możliwe oblodzenie dróg.',
+      'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm. Możliwe utrudnienia w ruchu.',
+      'Prognozowane są opady śniegu, powodujące przyrost pokrywy śnieżnej o 20 cm do 30 cm; możliwe oblodzenie dróg.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
+  });
+
+  it('falls back verbatim when no quantified supported effect can carry the warning', () => {
+    const examples = [
+      'Prognozowany przyrost pokrywy śnieżnej powyżej 700 m n.p.m.',
+      'Prognozowane są opady śniegu o 20 cm powyżej 700 m n.p.m.',
+      'Prognozowany silny wiatr w porywach do 80 km/h w górach.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
   });
 });
