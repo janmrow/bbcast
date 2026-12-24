@@ -87,7 +87,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const observedBefore = screen.getByText('12:30');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Sprawdzono dane.', {
@@ -121,7 +121,7 @@ describe('manual refresh feedback', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Pobrano nowszy odczyt.', { selector: '.refresh-feedback' }),
@@ -143,7 +143,7 @@ describe('manual refresh feedback', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Sprawdzono dane.', {
@@ -172,7 +172,7 @@ describe('manual refresh feedback', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Sprawdzono dane.', {
@@ -201,7 +201,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Prognoza jest chwilowo niedostępna.'),
@@ -214,7 +214,7 @@ describe('manual refresh feedback', () => {
     expect(screen.queryByText('Pobrano nowszy odczyt.')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     await waitFor(() => {
       expect(screen.getAllByRole('listitem')).toHaveLength(2);
@@ -253,7 +253,7 @@ describe('manual refresh feedback', () => {
       .map((row) => row.textContent);
     const outlookBefore = document.querySelector('.outlook-text')?.textContent;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Sprawdzono dane.', {
@@ -288,7 +288,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText(
@@ -323,15 +323,15 @@ describe('manual refresh feedback', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(
       await screen.findByText('Sprawdzono dane.', {
         selector: '.refresh-feedback',
       }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-busy',
       'true',
     );
@@ -349,8 +349,8 @@ describe('manual refresh feedback', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByText('Odświeżanie danych…')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-busy',
       'true',
     );
@@ -389,7 +389,7 @@ describe('manual refresh feedback', () => {
     );
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(
       await screen.findByText('Sprawdzono dane.', {
@@ -423,7 +423,7 @@ describe('manual refresh feedback', () => {
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -442,7 +442,7 @@ describe('manual refresh feedback', () => {
     expect(liveText()).toBe('');
     expect(screen.getByRole('status')).toHaveTextContent('Dane sprzed ponad 30 min');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
-    const refreshButton = screen.getByRole('button', { name: 'Odśwież' });
+    const refreshButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(refreshButton).toHaveAttribute('aria-disabled', 'false');
     expect(refreshButton).toHaveAttribute('aria-busy', 'false');
   });
@@ -468,7 +468,7 @@ describe('manual refresh feedback', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -499,7 +499,7 @@ describe('manual refresh feedback', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -510,7 +510,7 @@ describe('manual refresh feedback', () => {
     });
     expect(feedbackText()).toBe('Sprawdzono dane.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -552,13 +552,13 @@ describe('manual refresh feedback', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(feedbackText()).toBe('Sprawdzono dane.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(feedbackText()).toBe('');
     await act(async () => {
       resolveSecond?.(createResponse(weatherPayload({ hourly: hourly(10) })));
@@ -591,7 +591,7 @@ describe('manual refresh feedback', () => {
 
     // Establish the precondition: a success notice is shown and its lifetime
     // actually elapses before failure and rate-limit states are checked.
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -601,7 +601,7 @@ describe('manual refresh feedback', () => {
     });
     expect(feedbackText()).toBe('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -612,17 +612,17 @@ describe('manual refresh feedback', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
     expect(screen.getByRole('alert')).toHaveTextContent('Widzisz ostatnie dostępne dane.');
     expect(feedbackText()).toBe('');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -631,7 +631,7 @@ describe('manual refresh feedback', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(FEEDBACK_LIFETIME_MS);
     });
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );

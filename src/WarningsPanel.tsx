@@ -1,15 +1,19 @@
+import { Fragment } from 'react';
 import type { SourceFailure } from './data/request';
+import { IMGW_API_DOCS_URL, IMGW_WARNINGS_URL } from './links';
 import {
-  IMGW_API_DOCS_URL,
-  IMGW_WARNINGS_URL,
-} from './links';
-import { formatWarningMoment, splitWarningAltitudeRestrictions } from './warnings/format';
+  formatWarningEndCompact,
+  formatWarningMoment,
+  formatWarningRangeCompact,
+  splitWarningAltitudeRestrictions,
+} from './warnings/format';
 import { describeWarningsFailure } from './warnings/presentation';
 import {
   getWarningValidity,
   isWarningsSnapshotStale,
   partitionWarnings,
 } from './warnings/select';
+import { getWarningLead, type WarningLead } from './warnings/summary';
 import type { OfficialWarning, WarningsSnapshot } from './warnings/types';
 import {
   formatObservedAtWithZoneQualifier,
@@ -36,27 +40,31 @@ function RetryNote({ note }: { note: string | null }) {
   );
 }
 
+function OfficialWarningsLink() {
+  return (
+    <a
+      className="warnings-official-link"
+      href={IMGW_WARNINGS_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Oficjalne ostrzeżenia IMGW
+      <span aria-hidden="true"> ↗</span>
+      <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+    </a>
+  );
+}
+
 function WarningsSourceLinks() {
   return (
     <p className="source-links warnings-source">
       <span>Źródło: </span>
-      <a
-        href={IMGW_API_DOCS_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
+      <a href={IMGW_API_DOCS_URL} target="_blank" rel="noopener noreferrer">
         IMGW-PIB (dane przetworzone, TERYT 2461)
         <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
       </a>
       <span> · </span>
-      <a
-        href={IMGW_WARNINGS_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Oficjalne ostrzeżenia IMGW
-        <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-      </a>
+      <OfficialWarningsLink />
     </p>
   );
 }
@@ -89,9 +97,9 @@ function WarningText({ text }: { text: string }) {
     <>
       {splitWarningAltitudeRestrictions(text).map((segment, index) =>
         segment.isRestriction ? (
-          <mark className="warning-altitude-restriction" key={index}>
+          <strong className="warning-altitude-restriction" key={index}>
             {segment.text}
-          </mark>
+          </strong>
         ) : (
           <span key={index}>{segment.text}</span>
         ),
@@ -100,16 +108,49 @@ function WarningText({ text }: { text: string }) {
   );
 }
 
+function WarningLeadText({ lead }: { lead: WarningLead }) {
+  if (lead.kind === 'verbatim') {
+    return <WarningText text={lead.text} />;
+  }
+  return (
+    <>
+      {lead.segments.map((segment, index) => (
+        <Fragment key={index}>
+          {index > 0 ? ' ' : null}
+          {segment.isRestriction ? (
+            <strong className="warning-altitude-restriction">
+              {segment.text}
+            </strong>
+          ) : (
+            segment.text
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function WarningCard({
   warning,
   nowMs,
-  stale,
 }: {
   warning: OfficialWarning;
   nowMs: number;
-  stale: boolean;
 }) {
   const isUpcoming = getWarningValidity(warning, nowMs) === 'upcoming';
+  const lead = getWarningLead(warning.text);
+  const comment = warning.comment?.trim() ?? '';
+  const hasMeaningfulComment =
+    comment.length > 0 && !/^brak\.?$/i.test(comment);
+  const validityText = isUpcoming
+    ? formatWarningRangeCompact(warning.startsAtMs, warning.endsAtMs, nowMs)
+    : `do ${formatWarningEndCompact(warning.endsAtMs, nowMs)}`;
+  const detailsLabel =
+    lead.kind === 'concise'
+      ? 'Pełna treść ostrzeżenia IMGW'
+      : 'Terminy i źródło';
+  const office = warning.office?.trim() ?? '';
+
   return (
     <li
       className={`warning-card${isUpcoming ? ' warning-card--upcoming' : ''}`}
@@ -117,47 +158,96 @@ function WarningCard({
     >
       <div className="warning-card-header">
         <h3 className="warning-title">{warning.event}</h3>
-        <span className="warning-severity">
-          Stopień {warning.severity}
-        </span>
+        <span className="warning-severity">Stopień {warning.severity}</span>
       </div>
-      <p className="warning-meta">
-        <span className="warning-status">
-          {isUpcoming ? 'Nadchodzące' : 'Obowiązuje teraz'}
-        </span>
-        <span aria-hidden="true"> · </span>
-        <span className="warning-area">Obszar: Bielsko-Biała</span>
+
+      <p className="warning-lead">
+        <WarningLeadText lead={lead} />
       </p>
-      <p className="warning-validity">
-        <span>Obowiązuje od </span>
-        <time dateTime={new Date(warning.startsAtMs).toISOString()}>
-          {formatWarningMoment(warning.startsAtMs)}
-        </time>
-        <span> do </span>
-        <strong>
-          <time dateTime={new Date(warning.endsAtMs).toISOString()}>
-            {formatWarningMoment(warning.endsAtMs)}
-          </time>
-        </strong>
-        {warning.probabilityPercent !== null ? (
-          <span className="warning-probability">
-            {' '}· Prawdopodobieństwo: {warning.probabilityPercent}%
-          </span>
-        ) : null}
-      </p>
-      <p className="warning-text">
-        <WarningText text={warning.text} />
-      </p>
-      {warning.comment !== null &&
-      warning.comment.trim().length > 0 &&
-      !/^brak\.?$/i.test(warning.comment.trim()) ? (
+
+      {hasMeaningfulComment ? (
         <p className="warning-comment">
-          <WarningText text={warning.comment} />
+          <WarningText text={comment} />
         </p>
       ) : null}
-      {stale ? (
-        <p className="warning-stale-note">Dane mogą być nieaktualne.</p>
-      ) : null}
+
+      <p className="warning-meta">
+        <span className="warning-area">Obszar: Bielsko-Biała</span>
+        <span className="warning-when">
+          {isUpcoming ? (
+            <>
+              <span className="warning-status">Nadchodzące</span>
+              <span aria-hidden="true"> · </span>
+              <span className="visually-hidden">, </span>
+              <strong className="warning-validity">{validityText}</strong>
+            </>
+          ) : (
+            <strong className="warning-validity">
+              Obowiązuje {validityText}
+            </strong>
+          )}
+        </span>
+      </p>
+
+      <details className="warning-details">
+        <summary>
+          <span>{detailsLabel}</span>
+          <span className="visually-hidden"> — {warning.event}</span>
+        </summary>
+        <div className="warning-details-body">
+          {lead.kind === 'concise' ? (
+            <p className="warning-text">
+              <WarningText text={warning.text} />
+            </p>
+          ) : null}
+          <p className="warning-dates">
+            <span>Obowiązuje od </span>
+            <time dateTime={new Date(warning.startsAtMs).toISOString()}>
+              {formatWarningMoment(warning.startsAtMs)}
+            </time>
+            <span> do </span>
+            <time dateTime={new Date(warning.endsAtMs).toISOString()}>
+              {formatWarningMoment(warning.endsAtMs)}
+            </time>
+            {warning.probabilityPercent !== null ? (
+              <span className="warning-probability">
+                {' '}
+                · Prawdopodobieństwo: {warning.probabilityPercent}%
+              </span>
+            ) : null}
+          </p>
+          {warning.publishedAtMs !== null || office.length > 0 ? (
+            <p className="warning-published">
+              {warning.publishedAtMs !== null ? (
+                <>
+                  <span>Opublikowano </span>
+                  <time dateTime={new Date(warning.publishedAtMs).toISOString()}>
+                    {formatWarningMoment(warning.publishedAtMs)}
+                  </time>
+                </>
+              ) : null}
+              {warning.publishedAtMs !== null && office.length > 0 ? (
+                <span aria-hidden="true"> · </span>
+              ) : null}
+              {warning.publishedAtMs !== null && office.length > 0 ? (
+                <span className="visually-hidden">, </span>
+              ) : null}
+              {office.length > 0 ? <span>{office}</span> : null}
+            </p>
+          ) : null}
+          <p className="warning-provenance">
+            <span>Źródło: </span>
+            <a href={IMGW_API_DOCS_URL} target="_blank" rel="noopener noreferrer">
+              IMGW-PIB (dane przetworzone)
+              <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+            </a>
+            <span>
+              {' '}
+              · obszar administracyjny Bielsko-Biała (TERYT 2461)
+            </span>
+          </p>
+        </div>
+      </details>
     </li>
   );
 }
@@ -169,12 +259,9 @@ export function WarningsPanel({
   now,
   retryNote,
 }: WarningsPanelProps) {
-  const stale =
-    snapshot !== null && isWarningsSnapshotStale(snapshot, now);
+  const stale = snapshot !== null && isWarningsSnapshotStale(snapshot, now);
   const partitions =
-    snapshot === null
-      ? null
-      : partitionWarnings(snapshot.warnings, now);
+    snapshot === null ? null : partitionWarnings(snapshot.warnings, now);
   const hasWarnings =
     partitions !== null &&
     (partitions.active.length > 0 || partitions.upcoming.length > 0);
@@ -187,6 +274,7 @@ export function WarningsPanel({
     !hasWarnings;
   const loading = snapshot === null && failure === null;
   const compact = quietFresh || loading;
+  const confirmedUnavailable = stale || failure !== null;
 
   return (
     <section
@@ -234,7 +322,7 @@ export function WarningsPanel({
               now,
             )}
           </time>
-          .
+          . <OfficialWarningsLink />
         </p>
       ) : (
         <>
@@ -251,6 +339,12 @@ export function WarningsPanel({
             </div>
           ) : null}
 
+          {stale && hasWarnings ? (
+            <p className="source-status warnings-stale-status" data-tone="stale">
+              Sprawdzenie starsze niż 2 godz. — dane mogą być nieaktualne.
+            </p>
+          ) : null}
+
           {partitions !== null && hasWarnings ? (
             <ul className="warning-list">
               {partitions.active.map((warning) => (
@@ -258,7 +352,6 @@ export function WarningsPanel({
                   key={warning.id}
                   warning={warning}
                   nowMs={now}
-                  stale={stale}
                 />
               ))}
               {partitions.upcoming.map((warning) => (
@@ -266,11 +359,10 @@ export function WarningsPanel({
                   key={warning.id}
                   warning={warning}
                   nowMs={now}
-                  stale={stale}
                 />
               ))}
             </ul>
-          ) : stale || failure !== null ? (
+          ) : confirmedUnavailable ? (
             <p className="warnings-status warnings-status--stale">
               Nie można potwierdzić aktualnego stanu ostrzeżeń IMGW.
             </p>
@@ -280,7 +372,7 @@ export function WarningsPanel({
             </p>
           )}
 
-          {stale ? (
+          {stale && !hasWarnings ? (
             <p className="source-status warnings-stale-status" data-tone="stale">
               Sprawdzenie starsze niż 2 godz. — dane mogą być nieaktualne.
             </p>
@@ -288,7 +380,9 @@ export function WarningsPanel({
 
           <div className="warnings-footer">
             <CheckedAt checkedAtMs={snapshot.checkedAtMs} now={now} />
-            <WarningsSourceLinks />
+            <p className="warnings-official">
+              <OfficialWarningsLink />
+            </p>
           </div>
         </>
       )}

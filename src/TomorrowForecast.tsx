@@ -62,8 +62,7 @@ export function TomorrowForecast({ daily, nowMs }: TomorrowForecastProps) {
                 )}
               </div>
               <p className="tomorrow-condition-note">
-                Możliwa pogoda w ciągu dnia: najbardziej znaczący warunek, nie
-                przez całą dobę.
+                Możliwa w ciągu dnia, nie przez całą dobę.
               </p>
             </div>
 
@@ -84,8 +83,6 @@ export function TomorrowForecast({ daily, nowMs }: TomorrowForecastProps) {
               </dd>
             </div>
           </dl>
-
-          <p className="tomorrow-source">Prognoza modelowa Open-Meteo.</p>
         </>
       )}
     </section>

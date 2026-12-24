@@ -221,6 +221,10 @@ function App() {
           />
         ) : null}
 
+        {weather.snapshot !== null ? (
+          <TomorrowForecast daily={weather.snapshot.daily} nowMs={now} />
+        ) : null}
+
         <AirQuality
           snapshot={airQuality.snapshot}
           failure={airQuality.failure}
@@ -228,10 +232,6 @@ function App() {
           now={now}
           retryNote={airRetryNote}
         />
-
-        {weather.snapshot !== null ? (
-          <TomorrowForecast daily={weather.snapshot.daily} nowMs={now} />
-        ) : null}
       </main>
 
       <AboutData />

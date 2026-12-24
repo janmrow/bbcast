@@ -74,12 +74,14 @@ test('shows warnings near the top, model air quality and tomorrow forecast with 
     const current = page.getByRole('region', { name: 'Aktualna pogoda' });
     await expect(warnings).toBeVisible();
     await expect(warnings).toContainText('Stopień 2');
-    await expect(warnings).toContainText('Obowiązuje teraz');
+    await expect(warnings).toContainText('Obowiązuje do 18:00');
     await expect(warnings).toContainText('Obszar: Bielsko-Biała');
     await expect(warnings).toContainText('obszar administracyjny');
     await expect(warnings).toContainText('TERYT 2461');
+    // The visible lead restriction (the same phrase also appears verbatim in
+    // the card's full-text details, which is a separate element).
     await expect(
-      warnings.locator('.warning-altitude-restriction'),
+      warnings.locator('.warning-lead .warning-altitude-restriction'),
     ).toHaveText('na obszarach powyżej 700 m n.p.m.');
     await expect(warnings).toContainText('Silny mróz');
     await expect(warnings).toContainText('Nadchodzące');
@@ -100,12 +102,22 @@ test('shows warnings near the top, model air quality and tomorrow forecast with 
 
     const air = page.getByRole('region', { name: 'Jakość powietrza' });
     await expect(air).toBeVisible();
-    await expect(air).toContainText('Model CAMS');
-    await expect(air).toContainText('Europejski indeks AQI (EAQI)');
-    await expect(air).toContainText('34');
-    await expect(air).toContainText('Zadowalająca');
+    // Meaning leads: numeric index with its human category as text, the
+    // scale name, and the model-not-a-station note right under the result.
+    await expect(air.locator('.air-quality-category')).toHaveText('Zadowalająca');
+    await expect(air.locator('.air-quality-value')).toHaveText('34');
+    await expect(air.locator('.air-quality-scale')).toHaveText('Europejski indeks AQI');
+    await expect(air.locator('.air-quality-model-note')).toHaveText(
+      'Prognoza modelowa CAMS, nie pomiar ze stacji.',
+    );
+    await expect(air.locator('.air-quality-time time')).toHaveText('12:00');
     await expect(air).toContainText(/6,4\s*μg\/m³/);
     await expect(air).toContainText(/13,7\s*μg\/m³/);
+    // Source explanations are secondary, behind a named disclosure.
+    await expect(air.locator('.air-quality-sources summary')).toContainText(
+      'Źródła i pomiary GIOŚ',
+    );
+    await air.locator('.air-quality-sources summary').click();
     await expect(air).toContainText('Prognoza dla okolicy, nie pomiar ze stacji.');
     await expect(
       air.getByRole('link', { name: /CAMS ENSEMBLE przez Open-Meteo/ }),
@@ -136,7 +148,7 @@ test('shows warnings near the top, model air quality and tomorrow forecast with 
     await expect(radarLink).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(
       page.getByText(
-        'Radar pokazuje bieżące opady, a nie dokładny czas ich początku ani końca.',
+        'Radar pokazuje bieżące opady, nie czas ich początku ani końca.',
       ),
     ).toBeVisible();
 
@@ -245,6 +257,9 @@ test('keeps radar, GIOŚ and IMGW links available through initial failure, recov
   const station = air.getByRole('link', {
     name: /Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów/,
   });
+  // The station and CAMS links live behind the named sources disclosure,
+  // which stays discoverable in failure, recovery and retained states.
+  await air.locator('.air-quality-sources summary').click();
   await expect(station).toBeVisible();
   await expect(station).toHaveAttribute(
     'href',
@@ -273,7 +288,7 @@ test('keeps radar, GIOŚ and IMGW links available through initial failure, recov
   await expect(official).toBeVisible();
 
   phase = 'success';
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   await expect(page.locator('.forecast-summary').first()).toContainText('40%');
   await expect(air).toContainText('34');
@@ -283,7 +298,7 @@ test('keeps radar, GIOŚ and IMGW links available through initial failure, recov
   await expect(official).toBeVisible();
 
   phase = 'fail';
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Nie udało się odświeżyć.' }),
   ).toContainText('Widzisz ostatnie dostępne dane.');
@@ -346,10 +361,69 @@ test('keeps altitude-restricted warnings understandable alongside a calm city-ce
     await expect(warnings).toContainText('Obszar: Bielsko-Biała');
     await expect(warnings).toContainText(altitudeText);
     await expect(
-      warnings.locator('.warning-altitude-restriction'),
+      warnings.locator('.warning-lead .warning-altitude-restriction'),
     ).toHaveText('na obszarach położonych powyżej 700 m n.p.m.');
-    await expect(warnings.locator('.warning-altitude-restriction')).toBeVisible();
+    await expect(
+      warnings.locator('.warning-lead .warning-altitude-restriction'),
+    ).toBeVisible();
     await expect(page.getByText('Bezchmurnie', { exact: true })).toBeVisible();
+    expect(await overflowingElements(page)).toEqual([]);
+  }
+});
+
+test('summarizes the real-world snow-accumulation warning and keeps the full official text in its details', async ({
+  page,
+}) => {
+  const officialText =
+    'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.';
+  await mockWeather(page, (route) => fulfillWeather(route, weatherPayload()));
+  await mockWarnings(page, (route) =>
+    fulfillWarnings(
+      route,
+      warningsPayload([
+        warningItem({
+          id: 'real-world-snow',
+          nazwa_zdarzenia: 'Intensywne opady śniegu',
+          stopien: '1',
+          tresc: officialText,
+        }),
+      ]),
+    ),
+  );
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/bbcast/');
+    await expect(page.locator('.temperature-value')).toHaveText('2,4');
+
+    const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
+    const lead = warnings.locator('.warning-lead');
+    await expect(lead).toBeVisible();
+    // The lead is a concise lift of the accumulation effect, not the whole
+    // official sentence repeated verbatim.
+    await expect(lead).not.toHaveText(officialText);
+    await expect(lead).toContainText(/przyrost pokrywy śnieżnej/i);
+    await expect(lead).toContainText('20');
+    await expect(lead).toContainText('30');
+    await expect(lead).toContainText('cm');
+
+    const restriction = lead.locator('.warning-altitude-restriction');
+    await expect(restriction).toBeVisible();
+    await expect(restriction).toHaveText(
+      'na obszarach położonych powyżej 700 m n.p.m.',
+    );
+    await expect(restriction).toHaveCSS('font-weight', '700');
+
+    const summary = warnings.locator('.warning-details summary');
+    await expect(summary).toContainText('Pełna treść ostrzeżenia IMGW');
+    await summary.click();
+    const fullText = warnings.locator('.warning-text');
+    await expect(fullText).toBeVisible();
+    await expect(fullText).toHaveText(officialText);
+
     expect(await overflowingElements(page)).toEqual([]);
   }
 });
@@ -440,13 +514,16 @@ test('refreshes all sources, reports partial failure truthfully and keeps retain
   await expect(air).toContainText('34');
   await expect(warnings).toContainText(/brak ostrzeżeń/i);
 
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
   await expect(page.locator('.temperature-value')).toHaveText('3,1');
   await expect(air.getByRole('alert')).toContainText(
     'Nie udało się odświeżyć jakości powietrza.',
   );
   await expect(air).toContainText('34');
-  await expect(air).toContainText('Dane modelu na 12:00');
+  await expect(air.locator('.air-quality-time time')).toHaveText('12:00');
+  await expect(air.locator('.air-quality-model-note')).toHaveText(
+    'Prognoza modelowa CAMS, nie pomiar ze stacji.',
+  );
   await expect(warnings).toContainText('Silny wiatr');
   await expect(page.locator('.refresh-feedback')).toHaveText(
     'Odświeżono część danych.',
@@ -480,7 +557,7 @@ test('skips only a cooling source during refresh and disables the control when a
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   const air = page.getByRole('region', { name: 'Jakość powietrza' });
   await expect(air).toContainText('Możesz spróbować ponownie po godz. 12:36:00.');
-  const refresh = page.getByRole('button', { name: 'Odśwież' });
+  const refresh = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(refresh).toHaveAttribute('aria-disabled', 'false');
 
   await refresh.click();
@@ -520,7 +597,7 @@ test('skips only a cooling source during refresh and disables the control when a
   });
   await page.reload();
   await expect(page.locator('.temperature-value')).toHaveCount(0);
-  const blocked = page.getByRole('button', { name: 'Odśwież' });
+  const blocked = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(blocked).toHaveAttribute('aria-disabled', 'true');
   await blocked.click({ force: true });
   expect(allWeather.requests()).toBe(1);

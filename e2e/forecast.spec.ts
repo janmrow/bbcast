@@ -129,19 +129,26 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
     page.getByRole('heading', { level: 2, name: 'Najbliższe godziny' }),
   ).toBeVisible();
 
-  const outlook = page.getByRole('region', {
-    name: 'W skrócie: najbliższe zmiany',
-  });
+  // The outlook is a plain sentence above the rows, with no redundant
+  // "W skrócie: najbliższe zmiany" subheading or extra landmark.
+  await expect(
+    page.getByRole('heading', { name: 'W skrócie: najbliższe zmiany' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
+  ).toHaveCount(0);
+  const outlook = page.locator('.outlook-text');
   await expect(outlook).toBeVisible();
-  await expect(outlook).toContainText(
-    '13:00–14:00 · Szansa opadów wynosi 55%. Później: 14:00–15:00 · Szansa opadów wynosi 100%.',
+  await expect(outlook).toHaveText(
+    'Szansa opadów wzrasta z 55% (13–14) do 100% (14–15).',
   );
 
   const columnHead = page.locator('.forecast-column-head');
   await expect(columnHead).toBeVisible();
   await expect(columnHead.getByText('Godzina', { exact: true })).toBeVisible();
+  await expect(columnHead.getByText('Pogoda', { exact: true })).toBeVisible();
   await expect(columnHead.getByText('Szansa opadów', { exact: true })).toBeVisible();
-  await expect(columnHead.getByText('Temperatura', { exact: true })).toBeVisible();
+  await expect(columnHead).toContainText('Temp. na koniec');
   await expect(page.getByText('W podanym przedziale', { exact: true })).toHaveCount(0);
   await expect(page.getByText('O wskazanej godzinie', { exact: true })).toHaveCount(0);
 
@@ -158,12 +165,17 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
 
   for (const [index, expectedRow] of expected.entries()) {
     const row = rows.nth(index);
-    await expect(row.locator('.forecast-at')).toHaveText(`o ${expectedRow.time}`);
-    await expect(row.locator('.forecast-range-cell')).toContainText(
-      `Godzina ${expectedRow.range}`,
-    );
+    const summary = row.locator('summary');
+    // The visible range is compact; the full interval and the endpoint time
+    // are carried by the summary's accessible name and the expanded details.
     await expect(row.locator('.forecast-range-compact')).toHaveText(
       expectedRow.compact,
+    );
+    await expect(summary).toHaveAccessibleName(
+      new RegExp(`Godzina ${expectedRow.range}`),
+    );
+    await expect(summary).toHaveAccessibleName(
+      new RegExp(`Temperatura o godzinie ${expectedRow.time}.*stopni Celsjusza`),
     );
     await expect(row.locator('.forecast-probability-value')).toHaveText(
       expectedRow.probability,
@@ -171,33 +183,34 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
     await expect(row.locator('.forecast-temperature')).toHaveText(
       expectedRow.temperature,
     );
-    const summary = row.locator('summary');
-    await expect(summary).toContainText(`Godzina ${expectedRow.range}`);
-    await expect(summary).toContainText(`Szansa opadów ${expectedRow.probability}`);
-    await expect(summary).toContainText(`O godzinie ${expectedRow.time}`);
-    await expect(summary).toContainText('stopni Celsjusza');
+    await expect(summary).toContainText(`Szansa opadów wynosi ${expectedRow.probability}`);
+    await expect(summary).toContainText(`o godzinie ${expectedRow.time}`);
     await expect(summary).not.toContainText('W trakcie');
     await expect(summary).not.toContainText('pełna godzina');
     if (index === 0) {
-      await expect(row.locator('.forecast-note')).toContainText(
-        'Słabe opady śniegu (12:00–13:00)',
+      // Precipitation conditions are primary cells now: no repeated interval
+      // inside the condition text and no second-line condition note.
+      await expect(row.locator('.forecast-condition-cell')).toContainText(
+        'Słabe opady śniegu',
       );
-      await expect(row.locator('.forecast-note')).not.toContainText(
-        'W trakcie · pełna godzina',
+      await expect(row.locator('.forecast-condition-cell')).not.toContainText(
+        '12:00–13:00',
       );
+      await expect(row.locator('.forecast-note')).toHaveCount(0);
     } else if (index === 2) {
-      await expect(row.locator('.forecast-note')).toContainText(
-        'Słaba marznąca mżawka (14:00–15:00)',
+      await expect(row.locator('.forecast-condition-cell')).toContainText(
+        'Słaba marznąca mżawka',
       );
+      await expect(row.locator('.forecast-note')).toHaveCount(0);
     } else if (index === 3) {
       await expect(row.locator('.forecast-note')).toContainText('Porywy do 45 km/h');
     } else if (index === 4) {
-      await expect(row.locator('.forecast-endpoint-context')).toContainText(
-        'Mgła osadzająca szadź',
+      // Fog is an instant condition in the condition cell with its endpoint
+      // time; the endpoint cell carries no day context on the same day.
+      await expect(row.locator('.forecast-condition-cell')).toContainText(
+        'Mgła osadzająca szadź o 17:00',
       );
-      await expect(row.locator('.forecast-endpoint-context')).not.toContainText(
-        'o 17:00',
-      );
+      await expect(row.locator('.forecast-endpoint-context')).toHaveCount(0);
     } else {
       await expect(row.locator('.forecast-note')).toHaveCount(0);
     }
@@ -205,24 +218,27 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   }
 
   // Every started/expired hour is omitted, including its values and code.
-  await expect(page.locator('.forecast-at').filter({ hasText: 'o 12:00' })).toHaveCount(0);
+  await expect(
+    page.locator('.forecast-summary').filter({ hasText: 'Temperatura o godzinie 12:00' }),
+  ).toHaveCount(0);
   await expect(page.getByText('99', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Burza', { exact: true })).toHaveCount(0);
   await expect(page.getByText('66%', { exact: true })).toHaveCount(0);
 
-  // Preceding-hour precipitation symbols sit with the interval/chance; cloud
-  // symbols sit in the endpoint group; the endpoint slot stays empty for snow.
+  // Each row has exactly one meaningful symbol, in its condition cell,
+  // whether the condition describes the preceding interval or the endpoint.
   const firstRow = rows.nth(0);
-  const firstIcon = firstRow.locator('.forecast-probability-cell svg.weather-icon');
+  const firstIcon = firstRow.locator('.forecast-condition-cell svg.weather-icon');
   await expect(firstIcon).toHaveCount(1);
   await expect(firstIcon).toBeVisible();
   expect(await effectiveOpacity(firstIcon)).toBeGreaterThan(0);
-  await expect(firstRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(0);
-  await expect(firstRow.locator('.forecast-note')).toContainText(
-    'Słabe opady śniegu (12:00–13:00)',
+  await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
+  await expect(firstRow.locator('.forecast-endpoint-cell svg.weather-icon')).toHaveCount(0);
+  await expect(firstRow.locator('.forecast-condition-cell')).toContainText(
+    'Słabe opady śniegu',
   );
   const secondRow = rows.nth(1);
-  const secondIcon = secondRow.locator('.forecast-endpoint-icon svg.weather-icon');
+  const secondIcon = secondRow.locator('.forecast-condition-cell svg.weather-icon');
   await expect(secondRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
   await expect(secondIcon).toHaveCount(1);
   await expect(secondIcon).toBeVisible();
@@ -292,7 +308,9 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   ]);
   await expect(about).toContainText('Dane pochodzą z Open-Meteo');
   await expect(about).toContainText('nie służy do oceny bezpieczeństwa w górach');
-  await expect(about).toContainText('szansa opadów, ich suma i porywy dotyczą całej godziny');
+  await expect(about).toContainText(
+    'pogoda opadowa, szansa, suma opadów i porywy dotyczą całej godziny',
+  );
   await expect(about).toContainText('starsze niż 30 minut');
   await expect(about).toContainText('CAMS');
   await expect(about).toContainText('EAQI');
@@ -337,10 +355,11 @@ test('desktop uses one centered two-column composition aligned at the top with n
   await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(page.getByRole('table')).toHaveCount(0);
 
-  const columnHeadTexts = await page
-    .locator('.forecast-column-head span')
-    .allTextContents();
-  expect(columnHeadTexts).toEqual(['Godzina', 'Szansa opadów', 'Temperatura', '']);
+  const columnHead = page.locator('.forecast-column-head');
+  await expect(columnHead.getByText('Godzina', { exact: true })).toBeVisible();
+  await expect(columnHead.getByText('Pogoda', { exact: true })).toBeVisible();
+  await expect(columnHead.getByText('Szansa opadów', { exact: true })).toBeVisible();
+  await expect(columnHead.getByText('Temp. na koniec przedziału', { exact: true })).toBeVisible();
   await expect(page.locator('.forecast-summary').first()).toBeVisible();
   await expect(page.locator('details.forecast-row').first()).not.toHaveAttribute(
     'open',
@@ -383,7 +402,7 @@ test('opens several rows, keeps open state on the absolute endpoint across refre
   await expect(rows.nth(1).locator('details')).toHaveAttribute('open', '');
   await expect(rows.nth(2).locator('details')).not.toHaveAttribute('open', '');
 
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Odśwież dane' }).click();
   await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
   await expect(rows.nth(0).locator('details')).toHaveAttribute('open', '');
   await expect(rows.nth(1).locator('details')).toHaveAttribute('open', '');
@@ -432,7 +451,7 @@ test('moves focus to the next surviving row when a focused row expires, without 
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0).locator('summary')).toBeFocused();
 
-  const refresh = page.getByRole('button', { name: 'Odśwież' });
+  const refresh = page.getByRole('button', { name: 'Odśwież dane' });
   await refresh.focus();
   await page.clock.fastForward(60 * 60 * 1000);
   await expect(page.getByRole('listitem')).toHaveCount(0);
@@ -510,7 +529,9 @@ test('leaves focus on the body when focus was deliberately left before the focus
 
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0).locator('.forecast-range-compact')).toHaveText('21–22');
-  await expect(rows.nth(0).locator('.forecast-at')).toHaveText('o 22:00');
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 22:00/,
+  );
 
   const focus = await page.evaluate(() => ({
     tag: document.activeElement?.tagName ?? null,
@@ -631,20 +652,27 @@ test('groups midnight fog and Jutro with its endpoint at 390px and 320px without
     const afterMidnightRow = rows.nth(2);
     await expect(todayRow.locator('.forecast-endpoint-context')).toHaveCount(0);
     await expect(midnightRow.locator('.forecast-range-compact')).toHaveText('23–00');
-    await expect(midnightRow.locator('.forecast-at')).toHaveText('o 00:00');
+    // Fog sits in the condition cell with its endpoint time; the endpoint
+    // cell carries only the day marker, without repeating the clock time.
+    await expect(midnightRow.locator('.forecast-condition-cell')).toContainText(
+      'Mgła osadzająca szadź o 00:00',
+    );
     const midnightContext = midnightRow.locator('.forecast-endpoint-context');
-    await expect(midnightContext).toContainText(/Jutro.*Mgła osadzająca szadź/);
+    await expect(midnightContext).toHaveText('Jutro');
     await expect(midnightContext).not.toContainText('00:00');
     await expect(midnightRow.locator('.forecast-note')).toHaveCount(0);
     await expect(midnightRow.locator('summary')).toHaveAccessibleName(
-      /Godzina 23:00–00:00.*Szansa opadów 20%.*O godzinie 00:00.*Jutro\s*,\s*Mgła osadzająca szadź/s,
+      /Godzina 23:00–00:00\. Pogoda o godzinie 00:00, jutro: Mgła osadzająca szadź\. Szansa opadów wynosi 20%\. Temperatura o godzinie 00:00, jutro/s,
     );
 
+    await expect(afterMidnightRow.locator('.forecast-condition-cell')).toContainText(
+      'Mgła o 01:00',
+    );
     const afterContext = afterMidnightRow.locator('.forecast-endpoint-context');
-    await expect(afterContext).toContainText(/Jutro.*Mgła/);
+    await expect(afterContext).toHaveText('Jutro');
     await expect(afterContext).not.toContainText('01:00');
     await expect(afterMidnightRow.locator('summary')).toHaveAccessibleName(
-      /Godzina 00:00–01:00.*O godzinie 01:00.*Jutro\s*,\s*Mgła/s,
+      /Godzina 00:00–01:00\. Pogoda o godzinie 01:00, jutro: Mgła\. .*Temperatura o godzinie 01:00, jutro/s,
     );
 
     const geometry = await midnightRow.evaluate((row) => {
@@ -721,18 +749,22 @@ test('keeps the recent 0 mm past window distinct from a 70% snow chance for the 
   );
 
   await expect(page.locator('.outlook-text')).toHaveText(
-    'W trwającej godzinie 19:00–20:00 · Szansa opadów wynosi 70%.',
+    'W trwającej godzinie 19:00–20:00 szansa opadów wynosi 70%.',
   );
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(1);
   const row = rows.nth(0);
   await expect(row.locator('.forecast-range-compact')).toHaveText('19–20');
   await expect(row.locator('.forecast-probability-value')).toHaveText('70%');
-  await expect(row.locator('.forecast-at')).toHaveText('o 20:00');
-  await expect(row.locator('.forecast-temperature')).toHaveText('-0,5°');
-  await expect(row.locator('.forecast-note')).toHaveText(
-    'Słabe opady śniegu (19:00–20:00)',
+  await expect(row.locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 20:00 wynosi -0,5 stopni Celsjusza/,
   );
+  await expect(row.locator('.forecast-temperature')).toHaveText('-0,5°');
+  await expect(row.locator('.forecast-condition-cell')).toContainText(
+    'Słabe opady śniegu',
+  );
+  await expect(row.locator('.forecast-condition-cell')).not.toContainText('19:00–20:00');
+  await expect(row.locator('.forecast-note')).toHaveCount(0);
   await expect(row.locator('summary')).not.toContainText('W trakcie');
   await expect(row.locator('summary')).not.toContainText('pewna');
   await expect(row.locator('summary')).not.toContainText(/Pada śnieg|Teraz pada/);
@@ -741,7 +773,7 @@ test('keeps the recent 0 mm past window distinct from a 70% snow chance for the 
   await expect(row.locator('details')).toHaveAttribute('open', '');
   const intervalGroup = row.locator('.forecast-detail-group').nth(0);
   await expect(intervalGroup.locator('.forecast-detail-heading')).toHaveText(
-    '19:00–20:00',
+    'W przedziale 19:00–20:00',
   );
   await expect(intervalGroup.locator('.forecast-detail-ongoing')).toHaveText(
     'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
@@ -805,8 +837,12 @@ test('marks internal forecast gaps without manufacturing a row', async ({ page }
     'Brak danych za 13:00–14:00 i na godz. 14:00',
   );
   await expect(rows.nth(1)).toHaveClass(/forecast-gap/);
-  await expect(rows.nth(2).locator('.forecast-at')).toHaveText('o 15:00');
-  await expect(rows.nth(3).locator('.forecast-at')).toHaveText('o 16:00');
+  await expect(rows.nth(2).locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 15:00/,
+  );
+  await expect(rows.nth(3).locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 16:00/,
+  );
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -926,7 +962,7 @@ test('operates a forecast disclosure from the keyboard under its full accessible
     .first()
     .locator('summary');
   await expect(summary).toHaveAccessibleName(
-    /Godzina 12:00–13:00.*Szansa opadów 40%.*O godzinie 13:00.*temperatura -2 stopni Celsjusza/s,
+    /Godzina 12:00–13:00\. Pogoda w przedziale: Słabe opady śniegu\. Szansa opadów wynosi 40%\. Temperatura o godzinie 13:00 wynosi -2 stopni Celsjusza\./s,
   );
   await expect(summary).toBeVisible();
   const details = page.getByRole('listitem').first().locator('details.forecast-row');

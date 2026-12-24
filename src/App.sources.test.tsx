@@ -113,15 +113,34 @@ describe('official IMGW warnings', () => {
     expect(cards).toHaveLength(3);
     expect(cards[0]).toHaveTextContent('Silny wiatr');
     expect(cards[0]).toHaveTextContent('Stopień 2');
-    expect(cards[0]).toHaveTextContent('Obowiązuje teraz');
+    // Active status is stated in words ("Obowiązuje do …"), not colour alone,
+    // and is distinct from the upcoming card's "Nadchodzące".
+    expect(cards[0]).toHaveTextContent('Obowiązuje do 18:00');
+    expect(cards[0]).not.toHaveTextContent('Nadchodzące');
     expect(cards[0]).toHaveTextContent('Obszar: Bielsko-Biała');
-    expect(cards[0]).toHaveTextContent('powyżej 700 m n.p.m.');
+    // The default lead puts the gust effect first, then the material
+    // elevation qualifier; the exact official wording and probability
+    // remain in the card's details.
+    expect(cards[0].querySelector('.warning-lead')?.textContent).toBe(
+      'W porywach do 80 km/h, powyżej 700 m n.p.m.',
+    );
+    expect(
+      cards[0].querySelector('.warning-lead .warning-altitude-restriction')?.textContent,
+    ).toBe('powyżej 700 m n.p.m.');
+    expect(cards[0].querySelector('.warning-text')?.textContent).toBe(
+      'Prognozowany silny wiatr powyżej 700 m n.p.m., w porywach do 80 km/h.',
+    );
+    expect(
+      cards[0].querySelector('.warning-details summary'),
+    ).toHaveTextContent('Pełna treść ostrzeżenia IMGW');
     expect(cards[0]).toHaveTextContent('Prawdopodobieństwo: 80%');
+    expect(cards[0]).toHaveTextContent('Obowiązuje od 15.01.2026, 10:00 do 15.01.2026, 18:00');
     expect(cards[1]).toHaveTextContent('Intensywne opady śniegu');
     expect(cards[1]).toHaveTextContent('Stopień 1');
     expect(cards[2]).toHaveTextContent('Silny mróz');
     expect(cards[2]).toHaveTextContent('Nadchodzące');
-    expect(cards[2]).toHaveTextContent('Obowiązuje od');
+    expect(cards[2]).toHaveTextContent('od 16:00 do 20:00');
+    expect(cards[2]).not.toHaveTextContent('Obowiązuje do');
 
     const officialLink = within(section).getByRole('link', {
       name: /Oficjalne ostrzeżenia IMGW/,
@@ -132,7 +151,17 @@ describe('official IMGW warnings', () => {
     );
     expect(officialLink).toHaveAttribute('target', '_blank');
     expect(officialLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(section).getByRole('link', { name: /IMGW-PIB/ })).toBeVisible();
+    // Each card retains its IMGW-PIB provenance link in its details.
+    const provenanceLinks = within(section).getAllByRole('link', {
+      name: /IMGW-PIB \(dane przetworzone\)/,
+    });
+    expect(provenanceLinks).toHaveLength(cards.length);
+    for (const provenanceLink of provenanceLinks) {
+      expect(provenanceLink).toHaveAttribute(
+        'href',
+        'https://danepubliczne.imgw.pl/apiinfo',
+      );
+    }
 
     const weatherSection = screen.getByRole('region', { name: 'Aktualna pogoda' });
     expect(
@@ -188,6 +217,14 @@ describe('official IMGW warnings', () => {
     expect(
       altitudeCard?.querySelector('.warning-altitude-restriction'),
     ).toHaveTextContent('na obszarach położonych powyżej 700 m n.p.m.');
+    // A concise lead here lifts the source gust and altitude phrases; the
+    // complete official wording is preserved verbatim in the details.
+    expect(altitudeCard?.querySelector('.warning-lead')?.textContent).toBe(
+      'W porywach do 85 km/h, na obszarach położonych powyżej 700 m n.p.m.',
+    );
+    expect(
+      altitudeCard?.querySelector('.warning-details summary'),
+    ).toHaveTextContent('Pełna treść ostrzeżenia IMGW');
     expect(
       altitudeCard?.querySelector('.warning-text')?.textContent,
     ).toBe(altitudeText);
@@ -197,11 +234,64 @@ describe('official IMGW warnings', () => {
       .closest('li');
     expect(plainCard).not.toBeNull();
     expect(plainCard?.querySelector('.warning-altitude-restriction')).toBeNull();
-    expect(plainCard?.querySelector('.warning-text')?.textContent).toBe(plainText);
+    // Unknown/free-text warnings fall back to the original wording prominently
+    // as the lead, with no duplicated full-text block in the details.
+    expect(plainCard?.querySelector('.warning-lead')?.textContent).toBe(plainText);
+    expect(plainCard?.querySelector('.warning-text')).toBeNull();
+    expect(
+      plainCard?.querySelector('.warning-details summary'),
+    ).toHaveTextContent('Terminy i źródło');
+    expect(plainCard).toHaveTextContent('Obowiązuje od 15.01.2026, 10:00 do 15.01.2026, 18:00');
     // The city-centre forecast and the administrative warning remain visible
     // together without hiding or rewriting either source.
     expect(screen.getByText('Bezchmurnie')).toBeVisible();
     expect(altitudeCard).toBeVisible();
+  });
+
+  it('shows a concise snow-accumulation lead and keeps the complete official text in the details', async () => {
+    const officialText =
+      'Prognozowane są opady śniegu, okresami o natężeniu umiarkowanym, powodujące na obszarach położonych powyżej 700 m n.p.m. przyrost pokrywy śnieżnej o 20 cm do 30 cm.';
+    stubFetch(async () => createResponse(weatherPayload()), {
+      warnings: async () =>
+        createResponse(
+          warningsPayload([
+            warningItem({
+              id: 'real-world-snow',
+              nazwa_zdarzenia: 'Intensywne opady śniegu',
+              tresc: officialText,
+            }),
+          ]),
+        ),
+    });
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const card = within(warningsSection())
+      .getByText('Intensywne opady śniegu')
+      .closest('li');
+    expect(card).not.toBeNull();
+    const leadText = card?.querySelector('.warning-lead')?.textContent ?? '';
+    // A summary must add information over showing the whole official text:
+    // the lead carries the accumulation range and altitude restriction, and
+    // the complete official wording stays one disclosure away in the details.
+    expect(leadText).not.toBe(officialText);
+    expect(leadText.toLocaleLowerCase('pl-PL')).toContain(
+      'przyrost pokrywy śnieżnej',
+    );
+    expect(leadText).toContain('20');
+    expect(leadText).toContain('30');
+    expect(leadText).toContain('cm');
+    expect(
+      card?.querySelector(
+        '.warning-lead .warning-altitude-restriction',
+      )?.textContent ?? '',
+    ).toContain('na obszarach położonych powyżej 700 m n.p.m.');
+    expect(
+      card?.querySelector('.warning-details summary'),
+    ).toHaveTextContent('Pełna treść ostrzeżenia IMGW');
+    expect(card?.querySelector('.warning-text')?.textContent).toBe(
+      officialText,
+    );
   });
 
   it('shows a meaningful comment and zero probability, suppressing a Brak. comment', async () => {
@@ -319,12 +409,13 @@ describe('official IMGW warnings', () => {
     await flushPromises();
     const section = warningsSection();
     expect(section).toHaveTextContent('Nadchodzące');
-    expect(section).not.toHaveTextContent('Obowiązuje teraz');
+    expect(section).toHaveTextContent('do 18:00');
+    expect(section).not.toHaveTextContent('Obowiązuje do');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(section).toHaveTextContent('Obowiązuje teraz');
+    expect(section).toHaveTextContent('Obowiązuje do 18:00');
     expect(section).not.toHaveTextContent('Nadchodzące');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(warningsFetchMock).toHaveBeenCalledTimes(1);
@@ -348,7 +439,6 @@ describe('official IMGW warnings', () => {
     expect(warningsSection()).toHaveTextContent(
       'Sprawdzenie starsze niż 2 godz. — dane mogą być nieaktualne.',
     );
-    expect(warningsSection()).toHaveTextContent('Dane mogą być nieaktualne.');
   });
 
   it('retains an active warning with an explicit notice across a failed refresh', async () => {
@@ -366,7 +456,7 @@ describe('official IMGW warnings', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(warningsSection()).toHaveTextContent('Silny wiatr');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(
       await within(warningsSection()).findByRole('alert'),
     ).toHaveTextContent('Nie udało się odświeżyć ostrzeżeń IMGW.');
@@ -384,15 +474,35 @@ describe('model-based air quality', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const section = airSection();
-    expect(section).toHaveTextContent('Model CAMS');
-    expect(section).toHaveTextContent('Europejski indeks AQI (EAQI)');
-    expect(section).toHaveTextContent('34');
-    expect(section).toHaveTextContent('Zadowalająca');
+    // The human category leads together with the number and is conveyed in
+    // text, not colour alone; the scale is named directly underneath.
+    expect(section.querySelector('.air-quality-category')).toHaveTextContent(
+      'Zadowalająca',
+    );
+    expect(section.querySelector('.air-quality-value')).toHaveTextContent(/^34$/);
+    // The visible "34 · Zadowalająca" carries a visually-hidden comma for
+    // assistive text between the number and the category.
+    expect(section.querySelector('.air-quality-result')).toHaveTextContent(
+      /34\s*·\s*,\s*Zadowalająca/,
+    );
+    expect(section.querySelector('.air-quality-scale')).toHaveTextContent(
+      'Europejski indeks AQI',
+    );
+    // The model-vs-station distinction sits immediately under the result.
+    expect(section.querySelector('.air-quality-model-note')).toHaveTextContent(
+      'Prognoza modelowa CAMS, nie pomiar ze stacji.',
+    );
     expect(section).toHaveTextContent(/PM2\.5\s*6,4\s*μg\/m³/);
     expect(section).toHaveTextContent(/PM10\s*13,7\s*μg\/m³/);
+    // Freshness/time is in the heading row as a real timestamp.
+    const airTime = section.querySelector('.air-quality-time time');
+    expect(airTime).toHaveTextContent('12:00');
+    expect(airTime).toHaveAttribute('datetime', '2026-01-15T11:00:00.000Z');
+    // Technical/source explanations are secondary, behind a named disclosure.
+    expect(
+      section.querySelector('.air-quality-sources summary'),
+    ).toHaveTextContent('Źródła i pomiary GIOŚ');
     expect(section).toHaveTextContent('Prognoza dla okolicy, nie pomiar ze stacji.');
-    expect(section).toHaveTextContent('Dane modelu na');
-    expect(section).toHaveTextContent('12:00');
 
     const camsLink = within(section).getByRole('link', {
       name: /CAMS ENSEMBLE przez Open-Meteo/,
@@ -452,7 +562,11 @@ describe('model-based air quality', () => {
     expect(section).toHaveTextContent('Brak dostępnych danych');
     expect(section).not.toHaveTextContent('Część danych jest niedostępna');
     expect(section).not.toHaveTextContent('Dobra');
-    expect(section).toHaveTextContent('Dane modelu na 12:00');
+    const airTime = section.querySelector('.air-quality-time time');
+    expect(airTime).toHaveTextContent('12:00');
+    expect(section.querySelector('.air-quality-model-note')).toHaveTextContent(
+      'Prognoza modelowa CAMS, nie pomiar ze stacji.',
+    );
   });
 
   it('marks hourly model data stale after two hours', async () => {
@@ -554,7 +668,7 @@ describe('external source links during provider failures', () => {
     expect(warningsSection()).not.toHaveTextContent(/brak ostrzeżeń/i);
 
     phase = 'success';
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(airSection()).toHaveTextContent('34');
     expect(warningsSection()).toHaveTextContent('Silny wiatr');
@@ -573,7 +687,7 @@ describe('external source links during provider failures', () => {
     ).toHaveAttribute('href', IMGW_WARNINGS_URL);
 
     phase = 'fail';
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(await screen.findByText('Nie udało się odświeżyć.')).toBeInTheDocument();
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(airSection()).toHaveTextContent('34');
@@ -599,7 +713,7 @@ describe('external source links during provider failures', () => {
     ).toHaveAttribute('href', IMGW_WARNINGS_URL);
 
     phase = 'success';
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     await waitFor(() => {
       expect(screen.queryByText('Nie udało się odświeżyć.')).not.toBeInTheDocument();
     });
@@ -626,9 +740,16 @@ describe('compact tomorrow forecast', () => {
     expect(section).toHaveTextContent('Umiarkowana mżawka');
     expect(section).toHaveTextContent(/Minimalna\s*-1,2\s*°C/);
     expect(section).toHaveTextContent(/Maksymalna\s*5,1\s*°C/);
-    expect(section).toHaveTextContent('Możliwa pogoda w ciągu dnia');
-    expect(section).toHaveTextContent('nie przez całą dobę');
-    expect(section).toHaveTextContent('Prognoza modelowa Open-Meteo.');
+    // The day condition is truthful about its scope in the section itself;
+    // the fuller source explanation lives in the bottom "O danych" instead
+    // of being repeated here.
+    expect(section.querySelector('.tomorrow-condition-note')).toHaveTextContent(
+      'Możliwa w ciągu dnia, nie przez całą dobę.',
+    );
+    expect(section).not.toHaveTextContent('Prognoza modelowa Open-Meteo.');
+    expect(document.querySelector('.about-body')).toHaveTextContent(
+      'Model szacuje pogodę dla centrum Bielska-Białej',
+    );
     expect(section).not.toHaveTextContent('17 stycznia');
   });
 
@@ -777,13 +898,13 @@ describe('multi-source refresh and radar link', () => {
     expect(airSection()).toHaveTextContent('34');
     expect(warningsSection()).toHaveTextContent(/brak ostrzeżeń/i);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(await within(airSection()).findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć jakości powietrza.',
     );
     expect(airSection()).toHaveTextContent('34');
-    expect(airSection()).toHaveTextContent('Dane modelu na');
+    expect(airSection().querySelector('.air-quality-time time')).toHaveTextContent('12:00');
     expect(warningsSection()).toHaveTextContent('Silny wiatr');
     expect(
       await screen.findByText('Odświeżono część danych.', {
@@ -814,7 +935,7 @@ describe('multi-source refresh and radar link', () => {
     expect(airSection()).toHaveTextContent(
       'Możesz spróbować ponownie po godz. 12:36:00.',
     );
-    const button = screen.getByRole('button', { name: 'Odśwież' });
+    const button = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(button).toHaveAttribute('aria-disabled', 'false');
     expect(button).toHaveAttribute(
       'aria-describedby',
@@ -851,7 +972,7 @@ describe('multi-source refresh and radar link', () => {
     );
     render(<App />);
     await flushPromises();
-    const blockedButton = screen.getByRole('button', { name: 'Odśwież' });
+    const blockedButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(blockedButton).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(blockedButton);
     expect(allFailure.fetchMock).toHaveBeenCalledTimes(1);
@@ -886,7 +1007,7 @@ describe('multi-source refresh and radar link', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     await flushPromises();
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć.',
@@ -920,14 +1041,13 @@ describe('multi-source refresh and radar link', () => {
     );
     expect(
       screen.getByText(
-        'Radar pokazuje bieżące opady, a nie dokładny czas ich początku ani końca.',
+        'Radar pokazuje bieżące opady, nie czas ich początku ani końca.',
       ),
     ).toBeVisible();
-    const refresh = screen.getByRole('button', { name: 'Odśwież' });
-    expect(refresh).toHaveAttribute(
-      'title',
-      'Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW',
-    );
+    const refresh = screen.getByRole('button', { name: 'Odśwież dane' });
+    // The scope is an accessible description, not a hover-only title.
+    expect(refresh).not.toHaveAttribute('title');
+    expect(refresh.getAttribute('aria-describedby')).toContain('refresh-scope');
     expect(refresh).toHaveAccessibleDescription(
       'Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW.',
     );

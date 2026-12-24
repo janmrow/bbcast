@@ -163,7 +163,7 @@ describe('freshness from the source timestamp', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
@@ -198,7 +198,7 @@ describe('freshness from the source timestamp', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByText('3,2')).toBeInTheDocument();
     expect(screen.getByText(STALE_LABEL)).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('freshness from the source timestamp', () => {
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
@@ -284,7 +284,7 @@ describe('Retry-After cooldown', () => {
         'Open-Meteo ogranicza liczbę zapytań',
       );
       expect(screen.getByText('Możesz spróbować ponownie po godz. 12:35:05.')).toBeInTheDocument();
-      const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
+      const coolingButton = screen.getByRole('button', { name: 'Odśwież dane' });
       expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
       expect(coolingButton).toHaveAttribute(
         'aria-describedby',
@@ -299,7 +299,7 @@ describe('Retry-After cooldown', () => {
         await vi.advanceTimersByTimeAsync(delayMs - 1);
       });
 
-      expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
         'aria-disabled',
         'false',
       );
@@ -310,7 +310,7 @@ describe('Retry-After cooldown', () => {
         await vi.advanceTimersByTimeAsync(1);
       });
 
-      const retryButton = screen.getByRole('button', { name: 'Odśwież' });
+      const retryButton = screen.getByRole('button', { name: 'Odśwież dane' });
       expect(retryButton).toHaveAttribute('aria-disabled', 'false');
       expect(retryButton).toHaveAttribute('aria-busy', 'false');
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
@@ -339,7 +339,7 @@ describe('Retry-After cooldown', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Nie udało się odświeżyć.');
@@ -349,7 +349,7 @@ describe('Retry-After cooldown', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
 
-    const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
+    const coolingButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
     expect(coolingButton).toHaveAttribute(
       'aria-describedby',
@@ -369,7 +369,7 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
     expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
@@ -397,7 +397,7 @@ describe('Retry-After cooldown', () => {
     render(<App />);
     await flushFakeTimerWork();
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -409,7 +409,7 @@ describe('Retry-After cooldown', () => {
       await vi.advanceTimersByTimeAsync(25 * 24 * 60 * 60 * 1000);
     });
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -422,7 +422,7 @@ describe('Retry-After cooldown', () => {
       await vi.advanceTimersByTimeAsync(5 * 24 * 60 * 60 * 1000 + 1000);
     });
 
-    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
     expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
@@ -457,7 +457,7 @@ describe('Retry-After cooldown', () => {
 
     render(<App />);
     expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -467,7 +467,7 @@ describe('Retry-After cooldown', () => {
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -479,7 +479,7 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
     expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
@@ -516,7 +516,7 @@ describe('Retry-After cooldown', () => {
       render(<App />);
       expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
 
-      const retryButton = screen.getByRole('button', { name: 'Odśwież' });
+      const retryButton = screen.getByRole('button', { name: 'Odśwież dane' });
       expect(retryButton).toHaveAttribute('aria-disabled', 'false');
       expect(retryButton).toHaveAttribute('aria-busy', 'false');
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();

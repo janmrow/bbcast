@@ -196,12 +196,12 @@ describe('the appearance preference in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute('aria-busy', 'true');
 
     await userEvent.click(screen.getByRole('button', { name: 'Włącz jasny motyw' }));
 
@@ -238,7 +238,7 @@ describe('the appearance preference in the running app', () => {
 
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Odśwież dane' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -250,7 +250,7 @@ describe('the appearance preference in the running app', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież dane' });
     expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
     expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(fetchMock).toHaveBeenCalledTimes(1);

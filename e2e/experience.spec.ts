@@ -104,20 +104,23 @@ test('fixture A: current facts, shared precipitation window, outlook and forecas
 
     const outlook = page.locator('.outlook-text');
     await expect(outlook).toBeVisible();
-    await expect(page.locator('.outlook-text')).toContainText(
-      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%. Później: 13:00–14:00 · Porywy do 55 km/h.',
+    await expect(outlook).toHaveText(
+      'W trwającej godzinie 12:00–13:00 szansa opadów wynosi 80%. Później, w godzinie 13–14, porywy do 55 km/h.',
     );
 
     const rows = page.getByRole('listitem');
     await expect(rows).toHaveCount(6);
-    await expect(rows.nth(0).locator('.forecast-at')).toHaveText('o 13:00');
+    await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+      /Temperatura o godzinie 13:00 wynosi 2 stopni Celsjusza/,
+    );
     await expect(rows.nth(0).locator('.forecast-range-compact')).toHaveText('12–13');
-    await expect(rows.nth(0).locator('.forecast-note')).not.toContainText(
-      'W trakcie · pełna godzina',
+    await expect(rows.nth(0).locator('.forecast-condition-cell')).toContainText(
+      'Słaby deszcz',
     );
-    await expect(rows.nth(0).locator('.forecast-note')).toContainText(
-      'Słaby deszcz (12:00–13:00)',
+    await expect(rows.nth(0).locator('.forecast-condition-cell')).not.toContainText(
+      '12:00–13:00',
     );
+    await expect(rows.nth(0).locator('.forecast-note')).toHaveCount(0);
     await expect(rows.nth(1).locator('.forecast-note')).toContainText(
       'Porywy do 55 km/h',
     );
@@ -160,12 +163,13 @@ test('fixture A: desktop aligns current conditions and the same forecast list si
   expect(panelBox!.x + panelBox!.width).toBeLessThan(forecastBox!.x);
   expect(Math.abs(panelBox!.y - forecastBox!.y)).toBeLessThanOrEqual(8);
 
-  const headCells = page.locator('.forecast-column-head span');
+  const headCells = page.locator('.forecast-column-head > span');
   const firstRow = page.locator('.forecast-summary').first();
   for (const [index, selector] of [
     [0, '.forecast-range-cell'],
-    [1, '.forecast-probability-cell'],
-    [2, '.forecast-endpoint-cell'],
+    [1, '.forecast-condition-cell'],
+    [2, '.forecast-probability-cell'],
+    [3, '.forecast-endpoint-cell'],
   ] as const) {
     const [headBox, cellBox] = await Promise.all([
       headCells.nth(index).boundingBox(),
@@ -191,19 +195,21 @@ test('fixture A: the 12:00–13:00 interval disappears at 13:00 without another 
 
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(6);
-  await expect(rows.nth(0).locator('.forecast-range-cell')).toContainText(
-    '12:00–13:00',
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Godzina 12:00–13:00/,
   );
 
   await page.clock.fastForward(15 * 60 * 1000);
 
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0).locator('.forecast-at')).toHaveText('o 14:00');
-  await expect(rows.nth(0).locator('.forecast-range-cell')).toContainText(
-    '13:00–14:00',
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 14:00/,
+  );
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Godzina 13:00–14:00/,
   );
   await expect(
-    page.locator('.forecast-range-cell').filter({ hasText: '12:00–13:00' }),
+    page.locator('.forecast-summary').filter({ hasText: 'Godzina 12:00–13:00' }),
   ).toHaveCount(0);
   expect(mock.requests()).toBe(1);
 });
@@ -223,39 +229,47 @@ test('fixture B: compares gust and precipitation trade-offs without advice or mi
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0).locator('.forecast-probability-value')).toHaveText('10%');
-  await expect(rows.nth(0).locator('.forecast-note')).toContainText('Słaby deszcz');
+  await expect(rows.nth(0).locator('.forecast-condition-cell')).toContainText('Słaby deszcz');
+  // A contradictory amount at the low-probability boundary stays a note.
+  await expect(rows.nth(0).locator('.forecast-note')).toContainText('Suma opadów 0,1 mm');
   await expect(rows.nth(1).locator('.forecast-note')).toContainText(
     'Porywy do 55 km/h',
   );
   await expect(rows.nth(2).locator('.forecast-probability-value')).toHaveText('70%');
-  await expect(rows.nth(2).locator('.forecast-note')).toContainText(
+  await expect(rows.nth(2).locator('.forecast-condition-cell')).toContainText(
     'Umiarkowany deszcz',
   );
-  await expect(rows.nth(2).locator('.forecast-at')).toHaveText('o 15:00');
+  await expect(rows.nth(2).locator('summary')).toHaveAccessibleName(
+    /Temperatura o godzinie 15:00 wynosi 6 stopni Celsjusza/,
+  );
   await expect(rows.nth(2).locator('.forecast-temperature')).toHaveText('6°');
   await expect(rows.nth(3).locator('.forecast-probability-value')).toHaveText('20%');
 
   const outlookText = page.locator('.outlook-text');
-  await expect(outlookText).toContainText('13:00–14:00 · Porywy do 55 km/h');
-  await expect(outlookText).toContainText('14:00–15:00 · 70% szansy opadów');
+  await expect(outlookText).toHaveText(
+    'W godzinie 13–14 porywy do 55 km/h, a w godzinie 14–15 szansa opadów wynosi 70%.',
+  );
   await expect(outlookText).not.toContainText('20%');
   await expect(page.locator('.forecast')).not.toContainText(
     /najlepsz|bezpieczn|polecam|zalecam/i,
   );
 
-  // The 15:00 rain row has its symbol beside the interval chance and no
-  // symbol in the endpoint slot; the 14:00 cloud row is the opposite.
+  // Every row carries its one symbol in the condition cell, regardless of
+  // whether the condition describes the interval or the endpoint.
   await expect(
-    rows.nth(2).locator('.forecast-probability-cell svg.weather-icon'),
+    rows.nth(2).locator('.forecast-condition-cell svg.weather-icon'),
   ).toHaveCount(1);
   await expect(
-    rows.nth(2).locator('.forecast-endpoint-icon svg.weather-icon'),
+    rows.nth(2).locator('.forecast-probability-cell svg.weather-icon'),
+  ).toHaveCount(0);
+  await expect(
+    rows.nth(2).locator('.forecast-endpoint-cell svg.weather-icon'),
   ).toHaveCount(0);
   await expect(
     rows.nth(1).locator('.forecast-probability-cell svg.weather-icon'),
   ).toHaveCount(0);
   await expect(
-    rows.nth(1).locator('.forecast-endpoint-icon svg.weather-icon'),
+    rows.nth(1).locator('.forecast-condition-cell svg.weather-icon'),
   ).toHaveCount(1);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -280,7 +294,7 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
   await expect(warning).toHaveText('Brak prognozy godzinowej do 13:00.');
   const warningPrecedesOutlook = await page.evaluate(() => {
     const warningElement = document.querySelector('.forecast-coverage-warning');
-    const outlookElement = document.querySelector('.outlook');
+    const outlookElement = document.querySelector('.outlook-text');
     return (
       warningElement !== null &&
       outlookElement !== null &&
@@ -293,17 +307,17 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
   expect(warningPrecedesOutlook).toBe(true);
   const [warningBox, outlookBox] = await Promise.all([
     warning.boundingBox(),
-    page.locator('.outlook').boundingBox(),
+    page.locator('.outlook-text').boundingBox(),
   ]);
   expect(warningBox).not.toBeNull();
   expect(outlookBox).not.toBeNull();
   expect(warningBox!.y + warningBox!.height).toBeLessThanOrEqual(outlookBox!.y);
-  await expect(page.locator('.outlook-text')).toContainText('14:00–18:00');
+  await expect(page.locator('.outlook-text')).toContainText('Między 14:00 a 18:00');
 
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0).locator('.forecast-range-cell')).toContainText(
-    '13:00–14:00',
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Godzina 13:00–14:00/,
   );
 
   await page.clock.fastForward(15 * 60 * 1000);
@@ -335,8 +349,8 @@ test('fixture C: an isolated missing probability keeps valid gusts and shows mis
   await expect(page.locator('.forecast-coverage-warning')).toHaveCount(0);
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0).locator('.forecast-range-cell')).toContainText(
-    '12:00–13:00',
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Godzina 12:00–13:00/,
   );
   await expect(rows.nth(0).locator('.forecast-probability-value')).toHaveText(
     'Brak danych',
@@ -379,11 +393,11 @@ test('fixture C: a complete quiet day shows no manufactured warning and a short 
   await expect(page.getByRole('status')).toHaveText('');
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(6);
-  await expect(rows.nth(0).locator('.forecast-range-cell')).toContainText(
-    '12:00–13:00',
+  await expect(rows.nth(0).locator('summary')).toHaveAccessibleName(
+    /Godzina 12:00–13:00/,
   );
   await expect(page.locator('.outlook-text')).toHaveText(
-    '13:00–18:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+    'Między 13:00 a 18:00 opady są mało prawdopodobne, a temperatura i wiatr bez większych zmian.',
   );
   expect(mock.requests()).toBe(1);
 });

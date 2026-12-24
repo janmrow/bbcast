@@ -49,12 +49,19 @@ test('keeps desktop geometry, focus and freshness stable during an identical key
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   await expect(page.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByText(/brak ostrzeżeń dla Bielska-Białej/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Włącz jasny motyw' })).toBeFocused();
   await page.keyboard.press('Tab');
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  await expect(
+    page
+      .getByRole('region', { name: 'Ostrzeżenia IMGW' })
+      .getByRole('link', { name: /Oficjalne ostrzeżenia IMGW/ }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await expect(refreshButton).toBeFocused();
 
   const iconAnimation = () =>
@@ -139,7 +146,7 @@ test('keeps the failure notice stable during a manual retry and then applies cha
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await refreshButton.focus();
   await page.keyboard.press('Enter');
   const alert = page.getByRole('alert');
@@ -212,7 +219,7 @@ test('updates a forecast-only change while keeping the source timestamp and fres
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   await expect(page.locator('.observed time')).toHaveText('12:30');
 
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await refreshButton.click();
 
   await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
@@ -244,7 +251,7 @@ test('keeps current weather visible and reports a neutral check when a refresh l
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   await expect(page.getByRole('listitem')).toHaveCount(2);
 
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await refreshButton.click();
 
   await expect(page.getByRole('listitem')).toHaveCount(0);
@@ -296,7 +303,7 @@ test('respects reduced motion while providing a delayed non-motion busy cue and 
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   const dotState = () =>
     page.locator('.refresh-icon-dot').evaluate((dot) => {
       const dotStyle = getComputedStyle(dot);
@@ -352,7 +359,7 @@ test('clears success feedback after about four seconds while keeping stale and f
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
   await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
 
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
   await refreshButton.click();
   await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');
   await expect(page.getByRole('status')).toHaveText('Dane sprzed ponad 30 min');
@@ -388,7 +395,7 @@ test('never lets an earlier success timer clear a later identical confirmation',
 
   await page.goto('/bbcast/');
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
-  const refreshButton = page.getByRole('button', { name: 'Odśwież' });
+  const refreshButton = page.getByRole('button', { name: 'Odśwież dane' });
 
   await refreshButton.click();
   await expect(page.locator('.refresh-feedback')).toHaveText('Sprawdzono dane.');

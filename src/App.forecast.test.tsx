@@ -49,15 +49,21 @@ function payloadWith(points: readonly ForecastPoint[], current: Record<string, u
 }
 
 function rowTime(row: HTMLElement): string {
-  return (row.querySelector('.forecast-at')?.textContent ?? '').replace(/^o\s+/, '');
+  const time =
+    row.querySelector(
+      '.forecast-detail-group:last-child .forecast-detail-heading time',
+    )?.textContent ?? '';
+  return /^\d{2}:\d{2}/.exec(time)?.[0] ?? '';
 }
 
 function rowRange(row: HTMLElement): HTMLElement {
-  const range = row.querySelector('.forecast-range-cell');
-  if (!(range instanceof HTMLElement)) {
-    throw new Error('Missing forecast range');
+  // The full range is in the summary's accessible text and expanded details;
+  // the visible cell is the compact form.
+  const summary = row.querySelector('.forecast-summary');
+  if (!(summary instanceof HTMLElement)) {
+    throw new Error('Missing forecast summary');
   }
-  return range;
+  return summary;
 }
 
 function detailValue(row: HTMLElement, label: string): string {
@@ -131,10 +137,13 @@ describe('forecast integration with the weather snapshot', () => {
     );
     expect(rowRange(rows[0])).toHaveTextContent('12:00–13:00');
     expect(rows[0].querySelector('.forecast-range-compact')).toHaveTextContent('12–13');
-    expect(rows[0].querySelector('.forecast-note')).toHaveTextContent(
-      'Słabe opady śniegu (12:00–13:00)',
+    expect(rows[0].querySelector('.forecast-condition-cell')).toHaveTextContent(
+      'Słabe opady śniegu',
     );
-    expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
+    expect(rows[0].querySelector('.forecast-condition-cell')).not.toHaveTextContent(
+      '12:00–13:00',
+    );
+    expect(rows[0].querySelector('.forecast-note')).toBeNull();
     fireEvent.click(rows[0].querySelector('.forecast-summary') as HTMLElement);
     expect(rows[0].querySelector('details.forecast-row')).toHaveAttribute('open');
     expect(
@@ -154,7 +163,12 @@ describe('forecast integration with the weather snapshot', () => {
     expect(rows[0].querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Słabe opady śniegu',
     );
-    expect(rows[0].querySelector('.forecast-endpoint-icon')).toBeEmptyDOMElement();
+    expect(
+      rows[0].querySelectorAll('.forecast-summary .weather-icon--compact'),
+    ).toHaveLength(1);
+    expect(
+      rows[0].querySelector('.forecast-condition-cell .weather-icon--compact'),
+    ).not.toBeNull();
 
     expect(rowTime(rows[1])).toBe('14:00');
     expect(detailValue(rows[1], 'Temperatura')).toBe('0 °C');
@@ -232,7 +246,7 @@ describe('forecast integration with the weather snapshot', () => {
       'Słabe opady śniegu',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     const rows = screen.getAllByRole('listitem');
@@ -272,7 +286,7 @@ describe('forecast integration with the weather snapshot', () => {
       'Słabe opady śniegu',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeInTheDocument();
@@ -297,7 +311,7 @@ describe('forecast integration with the weather snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts).toHaveLength(1);
@@ -331,7 +345,7 @@ describe('forecast integration with the weather snapshot', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież dane' }));
 
     expect(await screen.findByText('3,1')).toBeInTheDocument();
     const refreshedRow = screen.getByRole('listitem');
@@ -448,9 +462,18 @@ describe('forecast integration with the weather snapshot', () => {
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('');
     const warning = screen.getByText('Brak prognozy godzinowej do 13:00.');
-    const outlook = screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' });
+    // The outlook is a plain sentence after the warning, with no redundant
+    // "W skrócie: najbliższe zmiany" heading or landmark.
     expect(
-      warning.compareDocumentPosition(outlook) & Node.DOCUMENT_POSITION_FOLLOWING,
+      screen.queryByRole('heading', { name: 'W skrócie: najbliższe zmiany' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
+    ).not.toBeInTheDocument();
+    const outlook = document.querySelector('.outlook-text');
+    expect(outlook).not.toBeNull();
+    expect(
+      warning.compareDocumentPosition(outlook as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.queryByText(/Brak prognozy godzinowej do 14:00/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
@@ -650,7 +673,7 @@ describe('forecast integration with the weather snapshot', () => {
     // Forecast scope: the outlook names the complete ongoing interval, and
     // the row keeps the snow icon with the interval chance while the
     // endpoint group carries only the 20:00 temperature.
-    expect(screen.getByText(/W trwającej godzinie 19:00–20:00 · Szansa opadów wynosi 70%\./)).toBeInTheDocument();
+    expect(screen.getByText('W trwającej godzinie 19:00–20:00 szansa opadów wynosi 70%.')).toBeInTheDocument();
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(1);
     const row = rows[0];
@@ -661,18 +684,18 @@ describe('forecast integration with the weather snapshot', () => {
     );
     expect(row.querySelector('.forecast-range-compact')).toHaveTextContent('19–20');
     expect(row.querySelector('.forecast-probability-value')).toHaveTextContent('70%');
-    expect(row.querySelector('.forecast-at')).toHaveTextContent('o 20:00');
+    expect(rowTime(row)).toBe('20:00');
     expect(row.querySelector('.forecast-temperature')).toHaveTextContent('-0,5°');
     const intervalIcon = row.querySelector(
-      '.forecast-probability-cell .weather-icon--compact',
+      '.forecast-condition-cell .weather-icon--compact',
     );
     expect(intervalIcon).not.toBeNull();
     expectWeatherIconMeaning(intervalIcon, 'snow', true);
-    expect(row.querySelector('.forecast-endpoint-icon')).toBeEmptyDOMElement();
-    expect(row.querySelector('.forecast-note')).toHaveTextContent(
-      'Słabe opady śniegu (19:00–20:00)',
+    expect(row.querySelectorAll('.forecast-summary .weather-icon--compact')).toHaveLength(1);
+    expect(row.querySelector('.forecast-condition-cell')).toHaveTextContent(
+      'Słabe opady śniegu',
     );
-    expect(row.querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
+    expect(row.querySelector('.forecast-note')).toBeNull();
 
     fireEvent.click(row.querySelector('.forecast-summary') as HTMLElement);
     expect(row.querySelector('details.forecast-row')).toHaveAttribute('open');
