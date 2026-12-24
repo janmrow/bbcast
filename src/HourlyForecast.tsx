@@ -166,7 +166,7 @@ function ForecastRow({
       ? `Pogoda jest niedostępna.`
       : conditionPrecedingHour
         ? `Pogoda w przedziale: ${condition.label}.`
-        : `Pogoda o godzinie ${qualifiedTimeLabel}: ${condition.label}.`,
+        : `Pogoda o godzinie ${pointTimeAccessible}: ${condition.label}.`,
     probabilityValue === null
       ? 'Szansa opadów jest niedostępna.'
       : `Szansa opadów wynosi ${probabilityValue}.`,

@@ -24,6 +24,7 @@ export type WarningLead =
  * available in the card's details when a concise lead is used.
  */
 interface EffectMatch {
+  kind: 'snow' | 'wind';
   start: number;
   end: number;
   displayText: string;
@@ -54,6 +55,7 @@ function findEffectMatch(text: string): EffectMatch | null {
   const snow = snowPattern.exec(text);
   if (snow !== null && snow.index !== undefined) {
     return {
+      kind: 'snow',
       start: snow.index,
       end: snow.index + snow[0].length,
       displayText: formatSnowAccumulation(snow),
@@ -65,6 +67,7 @@ function findEffectMatch(text: string): EffectMatch | null {
   const wind = windPattern.exec(text);
   if (wind !== null && wind.index !== undefined) {
     return {
+      kind: 'wind',
       start: wind.index,
       end: wind.index + wind[0].length,
       displayText: wind[0],
@@ -79,7 +82,13 @@ function findEffectMatch(text: string): EffectMatch | null {
  * faithfully in a short lead, so the caller must show the full text instead.
  */
 const ADDITIONAL_QUALIFIER_PATTERN =
-  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliwe|może|oraz|\bale\b|\bjednak\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|\b(?:na|nad|pod|przy|w|we)\b)/i;
+  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliw|można|może|ryzyk|zagroż|oraz|\bale\b|\bjednak\b|\bi\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|\b(?:na|nad|pod|przy|w|we)\b)/i;
+
+/** Hazards that would be lost if another event were combined in the source. */
+const SIDE_HAZARD_PATTERNS: Record<EffectMatch['kind'], RegExp> = {
+  snow: /(?:wiatr|burz|mgł|gołoled|mróz|mrozu|upal|deszcz|powódź|podtop)/i,
+  wind: /(?:śnieg|opad|deszcz|burz|mgł|gołoled|mróz|mrozu|upal|powódź|podtop)/i,
+};
 
 interface SourceRange {
   start: number;
@@ -129,24 +138,30 @@ export function getWarningLead(text: string): WarningLead {
     return { kind: 'verbatim', text };
   }
 
-  const selected = [effect, ...restrictions].sort((a, b) => a.start - b.start);
+  const selected = [effect, ...restrictions];
   const leftover = selected
     .slice()
-    .reverse()
+    .sort((a, b) => b.start - a.start)
     .reduce(
       (remaining, range) =>
         remaining.slice(0, range.start) + ' ' + remaining.slice(range.end),
       trimmed,
     );
-  if (ADDITIONAL_QUALIFIER_PATTERN.test(leftover)) {
+  if (
+    ADDITIONAL_QUALIFIER_PATTERN.test(leftover) ||
+    SIDE_HAZARD_PATTERNS[effectMatch.kind].test(leftover)
+  ) {
     return { kind: 'verbatim', text };
   }
 
   const segments: WarningLeadSegment[] = selected.map((range, index) => {
-    const segmentText =
-      index === 0
-        ? capitalizeFirst(range.displayText.trim())
-        : range.displayText.trim();
+    let segmentText = range.displayText.trim();
+    if (index === 0) {
+      segmentText = capitalizeFirst(segmentText);
+      if (restrictions.length > 0) {
+        segmentText += ',';
+      }
+    }
     return { text: segmentText, isRestriction: range.isRestriction };
   });
   const lastSegment = segments[segments.length - 1];
