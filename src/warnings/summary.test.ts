@@ -114,4 +114,38 @@ describe('getWarningLead', () => {
 
     expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
   });
+
+  it('falls back verbatim for intermittent and temporal qualifiers outside the lifted effect', () => {
+    const examples = [
+      'Prognozowany silny wiatr, chwilami w porywach do 110 km/h.',
+      'Prognozowany silny wiatr w porywach do 80 km/h nocą.',
+      'Prognozowany silny wiatr w porywach do 80 km/h, głównie w górach.',
+      'Prognozowany przyrost pokrywy śnieżnej o 10 cm, przeważnie powyżej 700 m n.p.m.',
+      'Prognozowany przyrost pokrywy śnieżnej o 10 cm, częściowo powyżej 700 m n.p.m.',
+      'Prognozowany silny wiatr w porywach do 80 km/h, przejściowo do 110 km/h.',
+      'Prognozowany silny wiatr w porywach do 80 km/h od rana.',
+      'Prognozowany przyrost pokrywy śnieżnej o 10 cm do rana.',
+    ];
+
+    for (const text of examples) {
+      expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+    }
+  });
+
+  it('falls back verbatim when icing is the surrounding hazard', () => {
+    const text =
+      'Prognozowane oblodzenie przy wietrze w porywach do 80 km/h.';
+
+    expect(getWarningLead(text)).toEqual({ kind: 'verbatim', text });
+  });
+
+  it('falls back verbatim for morning and evening temporal qualifiers', () => {
+    const morning =
+      'Prognozowany silny wiatr w porywach do 80 km/h rano.';
+    const evening =
+      'Prognozowany silny wiatr w porywach do 80 km/h wieczorem.';
+
+    expect(getWarningLead(morning)).toEqual({ kind: 'verbatim', text: morning });
+    expect(getWarningLead(evening)).toEqual({ kind: 'verbatim', text: evening });
+  });
 });

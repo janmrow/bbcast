@@ -26,7 +26,6 @@ export type WarningLead =
  * lead is used.
  */
 interface EffectMatch {
-  kind: 'snow' | 'wind';
   start: number;
   end: number;
   displayText: string;
@@ -57,7 +56,6 @@ function findEffectMatch(text: string): EffectMatch | null {
   const snow = snowPattern.exec(text);
   if (snow !== null && snow.index !== undefined) {
     return {
-      kind: 'snow',
       start: snow.index,
       end: snow.index + snow[0].length,
       displayText: formatSnowAccumulation(snow),
@@ -69,7 +67,6 @@ function findEffectMatch(text: string): EffectMatch | null {
   const wind = windPattern.exec(text);
   if (wind !== null && wind.index !== undefined) {
     return {
-      kind: 'wind',
       start: wind.index,
       end: wind.index + wind[0].length,
       displayText: wind[0],
@@ -79,18 +76,69 @@ function findEffectMatch(text: string): EffectMatch | null {
 }
 
 /**
- * If these appear outside the selected effect and explicit altitude wording,
- * the warning carries an additional qualifier or hazard we cannot preserve
- * faithfully in a short lead, so the caller must show the full text instead.
+ * Any remaining word outside the selected effect and explicit altitude phrase
+ * must be neutral framing vocabulary from these known templates. This is an
+ * allowlist on purpose: an unknown qualifier, time, place, uncertainty or
+ * second hazard forces the verbatim fallback rather than risking a dropped
+ * restriction.
  */
-const ADDITIONAL_QUALIFIER_PATTERN =
-  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliw|można|może|ryzyk|zagroż|oraz|\bale\b|\bjednak\b|\bi\b|\bdo\b|\bod\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|chwilami|nocą|oblodzeni|głównie|przeważnie|częściowo|przejściowo|\b(?:na|nad|pod|przy|w|we)\b)/i;
+const ALLOWED_FRAMING_WORDS: ReadonlySet<string> = new Set([
+  'prognozowane',
+  'prognozowany',
+  'prognozowana',
+  'prognozuje',
+  'się',
+  'są',
+  'jest',
+  'opady',
+  'opad',
+  'opadów',
+  'śniegu',
+  'śnieżne',
+  'śnieżny',
+  'śnieżna',
+  'śnieżnej',
+  'intensywne',
+  'intensywny',
+  'silne',
+  'silny',
+  'silna',
+  'umiarkowane',
+  'umiarkowany',
+  'umiarkowana',
+  'słabe',
+  'słaby',
+  'słaba',
+  'okresami',
+  'o',
+  'natężeniu',
+  'umiarkowanym',
+  'silnym',
+  'słabym',
+  'powodujące',
+  'powodujący',
+  'powodująca',
+  'powodować',
+  'mogące',
+  'mogący',
+  'skutkujące',
+  'skutkujący',
+  'wywołujące',
+  'wywołujący',
+  'wichury',
+  'wichura',
+  'wiatr',
+  'wiatru',
+  'wiatry',
+]);
 
-/** Hazards that would be lost if another event were combined in the source. */
-const SIDE_HAZARD_PATTERNS: Record<EffectMatch['kind'], RegExp> = {
-  snow: /(?:wiatr|burz|mgł|gołoled|mróz|mrozu|upal|deszcz|powódź|podtop)/i,
-  wind: /(?:śnieg|opad|deszcz|burz|mgł|gołoled|mróz|mrozu|upal|powódź|podtop)/i,
-};
+function hasOnlyExpectedFraming(leftover: string): boolean {
+  const words = leftover
+    .toLocaleLowerCase('pl-PL')
+    .split(/[^\p{L}]+/u)
+    .filter((word) => word.length > 0);
+  return words.every((word) => ALLOWED_FRAMING_WORDS.has(word));
+}
 
 interface SourceRange {
   start: number;
@@ -149,10 +197,7 @@ export function getWarningLead(text: string): WarningLead {
         remaining.slice(0, range.start) + ' ' + remaining.slice(range.end),
       trimmed,
     );
-  if (
-    ADDITIONAL_QUALIFIER_PATTERN.test(leftover) ||
-    SIDE_HAZARD_PATTERNS[effectMatch.kind].test(leftover)
-  ) {
+  if (!hasOnlyExpectedFraming(leftover)) {
     return { kind: 'verbatim', text };
   }
 
