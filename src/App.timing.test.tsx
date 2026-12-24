@@ -37,10 +37,24 @@ describe('freshness from the source timestamp', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    act(() => {
-      vi.advanceTimersByTime(THIRTY_MINUTES_MS);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THIRTY_MINUTES_MS);
     });
 
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane sprzed ponad 30 min',
+    );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Continuous multi-cycle execution: recurring timers fire repeatedly rather
+    // than once per jump, so a delayed polling defect cannot hide behind its
+    // first timer cycle or a single fast-forward-like jump.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+    });
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
     );
@@ -294,7 +308,8 @@ describe('Retry-After cooldown', () => {
       });
 
       const retryButton = screen.getByRole('button', { name: 'Odśwież' });
-      expect(retryButton).toBeEnabled();
+      expect(retryButton).toHaveAttribute('aria-disabled', 'false');
+      expect(retryButton).toHaveAttribute('aria-busy', 'false');
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -347,10 +362,16 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
+    expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(releasedButton);
+    await flushFakeTimerWork();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('keeps a long Retry-After cooldown in force until its deadline', async () => {
@@ -388,8 +409,14 @@ describe('Retry-After cooldown', () => {
       await vi.advanceTimersByTimeAsync(5 * 24 * 60 * 60 * 1000 + 1000);
     });
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
+    expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(releasedButton);
+    await flushFakeTimerWork();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('clears its deadline timer when the view goes away', async () => {
@@ -438,9 +465,15 @@ describe('Retry-After cooldown', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+    const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
+    expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
+    expect(releasedButton).toHaveAttribute('aria-busy', 'false');
     expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(releasedButton);
+    await flushFakeTimerWork();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -452,18 +485,32 @@ describe('Retry-After cooldown', () => {
   ] as ReadonlyArray<[string, string | null]>)(
     'allows immediate retry for a %s Retry-After value',
     async (_label, value) => {
-      stubFetch(async () =>
-        createResponse(null, {
-          status: 429,
-          headers: value === null ? {} : { 'retry-after': value },
-        }),
+      const { fetchMock } = stubFetch(async (_input, _init, callCount) =>
+        createResponse(
+          callCount === 1
+            ? null
+            : weatherPayload({ current: { temperature_2m: 3.3 } }),
+          callCount === 1
+            ? {
+                status: 429,
+                headers: value === null ? {} : { 'retry-after': value },
+              }
+            : {},
+        ),
       );
 
       render(<App />);
       expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
 
-      expect(screen.getByRole('button', { name: 'Odśwież' })).toBeEnabled();
+      const retryButton = screen.getByRole('button', { name: 'Odśwież' });
+      expect(retryButton).toHaveAttribute('aria-disabled', 'false');
+      expect(retryButton).toHaveAttribute('aria-busy', 'false');
       expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
+
+      fireEvent.click(retryButton);
+
+      expect(await screen.findByText('3,3')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     },
   );
 });

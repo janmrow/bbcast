@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 import { WeatherIcon } from './WeatherIcon';
+import { expectWeatherIconMeaning } from './test/dom';
 import type { WeatherIconFamily } from './weather/conditions';
 
 const FAMILIES: WeatherIconFamily[] = [
@@ -16,23 +17,24 @@ const FAMILIES: WeatherIconFamily[] = [
 ];
 
 describe('WeatherIcon', () => {
-  it.each(FAMILIES)('renders a decorative SVG for the %s family', (family) => {
-    const { container } = render(<WeatherIcon family={family} isDay={true} />);
-    const icon = container.querySelector('svg');
+  it.each(FAMILIES)(
+    'renders the correct decorative glyph for the %s family',
+    (family) => {
+      const { container } = render(<WeatherIcon family={family} isDay={true} />);
 
-    expect(icon).toHaveAttribute('aria-hidden', 'true');
-    expect(icon).toHaveAttribute('focusable', 'false');
-    expect(icon?.childElementCount).toBeGreaterThan(0);
-  });
+      expectWeatherIconMeaning(container.querySelector('svg'), family, true);
+    },
+  );
 
-  it('uses distinct non-empty celestial marks for day, night and unknown day/night', () => {
-    const day = render(<WeatherIcon family="clear" isDay={true} />).container.innerHTML;
-    const night = render(<WeatherIcon family="clear" isDay={false} />).container.innerHTML;
-    const neutral = render(<WeatherIcon family="clear" isDay={null} />).container.innerHTML;
+  it('maps day to a sun with rays, night to a crescent, and unknown day/night to a neutral disc', () => {
+    for (const family of ['clear', 'partly-cloudy'] as const) {
+      const day = render(<WeatherIcon family={family} isDay={true} />).container.querySelector('svg');
+      const night = render(<WeatherIcon family={family} isDay={false} />).container.querySelector('svg');
+      const neutral = render(<WeatherIcon family={family} isDay={null} />).container.querySelector('svg');
 
-    for (const markup of [day, night, neutral]) {
-      expect(markup).not.toBe('');
+      expectWeatherIconMeaning(day, family, true);
+      expectWeatherIconMeaning(night, family, false);
+      expectWeatherIconMeaning(neutral, family, null);
     }
-    expect(new Set([day, night, neutral]).size).toBe(3);
   });
 });

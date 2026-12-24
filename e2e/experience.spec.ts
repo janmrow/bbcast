@@ -121,6 +121,7 @@ test('fixture A: current facts, shared precipitation window, outlook and forecas
     );
 
     await rows.nth(0).locator('summary').click();
+    await expect(rows.nth(0).locator('details')).toHaveAttribute('open', '');
     const intervalGroup = rows.nth(0).locator('.forecast-detail-group').nth(0);
     await expect(intervalGroup).toContainText('12:00–13:00');
     await expect(intervalGroup).toContainText('Słaby deszcz');
@@ -273,6 +274,7 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
   await page.goto('/bbcast/');
 
   const warning = page.locator('.forecast-coverage-warning');
+  await expect(warning).toBeVisible();
   await expect(warning).toHaveText('Brak prognozy godzinowej do 13:00.');
   const warningPrecedesOutlook = await page.evaluate(() => {
     const warningElement = document.querySelector('.forecast-coverage-warning');
@@ -287,6 +289,13 @@ test('fixture C: warns about an uncovered start before the outlook and clears at
     );
   });
   expect(warningPrecedesOutlook).toBe(true);
+  const [warningBox, outlookBox] = await Promise.all([
+    warning.boundingBox(),
+    page.locator('.outlook').boundingBox(),
+  ]);
+  expect(warningBox).not.toBeNull();
+  expect(outlookBox).not.toBeNull();
+  expect(warningBox!.y + warningBox!.height).toBeLessThanOrEqual(outlookBox!.y);
   await expect(page.locator('.outlook-text')).toContainText('14:00–18:00');
 
   const rows = page.getByRole('listitem');
@@ -333,6 +342,7 @@ test('fixture C: an isolated missing probability keeps valid gusts and shows mis
   await expect(rows.nth(0).locator('.forecast-note')).toHaveCount(0);
   await expect(rows.nth(0).locator('summary')).not.toContainText('W trakcie');
   await rows.nth(0).locator('summary').click();
+  await expect(rows.nth(0).locator('details')).toHaveAttribute('open', '');
   await expect(rows.nth(0).locator('.forecast-detail-ongoing')).toContainText(
     'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
   );

@@ -135,7 +135,16 @@ describe('short-term outlook in the running app', () => {
     );
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs);
+      await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs - 1);
+    });
+    expect(
+      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+    ).toHaveTextContent(
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
     });
 
     expect(
