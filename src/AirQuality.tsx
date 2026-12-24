@@ -3,10 +3,7 @@ import { getEuropeanAqiCategory } from './air/category';
 import { isAirQualityStale } from './air/freshness';
 import { describeAirQualityFailure } from './air/presentation';
 import type { AirQualitySnapshot } from './air/types';
-import {
-  GIO_STATION_URL,
-  OPEN_METEO_AIR_QUALITY_DOCS_URL,
-} from './links';
+import { GIO_STATION_URL, OPEN_METEO_AIR_QUALITY_DOCS_URL } from './links';
 import {
   formatMeasurementValue,
   formatObservedAtWithZoneQualifier,
@@ -46,6 +43,35 @@ function RetryNote({ note }: { note: string | null }) {
   );
 }
 
+function AirQualitySources() {
+  return (
+    <details className="air-quality-sources">
+      <summary>Źródła i pomiary GIOŚ</summary>
+      <div className="air-quality-sources-body">
+        <p>
+          Dane modelowe:{' '}
+          <a
+            href={OPEN_METEO_AIR_QUALITY_DOCS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            CAMS ENSEMBLE przez Open-Meteo
+            <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+          </a>
+          . Prognoza dla okolicy, nie pomiar ze stacji.
+        </p>
+        <p>
+          <a href={GIO_STATION_URL} target="_blank" rel="noopener noreferrer">
+            Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów
+            <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+          </a>
+          {' '}— niezależne źródło pomiarowe, nie wartość wyświetlana powyżej.
+        </p>
+      </div>
+    </details>
+  );
+}
+
 export function AirQuality({
   snapshot,
   failure,
@@ -66,6 +92,8 @@ export function AirQuality({
     snapshot.pm10MicrogramsPerCubicMetre === null;
   const category =
     snapshot === null ? null : getEuropeanAqiCategory(snapshot.europeanAqi);
+  const sameWarsawDay =
+    snapshot !== null && isSameWarsawDay(snapshot.observedAtUnixSeconds, now);
 
   return (
     <section
@@ -73,11 +101,24 @@ export function AirQuality({
       aria-labelledby="air-quality-heading"
       aria-busy={snapshot === null && isBusy ? true : undefined}
     >
-      <div className="section-heading-row">
+      <div className="section-heading-row air-quality-heading-row">
         <h2 className="section-heading" id="air-quality-heading">
           Jakość powietrza
         </h2>
-        <span className="section-tag">Model CAMS</span>
+        {snapshot !== null ? (
+          <p className="air-quality-time">
+            <span aria-hidden="true">· </span>
+            <span className="visually-hidden">, </span>
+            <time dateTime={toIsoTimestamp(snapshot.observedAtUnixSeconds)}>
+              {formatObservedTimestamp(snapshot.observedAtUnixSeconds, now)}
+            </time>
+            {sameWarsawDay ? (
+              <span className="visually-hidden">
+                {` (${formatObservedAtWithZoneQualifier(snapshot.observedAtUnixSeconds)})`}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
 
       {snapshot === null ? (
@@ -98,18 +139,11 @@ export function AirQuality({
         )
       ) : (
         <>
-          <p className="model-disclaimer">
-            <span>Dane modelu na</span>{' '}
-            <time dateTime={toIsoTimestamp(snapshot.observedAtUnixSeconds)}>
-              {formatObservedTimestamp(snapshot.observedAtUnixSeconds, now)}
-            </time>
-            {!isSameWarsawDay(snapshot.observedAtUnixSeconds, now) ? null : (
-              <span className="visually-hidden">
-                {` (${formatObservedAtWithZoneQualifier(snapshot.observedAtUnixSeconds)})`}
-              </span>
-            )}
-            {' '}· Prognoza dla okolicy, nie pomiar ze stacji.
-          </p>
+          {stale ? (
+            <p className="source-status air-quality-status" data-tone="stale">
+              Dane sprzed ponad 2 godz.
+            </p>
+          ) : null}
 
           {failure !== null ? (
             <div className="notice notice--compact" role="alert">
@@ -124,60 +158,56 @@ export function AirQuality({
             </div>
           ) : null}
 
-          <div className="air-quality-index-row">
-            <div className="air-quality-index">
-              <span className="air-quality-label">
-                Europejski indeks AQI (EAQI)
+          <p className="air-quality-result" data-tone={category?.tone}>
+            {snapshot.europeanAqi === null || category === null ? (
+              <span className="measurement-unavailable">
+                Indeks niedostępny
               </span>
-              {snapshot.europeanAqi === null || category === null ? (
-                <span className="measurement-unavailable">
-                  Indeks niedostępny
+            ) : (
+              <>
+                <span className="air-quality-value">
+                  {formatMeasurementValue(snapshot.europeanAqi)}
                 </span>
-              ) : (
-                <>
-                  <span className="air-quality-value">
-                    {formatMeasurementValue(snapshot.europeanAqi)}
-                  </span>
-                  <span
-                    className="air-quality-category"
-                    data-tone={category.tone}
-                  >
-                    {category.label}
-                  </span>
-                </>
-              )}
+                <span className="air-quality-separator" aria-hidden="true">
+                  {' '}·{' '}
+                </span>
+                <span className="visually-hidden">, </span>
+                <span className="air-quality-category" data-tone={category.tone}>
+                  {category.label}
+                </span>
+              </>
+            )}
+          </p>
+          <p className="air-quality-scale">Europejski indeks AQI</p>
+          <p className="air-quality-model-note">
+            Prognoza modelowa CAMS, nie pomiar ze stacji.
+          </p>
+
+          <dl
+            className="air-quality-facts"
+            aria-label="Stężenia pyłów w powietrzu"
+          >
+            <div className="air-quality-fact">
+              <dt>PM2.5</dt>
+              <dd>
+                <ConcentrationValue
+                  value={snapshot.pm25MicrogramsPerCubicMetre}
+                />
+              </dd>
             </div>
+            <div className="air-quality-fact">
+              <dt>PM10</dt>
+              <dd>
+                <ConcentrationValue value={snapshot.pm10MicrogramsPerCubicMetre} />
+              </dd>
+            </div>
+          </dl>
 
-            <dl
-              className="air-quality-facts"
-              aria-label="Stężenia pyłów w powietrzu"
-            >
-              <div className="air-quality-fact">
-                <dt>PM2.5</dt>
-                <dd>
-                  <ConcentrationValue
-                    value={snapshot.pm25MicrogramsPerCubicMetre}
-                  />
-                </dd>
-              </div>
-              <div className="air-quality-fact">
-                <dt>PM10</dt>
-                <dd>
-                  <ConcentrationValue value={snapshot.pm10MicrogramsPerCubicMetre} />
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {stale ? (
-            <p className="source-status" data-tone="stale">
-              Dane sprzed ponad 2 godz.
-            </p>
-          ) : allValuesUnavailable ? (
+          {!stale && allValuesUnavailable ? (
             <p className="source-status" data-tone="partial">
               Brak dostępnych danych
             </p>
-          ) : hasUnavailableValues ? (
+          ) : !stale && hasUnavailableValues ? (
             <p className="source-status" data-tone="partial">
               Część danych jest niedostępna
             </p>
@@ -185,27 +215,7 @@ export function AirQuality({
         </>
       )}
 
-      <p className="source-links">
-        <span>Dane: </span>
-        <a
-          href={OPEN_METEO_AIR_QUALITY_DOCS_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          CAMS ENSEMBLE przez Open-Meteo
-          <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-        </a>
-        <span>. </span>
-        <a
-          href={GIO_STATION_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów
-          <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-        </a>
-        <span>.</span>
-      </p>
+      <AirQualitySources />
     </section>
   );
 }

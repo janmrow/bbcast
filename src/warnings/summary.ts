@@ -1,0 +1,162 @@
+import { findWarningAltitudeRestrictions } from './format';
+
+export interface WarningLeadSegment {
+  text: string;
+  isRestriction: boolean;
+}
+
+export type WarningLead =
+  | {
+      kind: 'concise';
+      text: string;
+      segments: readonly WarningLeadSegment[];
+    }
+  | {
+      kind: 'verbatim';
+      text: string;
+    };
+
+/**
+ * Only a narrow set of explicit, measurable effects is lifted into a concise
+ * lead. The lead is assembled exclusively from exact source substrings (the
+ * effect clause plus any explicit altitude phrase); every other warning keeps
+ * its official wording verbatim. The complete official text always remains
+ * available in the card's details when a concise lead is used.
+ */
+interface EffectMatch {
+  start: number;
+  end: number;
+  displayText: string;
+}
+
+function formatSnowAccumulation(match: RegExpExecArray): string {
+  const prefix = match[1]?.toLowerCase() ?? '';
+  const low = match[2];
+  const high = match[3];
+  if (high !== undefined) {
+    return `${low}–${high} cm śniegu`;
+  }
+  if (prefix === 'do') {
+    return `do ${low} cm śniegu`;
+  }
+  if (prefix === 'od') {
+    return `od ${low} cm śniegu`;
+  }
+  if (prefix === 'około') {
+    return `około ${low} cm śniegu`;
+  }
+  return `${low} cm śniegu`;
+}
+
+function findEffectMatch(text: string): EffectMatch | null {
+  const snowPattern =
+    /przyrost\s+pokrywy\s+śnieżnej(?:\s+(o|od|do|około))?\s+(\d+(?:[.,]\d+)?)(?:\s*(?:cm)?\s*(?:do|[-–])\s*(\d+(?:[.,]\d+)?))?\s*cm/i;
+  const snow = snowPattern.exec(text);
+  if (snow !== null && snow.index !== undefined) {
+    return {
+      start: snow.index,
+      end: snow.index + snow[0].length,
+      displayText: formatSnowAccumulation(snow),
+    };
+  }
+
+  const windPattern =
+    /(?:w\s+porywach\s+do|porywy\s+(?:wiatru\s+)?do|wiatr\s+do)\s+\d+(?:[.,]\d+)?\s*km\/h/i;
+  const wind = windPattern.exec(text);
+  if (wind !== null && wind.index !== undefined) {
+    return {
+      start: wind.index,
+      end: wind.index + wind[0].length,
+      displayText: wind[0],
+    };
+  }
+  return null;
+}
+
+/**
+ * If these appear outside the selected effect/altitude substrings, the
+ * warning carries an additional qualifier or hazard we cannot preserve
+ * faithfully in a short lead, so the caller must show the full text instead.
+ */
+const ADDITIONAL_QUALIFIER_PATTERN =
+  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliwe|może|oraz|\bale\b|\bjednak\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|\b(?:na|nad|pod|przy|w|we)\b)/i;
+
+interface SourceRange {
+  start: number;
+  end: number;
+  isRestriction: boolean;
+  displayText: string;
+}
+
+function capitalizeFirst(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function isSingleStatement(text: string): boolean {
+  return (
+    !text.includes('\n') &&
+    !text.includes(';') &&
+    !/[.!?]\s+(?=\S)/u.test(text)
+  );
+}
+
+function overlaps(a: SourceRange, b: SourceRange): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+export function getWarningLead(text: string): WarningLead {
+  const trimmed = text.trim();
+  const effectMatch = findEffectMatch(trimmed);
+  if (effectMatch === null || !isSingleStatement(trimmed)) {
+    return { kind: 'verbatim', text };
+  }
+  const effect: SourceRange = {
+    start: effectMatch.start,
+    end: effectMatch.end,
+    isRestriction: false,
+    displayText: effectMatch.displayText,
+  };
+
+  const restrictions: SourceRange[] = findWarningAltitudeRestrictions(trimmed).map(
+    (restriction) => ({
+      start: restriction.start,
+      end: restriction.end,
+      isRestriction: true,
+      displayText: restriction.text,
+    }),
+  );
+  if (restrictions.some((restriction) => overlaps(effect, restriction))) {
+    return { kind: 'verbatim', text };
+  }
+
+  const selected = [effect, ...restrictions].sort((a, b) => a.start - b.start);
+  const leftover = selected
+    .slice()
+    .reverse()
+    .reduce(
+      (remaining, range) =>
+        remaining.slice(0, range.start) + ' ' + remaining.slice(range.end),
+      trimmed,
+    );
+  if (ADDITIONAL_QUALIFIER_PATTERN.test(leftover)) {
+    return { kind: 'verbatim', text };
+  }
+
+  const segments: WarningLeadSegment[] = selected.map((range, index) => {
+    const segmentText =
+      index === 0
+        ? capitalizeFirst(range.displayText.trim())
+        : range.displayText.trim();
+    return { text: segmentText, isRestriction: range.isRestriction };
+  });
+  const lastSegment = segments[segments.length - 1];
+  if (lastSegment !== undefined && !/[.!?]$/.test(lastSegment.text)) {
+    lastSegment.text = `${lastSegment.text}.`;
+  }
+
+  return {
+    kind: 'concise',
+    segments,
+    text: segments.map((segment) => segment.text).join(' '),
+  };
+}

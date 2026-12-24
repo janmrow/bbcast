@@ -331,7 +331,7 @@ export function CurrentWeather({
         </div>
 
         <button
-          className={`refresh${presentation.isUnavailableState ? ' refresh--labelled' : ''}`}
+          className="refresh refresh--labelled"
           type="button"
           onClick={onRefresh}
           aria-disabled={refreshDisabled}
@@ -341,11 +341,10 @@ export function CurrentWeather({
               .filter((value): value is string => Boolean(value))
               .join(' ') || undefined
           }
-          title="Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW"
           data-busy={refreshBusy ? 'true' : 'false'}
         >
           <RefreshIcon />
-          <span className="refresh-label">Odśwież</span>
+          <span className="refresh-label">Odśwież dane</span>
         </button>
         <span className="visually-hidden" id="refresh-scope">
           Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW.
