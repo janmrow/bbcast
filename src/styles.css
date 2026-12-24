@@ -840,16 +840,16 @@ summary:focus-visible {
 .forecast-summary {
   display: grid;
   grid-template-columns:
-    3.4rem minmax(0, 2fr) minmax(2.9rem, 0.65fr)
-    minmax(3.5rem, 0.85fr) 1.5rem;
-  column-gap: 0.4rem;
+    3.4rem minmax(0, 2fr) minmax(3.3rem, 0.65fr)
+    minmax(3.6rem, 0.85fr) 1.5rem;
+  column-gap: 0.3rem;
   align-items: center;
 }
 
 .forecast-summary.forecast-summary--wide-range {
   grid-template-columns:
-    minmax(5.5rem, 1fr) minmax(5.5rem, 1.7fr) minmax(2.9rem, 0.65fr)
-    minmax(3.5rem, 0.85fr) 1.5rem;
+    minmax(5.5rem, 1fr) minmax(5.5rem, 1.7fr) minmax(3.4rem, 0.65fr)
+    minmax(4rem, 0.85fr) 1.5rem;
 }
 
 .forecast-column-head {
