@@ -172,6 +172,8 @@ describe('HourlyForecast', () => {
 
     // Preceding-hour details stay in one group; instant details in the other.
     expect(detailsOf(first).open).toBe(false);
+    fireEvent.click(summaryOf(first));
+    expect(detailsOf(first).open).toBe(true);
     expect(first.querySelector('.forecast-detail-heading')).toHaveTextContent(
       '12:00–13:00',
     );
@@ -230,10 +232,14 @@ describe('HourlyForecast', () => {
     expect(rows[1].querySelector('.forecast-note')).not.toHaveTextContent(
       'W trakcie',
     );
+    fireEvent.click(summaryOf(rows[1]));
+    expect(detailsOf(rows[1]).open).toBe(true);
     expect(rows[1].querySelector('.forecast-detail-ongoing')).toBeNull();
 
     // Cloud and clear conditions stay in the instant group with their icon at
     // the endpoint; the interval group carries only interval facts.
+    fireEvent.click(summaryOf(rows[3]));
+    expect(detailsOf(rows[3]).open).toBe(true);
     expect(rows[3].querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Pochmurno',
     );
@@ -243,11 +249,15 @@ describe('HourlyForecast', () => {
     expect(
       rows[3].querySelector('.forecast-probability-cell .weather-icon--compact'),
     ).toBeNull();
+    fireEvent.click(summaryOf(rows[4]));
+    expect(detailsOf(rows[4]).open).toBe(true);
     expect(rows[4].querySelector('.forecast-endpoint-icon')).toHaveTextContent('');
     expect(detailValue(rows[4], 'Temperatura')).toBe('-1 °C');
     expect(rows[4].querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Częściowe zachmurzenie',
     );
+    fireEvent.click(summaryOf(rows[5]));
+    expect(detailsOf(rows[5]).open).toBe(true);
     expect(rows[5].querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Bezchmurnie',
     );
@@ -262,6 +272,11 @@ describe('HourlyForecast', () => {
     }
     expectWeatherIconMeaning(
       rows[0].querySelector('.forecast-probability-cell .weather-icon--compact'),
+      'snow',
+      true,
+    );
+    expectWeatherIconMeaning(
+      rows[1].querySelector('.forecast-probability-cell .weather-icon--compact'),
       'snow',
       true,
     );
@@ -282,6 +297,42 @@ describe('HourlyForecast', () => {
     );
     expectWeatherIconMeaning(
       rows[5].querySelector('.forecast-endpoint-icon .weather-icon--compact'),
+      'clear',
+      false,
+    );
+
+    // Representative expanded-detail icons keep their semantic family,
+    // day/night association and group placement: precipitation in the interval
+    // group, a clear night crescent in the endpoint group.
+    const firstGroups = first.querySelectorAll('.forecast-detail-group');
+    expect(firstGroups).toHaveLength(2);
+    expect(
+      firstGroups[0].querySelectorAll('.forecast-detail-condition .weather-icon--compact'),
+    ).toHaveLength(1);
+    expectWeatherIconMeaning(
+      firstGroups[0].querySelector(
+        '.forecast-detail-condition .weather-icon--compact',
+      ),
+      'snow',
+      true,
+    );
+    expect(
+      firstGroups[1].querySelectorAll('.forecast-detail-condition .weather-icon--compact'),
+    ).toHaveLength(0);
+
+    const lastRow = rows[5];
+    const lastGroups = lastRow.querySelectorAll('.forecast-detail-group');
+    expect(lastGroups).toHaveLength(2);
+    expect(
+      lastGroups[0].querySelectorAll('.forecast-detail-condition .weather-icon--compact'),
+    ).toHaveLength(0);
+    expect(
+      lastGroups[1].querySelectorAll('.forecast-detail-condition .weather-icon--compact'),
+    ).toHaveLength(1);
+    expectWeatherIconMeaning(
+      lastGroups[1].querySelector(
+        '.forecast-detail-condition .weather-icon--compact',
+      ),
       'clear',
       false,
     );
@@ -322,6 +373,8 @@ describe('HourlyForecast', () => {
       'Brak opisu pogody',
     );
     expect(first.querySelector('.forecast-endpoint-icon')).toBeEmptyDOMElement();
+    fireEvent.click(summaryOf(first));
+    expect(detailsOf(first).open).toBe(true);
     expect(detailValue(first, 'Temperatura')).toBe('0 °C');
     expect(detailValue(first, 'Odczuwalna')).toBe('Brak danych');
     expect(detailValue(first, 'Wiatr')).toBe('Brak danych');
@@ -343,6 +396,8 @@ describe('HourlyForecast', () => {
     expect(second.querySelector('.forecast-summary')).toHaveTextContent(
       'Słabe opady śniegu',
     );
+    fireEvent.click(summaryOf(second));
+    expect(detailsOf(second).open).toBe(true);
     expect(detailValue(second, 'Temperatura')).toBe('Brak danych');
     expect(detailValue(second, 'Odczuwalna')).toBe('-4 °C');
     expect(detailValue(second, 'Wiatr')).toBe('12 km/h');
@@ -365,6 +420,8 @@ describe('HourlyForecast', () => {
     expect(summaryOf(rows[0])).not.toHaveTextContent('W trakcie');
     expect(summaryOf(rows[0])).not.toHaveTextContent('pełna godzina');
     expect(rows[0].querySelector('.forecast-note')).toBeNull();
+    fireEvent.click(summaryOf(rows[0]));
+    expect(detailsOf(rows[0]).open).toBe(true);
     expect(rows[0].querySelector('.forecast-detail-ongoing')).toHaveTextContent(
       'Szansa opadów, ich suma i porywy dotyczą całej godziny, także czasu, który już minął.',
     );
@@ -372,6 +429,8 @@ describe('HourlyForecast', () => {
       'aria-hidden',
     );
     expect(rows[1].querySelector('.forecast-note')).toBeNull();
+    fireEvent.click(summaryOf(rows[1]));
+    expect(detailsOf(rows[1]).open).toBe(true);
     expect(rows[1].querySelector('.forecast-detail-ongoing')).toBeNull();
     expect(document.querySelector('.forecast-detail-heading')).not.toHaveTextContent(
       'pełna godzina',
@@ -750,6 +809,8 @@ describe('HourlyForecast', () => {
     expect(row.querySelector('.forecast-range-compact')).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
+    fireEvent.click(summaryOf(row));
+    expect(detailsOf(row).open).toBe(true);
     expect(row.querySelector('.forecast-detail-heading')).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
@@ -818,6 +879,8 @@ describe('HourlyForecast', () => {
     expect(row.querySelector('.forecast-range-compact')).toHaveTextContent(
       '02:00 (czas letni)–02:00 (czas zimowy)',
     );
+    fireEvent.click(summaryOf(row));
+    expect(detailsOf(row).open).toBe(true);
     expect(
       row.querySelectorAll('.forecast-detail-heading')[1],
     ).toHaveTextContent('O 02:00 (czas zimowy)');
@@ -825,10 +888,13 @@ describe('HourlyForecast', () => {
 
   it('keeps long Polish condition descriptions intact', () => {
     renderForecast([point(HOUR_13_WARSAW, { weatherCode: 56 })]);
+    const row = forecastRows()[0];
 
     expect(document.querySelector('.forecast-summary')).toHaveTextContent(
       'Słaba marznąca mżawka',
     );
+    fireEvent.click(summaryOf(row));
+    expect(detailsOf(row).open).toBe(true);
     expect(document.querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Słaba marznąca mżawka',
     );

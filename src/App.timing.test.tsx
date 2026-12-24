@@ -37,10 +37,24 @@ describe('freshness from the source timestamp', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    act(() => {
-      vi.advanceTimersByTime(THIRTY_MINUTES_MS);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THIRTY_MINUTES_MS);
     });
 
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Dane sprzed ponad 30 min',
+    );
+    expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'stale');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Continuous multi-cycle execution: recurring timers fire repeatedly rather
+    // than once per jump, so a delayed polling defect cannot hide behind its
+    // first timer cycle or a single fast-forward-like jump.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+    });
+
+    expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
     );

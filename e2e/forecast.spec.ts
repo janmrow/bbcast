@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { overflowingElements } from './support/geometry';
 import {
   fulfillWeather,
@@ -93,6 +93,20 @@ const FORECAST_POINTS: ForecastPoint[] = [
 
 async function openAbout(page: Page): Promise<void> {
   await page.getByText('O danych', { exact: true }).click();
+}
+
+async function effectiveOpacity(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    let opacity = 1;
+    for (
+      let current: Element | null = element;
+      current !== null;
+      current = current.parentElement
+    ) {
+      opacity *= Number.parseFloat(getComputedStyle(current).opacity);
+    }
+    return opacity;
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -195,16 +209,20 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
   // Preceding-hour precipitation symbols sit with the interval/chance; cloud
   // symbols sit in the endpoint group; the endpoint slot stays empty for snow.
   const firstRow = rows.nth(0);
-  await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(1);
-  await expect(firstRow.locator('.forecast-probability-cell svg.weather-icon')).toBeVisible();
+  const firstIcon = firstRow.locator('.forecast-probability-cell svg.weather-icon');
+  await expect(firstIcon).toHaveCount(1);
+  await expect(firstIcon).toBeVisible();
+  expect(await effectiveOpacity(firstIcon)).toBeGreaterThan(0);
   await expect(firstRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(0);
   await expect(firstRow.locator('.forecast-note')).toContainText(
     'Słabe opady śniegu (12:00–13:00)',
   );
   const secondRow = rows.nth(1);
+  const secondIcon = secondRow.locator('.forecast-endpoint-icon svg.weather-icon');
   await expect(secondRow.locator('.forecast-probability-cell svg.weather-icon')).toHaveCount(0);
-  await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toHaveCount(1);
-  await expect(secondRow.locator('.forecast-endpoint-icon svg.weather-icon')).toBeVisible();
+  await expect(secondIcon).toHaveCount(1);
+  await expect(secondIcon).toBeVisible();
+  expect(await effectiveOpacity(secondIcon)).toBeGreaterThan(0);
   await expect(page.locator('.forecast-summary .weather-icon--compact')).toHaveCount(6);
 
   // One tap expands two labelled detail groups in place.
@@ -250,6 +268,7 @@ test('renders comparable disclosure rows, scoped symbols and full one-tap detail
 
   // The cloud row's instant condition appears in the expanded instant group.
   await secondRow.locator('summary').click();
+  await expect(secondRow.locator('details')).toHaveAttribute('open', '');
   const secondInstant = secondRow.locator('.forecast-detail-group').nth(1);
   await expect(secondInstant.locator('.forecast-detail-condition')).toContainText(
     'Pochmurno',
@@ -710,6 +729,7 @@ test('keeps the recent 0 mm past window distinct from a 70% snow chance for the 
   await expect(row.locator('summary')).not.toContainText(/Pada śnieg|Teraz pada/);
 
   await row.locator('summary').click();
+  await expect(row.locator('details')).toHaveAttribute('open', '');
   const intervalGroup = row.locator('.forecast-detail-group').nth(0);
   await expect(intervalGroup.locator('.forecast-detail-heading')).toHaveText(
     '19:00–20:00',
@@ -841,6 +861,7 @@ test('keeps zero and missing values distinguishable and keeps a partially useful
   );
 
   await rows.nth(0).locator('summary').click();
+  await expect(rows.nth(0).locator('details')).toHaveAttribute('open', '');
   await expect(
     rows.nth(0).locator('.forecast-detail-fact').filter({ hasText: 'Suma opadów' }).locator('dd'),
   ).toHaveText('0 mm');
@@ -849,6 +870,7 @@ test('keeps zero and missing values distinguishable and keeps a partially useful
   ).toHaveText('0 km/h');
 
   await rows.nth(1).locator('summary').click();
+  await expect(rows.nth(1).locator('details')).toHaveAttribute('open', '');
   await expect(rows.nth(1).locator('.forecast-detail-condition')).toContainText(
     'Słabe opady śniegu',
   );
@@ -864,6 +886,7 @@ test('keeps zero and missing values distinguishable and keeps a partially useful
   await expect(rows.nth(1)).not.toHaveClass(/forecast-gap/);
 
   await rows.nth(2).locator('summary').click();
+  await expect(rows.nth(2).locator('details')).toHaveAttribute('open', '');
   await expect(rows.nth(2).locator('.forecast-detail-condition')).toContainText(
     'Słaby deszcz',
   );

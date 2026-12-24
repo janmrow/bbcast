@@ -7,6 +7,21 @@ import {
   weatherPayload,
 } from './support/weather';
 
+const WEATHER_API_ORIGIN = 'https://api.open-meteo.com';
+
+function isExternalHttpRequest(url: string, appOrigin: string): boolean {
+  const parsed = new URL(url);
+  return (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    parsed.origin !== appOrigin &&
+    parsed.origin !== WEATHER_API_ORIGIN
+  );
+}
+
+function isWeatherApiRequest(url: string): boolean {
+  return new URL(url).origin === WEATHER_API_ORIGIN;
+}
+
 test.beforeEach(async ({ page }) => {
   await setupWeatherPage(page);
 });
@@ -276,17 +291,13 @@ test('requests only the weather API and its own origin', async ({ page }) => {
   await expect(page.locator('.temperature-value')).toHaveText('2,4');
 
   const appOrigin = new URL(page.url()).origin;
-  const externalRequests = requestedUrls.filter(
-    (url) =>
-      url.startsWith('http') &&
-      !url.startsWith(appOrigin) &&
-      !url.startsWith('https://api.open-meteo.com'),
+  const initialRequests = [...requestedUrls];
+  const externalRequests = initialRequests.filter((url) =>
+    isExternalHttpRequest(url, appOrigin),
   );
 
   expect(externalRequests).toEqual([]);
-  const weatherRequests = requestedUrls.filter((url) =>
-    url.startsWith('https://api.open-meteo.com/'),
-  );
+  const weatherRequests = initialRequests.filter(isWeatherApiRequest);
   expect(weatherRequests).toHaveLength(1);
   const weatherUrl = new URL(weatherRequests[0]);
   expect(weatherUrl.pathname).toBe('/v1/forecast');
@@ -297,6 +308,38 @@ test('requests only the weather API and its own origin', async ({ page }) => {
   expect(weatherUrl.searchParams.get('temperature_unit')).toBe('celsius');
   expect(weatherUrl.searchParams.get('wind_speed_unit')).toBe('kmh');
   expect(weatherUrl.searchParams.get('precipitation_unit')).toBe('mm');
+
+  // Unrelated origins that merely share a textual prefix with an allowed
+  // origin must still count as external. Both synthetic probes are fulfilled
+  // locally and never reach an external service.
+  const appPrefixOrigin = new URL(appOrigin);
+  appPrefixOrigin.port = `${appPrefixOrigin.port}0`;
+  const syntheticUrls = [
+    `${WEATHER_API_ORIGIN}.evil.example/network-origin-probe`,
+    `${appPrefixOrigin.origin}/network-origin-probe`,
+  ];
+  for (const url of syntheticUrls) {
+    await page.route(`${new URL(url).origin}/**`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/plain',
+        headers: { 'access-control-allow-origin': '*' },
+        body: 'ok',
+      }),
+    );
+  }
+  for (const url of syntheticUrls) {
+    const status = await page.evaluate(
+      async (target) => (await fetch(target)).status,
+      url,
+    );
+    expect(status).toBe(200);
+  }
+
+  expect(
+    requestedUrls.filter((url) => isExternalHttpRequest(url, appOrigin)),
+  ).toEqual(syntheticUrls);
+  expect(requestedUrls.filter(isWeatherApiRequest)).toEqual(weatherRequests);
 });
 
 test('keeps keyboard focus on the refresh control across successful refreshes', async ({

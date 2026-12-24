@@ -135,6 +135,8 @@ describe('forecast integration with the weather snapshot', () => {
       'Słabe opady śniegu (12:00–13:00)',
     );
     expect(rows[0].querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
+    fireEvent.click(rows[0].querySelector('.forecast-summary') as HTMLElement);
+    expect(rows[0].querySelector('details.forecast-row')).toHaveAttribute('open');
     expect(
       rows[0].querySelector('.forecast-detail-group:first-child .forecast-detail-ongoing'),
     ).toHaveTextContent(
@@ -143,8 +145,6 @@ describe('forecast integration with the weather snapshot', () => {
     expect(
       rows[0].querySelector('.forecast-detail-group:nth-child(2) .forecast-detail-ongoing'),
     ).toBeNull();
-    fireEvent.click(rows[0].querySelector('.forecast-summary') as HTMLElement);
-    expect(rows[0].querySelector('details.forecast-row')).toHaveAttribute('open');
     expect(detailValue(rows[0], 'Temperatura')).toBe('-2 °C');
     expect(detailValue(rows[0], 'Odczuwalna')).toBe('-5,5 °C');
     expect(detailValue(rows[0], 'Wiatr')).toBe('12 km/h');
@@ -238,6 +238,8 @@ describe('forecast integration with the weather snapshot', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rowTime(rows[0])).toBe('14:00');
+    fireEvent.click(rows[0].querySelector('.forecast-summary') as HTMLElement);
+    expect(rows[0].querySelector('details.forecast-row')).toHaveAttribute('open');
     expect(rows[0].querySelector('.forecast-detail-condition')).toHaveTextContent(
       'Pochmurno',
     );
@@ -576,6 +578,12 @@ describe('forecast integration with the weather snapshot', () => {
     const retainedRows = screen.getAllByRole('listitem');
     expect(retainedRows).toHaveLength(2);
     expect(rowTime(retainedRows[0])).toBe('15:00');
+    fireEvent.click(
+      retainedRows[0].querySelector('.forecast-summary') as HTMLElement,
+    );
+    expect(retainedRows[0].querySelector('details.forecast-row')).toHaveAttribute(
+      'open',
+    );
     expect(
       retainedRows[0].querySelector('.forecast-detail-condition'),
     ).toHaveTextContent('Słabe opady śniegu');
@@ -667,6 +675,7 @@ describe('forecast integration with the weather snapshot', () => {
     expect(row.querySelector('.forecast-note')).not.toHaveTextContent('W trakcie');
 
     fireEvent.click(row.querySelector('.forecast-summary') as HTMLElement);
+    expect(row.querySelector('details.forecast-row')).toHaveAttribute('open');
     const groups = row.querySelectorAll('.forecast-detail-group');
     expect(groups).toHaveLength(2);
     expect(groups[0]).toHaveTextContent('19:00–20:00');
