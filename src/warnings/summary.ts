@@ -18,10 +18,12 @@ export type WarningLead =
 
 /**
  * Only a narrow set of explicit, measurable effects is lifted into a concise
- * lead. The lead is assembled exclusively from exact source substrings (the
- * effect clause plus any explicit altitude phrase); every other warning keeps
- * its official wording verbatim. The complete official text always remains
- * available in the card's details when a concise lead is used.
+ * lead. Wind effects reuse the exact official phrase; snow accumulation is
+ * formatted only from the source's quantified range (`20 do 30 cm` ->
+ * `20–30 cm śniegu`). Explicit altitude phrases are kept from the source.
+ * Every other warning keeps its official wording verbatim, and the complete
+ * official text always remains available in the card's details when a concise
+ * lead is used.
  */
 interface EffectMatch {
   kind: 'snow' | 'wind';
@@ -77,12 +79,12 @@ function findEffectMatch(text: string): EffectMatch | null {
 }
 
 /**
- * If these appear outside the selected effect/altitude substrings, the
- * warning carries an additional qualifier or hazard we cannot preserve
+ * If these appear outside the selected effect and explicit altitude wording,
+ * the warning carries an additional qualifier or hazard we cannot preserve
  * faithfully in a short lead, so the caller must show the full text instead.
  */
 const ADDITIONAL_QUALIFIER_PATTERN =
-  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliw|można|może|ryzyk|zagroż|oraz|\bale\b|\bjednak\b|\bi\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|\b(?:na|nad|pod|przy|w|we)\b)/i;
+  /(?:miejscami|lokalnie|na\s+obszarach|na\s+terenie|na\s+obszarze|w\s+rejonie|w\s+górach|w\s+dolinach|nad\s+morzem|na\s+wybrzeżu|powyżej|poniżej|na\s+wysokości|z\s+wyjątkiem|oprócz|możliw|można|może|ryzyk|zagroż|oraz|\bale\b|\bjednak\b|\bi\b|\bdo\b|\bod\b|\bgodzinach?\b|od\s+godz|do\s+godz|gór|wybrzeż|morz|północ|południe|wschod|zachod|centrum|powiat|województw|rejon|okolic|terenie|terenu|około|chwilami|nocą|oblodzeni|głównie|przeważnie|częściowo|przejściowo|\b(?:na|nad|pod|przy|w|we)\b)/i;
 
 /** Hazards that would be lost if another event were combined in the source. */
 const SIDE_HAZARD_PATTERNS: Record<EffectMatch['kind'], RegExp> = {
