@@ -35,13 +35,13 @@ export function AboutData() {
             <h3>Ostrzeżenia IMGW</h3>
             <p>
               Dane IMGW-PIB filtrowane po TERYT 2461 (miasto Bielsko-Biała) i
-              przetworzone. Źródłem pochodzenia danych jest Instytut Meteorologii i
-              Gospodarki Wodnej – Państwowy Instytut Badawczy. Ostrzeżenia obejmują
-              obszar administracyjny i góry; sprawdź ograniczenia IMGW. Skrót karty
-              powstaje tylko dla rozpoznanych szablonów na podstawie oficjalnej treści i
-              wartości; zakresy mogą być zapisane skrótowo, a pozostałe ostrzeżenia
-              pokazujemy w całości; pełna treść, terminy i prawdopodobieństwo są zawsze
-              dostępne w szczegółach.
+              przetworzone. Źródłem danych jest Instytut Meteorologii i Gospodarki
+              Wodnej – Państwowy Instytut Badawczy. Ostrzeżenia obejmują obszar
+              administracyjny i góry; sprawdź ograniczenia IMGW. Skrót karty powstaje
+              tylko dla rozpoznanych szablonów z oficjalnej treści i wartości; zakresy
+              mogą być skrócone. Przy skrócie pełna treść, terminy i prawdopodobieństwo
+              są zawsze dostępne w szczegółach; pozostałe ostrzeżenia pokazujemy w
+              całości, z terminami i prawdopodobieństwem w szczegółach.
             </p>
           </section>
           <section>
