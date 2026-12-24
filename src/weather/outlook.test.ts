@@ -364,6 +364,51 @@ describe('getOutlookSummary', () => {
     );
   });
 
+  it('keeps significant gusts in the same following-hour interval as precipitation', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 10,
+          precipitationMillimetres: 0,
+          windGustsKmh: 12,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 61,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 85,
+        }),
+        point(15, {
+          precipitationProbabilityPercent: 100,
+          precipitationMillimetres: 1.5,
+          windGustsKmh: 20,
+        }),
+      ],
+      NOW_MS,
+    );
+    const amountGustAndLaterPeak = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+          windGustsKmh: 68,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 20,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      '13:00–14:00 · Porywy do 85 km/h. Szansa opadów wzrasta do 61%. Później: 14:00–15:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(amountGustAndLaterPeak).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 68 km/h. Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+  });
+
   it('leads with the nearest significant gust interval without inventing a later peak', () => {
     const summary = getOutlookSummary(
       [
