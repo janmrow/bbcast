@@ -26,6 +26,7 @@ export type WarningLead =
  * lead is used.
  */
 interface EffectMatch {
+  kind: 'snow' | 'wind';
   start: number;
   end: number;
   displayText: string;
@@ -56,6 +57,7 @@ function findEffectMatch(text: string): EffectMatch | null {
   const snow = snowPattern.exec(text);
   if (snow !== null && snow.index !== undefined) {
     return {
+      kind: 'snow',
       start: snow.index,
       end: snow.index + snow[0].length,
       displayText: formatSnowAccumulation(snow),
@@ -67,6 +69,7 @@ function findEffectMatch(text: string): EffectMatch | null {
   const wind = windPattern.exec(text);
   if (wind !== null && wind.index !== undefined) {
     return {
+      kind: 'wind',
       start: wind.index,
       end: wind.index + wind[0].length,
       displayText: wind[0],
@@ -74,6 +77,12 @@ function findEffectMatch(text: string): EffectMatch | null {
   }
   return null;
 }
+
+/** Other hazards made only of otherwise-allowed words that must fall back. */
+const SIDE_HAZARD_PATTERNS: Record<EffectMatch['kind'], RegExp> = {
+  snow: /(?:wiatr|wichur|burz|mgł|gołoled|mróz|mrozu|upal|deszcz|powódź|podtop)/i,
+  wind: /(?:śnieg|śnież|opad|deszcz|burz|mgł|gołoled|mróz|mrozu|upal|powódź|podtop)/i,
+};
 
 /**
  * Any remaining word outside the selected effect and explicit altitude phrase
@@ -197,7 +206,10 @@ export function getWarningLead(text: string): WarningLead {
         remaining.slice(0, range.start) + ' ' + remaining.slice(range.end),
       trimmed,
     );
-  if (!hasOnlyExpectedFraming(leftover)) {
+  if (
+    !hasOnlyExpectedFraming(leftover) ||
+    SIDE_HAZARD_PATTERNS[effectMatch.kind].test(leftover)
+  ) {
     return { kind: 'verbatim', text };
   }
 

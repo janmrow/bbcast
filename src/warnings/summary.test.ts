@@ -148,4 +148,20 @@ describe('getWarningLead', () => {
     expect(getWarningLead(morning)).toEqual({ kind: 'verbatim', text: morning });
     expect(getWarningLead(evening)).toEqual({ kind: 'verbatim', text: evening });
   });
+
+  it('falls back verbatim when a second hazard is composed only of framing words', () => {
+    const windWithSnow =
+      'Prognozowany silny wiatr w porywach do 80 km/h, silne opady śniegu.';
+    const snowWithWind =
+      'Prognozowany przyrost pokrywy śnieżnej o 10 cm, silny wiatr.';
+
+    expect(getWarningLead(windWithSnow)).toEqual({
+      kind: 'verbatim',
+      text: windWithSnow,
+    });
+    expect(getWarningLead(snowWithWind)).toEqual({
+      kind: 'verbatim',
+      text: snowWithWind,
+    });
+  });
 });
