@@ -187,6 +187,7 @@ function App() {
           <BrandRidge />
           <h1 className="brand">BBcast</h1>
           <p className="location">Bielsko-Biała</p>
+          <span className="location-scope">prognoza: centrum</span>
         </div>
         <AppearanceControl theme={theme} onToggle={toggleTheme} />
       </header>
@@ -212,9 +213,9 @@ function App() {
           onRefresh={handleRefresh}
         />
 
-        {weather.snapshot !== null ? (
+        {weather.snapshot !== null || weather.failure !== null ? (
           <HourlyForecast
-            hourly={weather.snapshot.hourly}
+            hourly={weather.snapshot?.hourly ?? null}
             nowMs={now}
             outlook={outlook}
           />

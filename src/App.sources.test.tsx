@@ -1,12 +1,17 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { IMGW_RADAR_URL } from './links';
+import {
+  GIO_STATION_URL,
+  IMGW_RADAR_URL,
+  IMGW_WARNINGS_URL,
+} from './links';
 import { airQualityPayload } from './test/airQualityFixtures';
 import { createResponse, stubFetch } from './test/http';
 import {
   FIXED_NOW_MS as NOW_MS,
   dailyForecast,
+  openMeteoDailyTimestamp,
   weatherPayload,
 } from './test/weatherFixtures';
 import { warningItem, warningsPayload } from './test/warningsFixtures';
@@ -109,7 +114,7 @@ describe('official IMGW warnings', () => {
     expect(cards[0]).toHaveTextContent('Silny wiatr');
     expect(cards[0]).toHaveTextContent('Stopień 2');
     expect(cards[0]).toHaveTextContent('Obowiązuje teraz');
-    expect(cards[0]).toHaveTextContent('Dotyczy: Bielsko-Biała');
+    expect(cards[0]).toHaveTextContent('Obszar: Bielsko-Biała');
     expect(cards[0]).toHaveTextContent('powyżej 700 m n.p.m.');
     expect(cards[0]).toHaveTextContent('Prawdopodobieństwo: 80%');
     expect(cards[1]).toHaveTextContent('Intensywne opady śniegu');
@@ -134,6 +139,69 @@ describe('official IMGW warnings', () => {
       section.compareDocumentPosition(weatherSection) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('distinguishes the central forecast scope from administrative warnings and emphasizes explicit altitude restrictions', async () => {
+    const altitudeText =
+      'Prognozowany silny wiatr, w porywach do 85 km/h, na obszarach położonych powyżej 700 m n.p.m.';
+    const plainText = 'Prognozowany silny mróz, lokalnie do -18°C.';
+    stubFetch(
+      async () =>
+        createResponse(
+          weatherPayload({
+            current: {
+              temperature_2m: 12,
+              apparent_temperature: 10,
+              weather_code: 0,
+              wind_speed_10m: 5,
+            },
+          }),
+        ),
+      {
+        warnings: async () =>
+          createResponse(
+            warningsPayload([
+              warningItem({ id: 'altitude', tresc: altitudeText }),
+              warningItem({
+                id: 'plain',
+                nazwa_zdarzenia: 'Silny mróz',
+                stopien: '1',
+                tresc: plainText,
+              }),
+            ]),
+          ),
+      },
+    );
+
+    render(<App />);
+    expect(await screen.findByText('Bezchmurnie')).toBeInTheDocument();
+    expect(screen.getByText('prognoza: centrum')).toBeVisible();
+    expect(
+      within(warningsSection()).getByText('obszar administracyjny'),
+    ).toBeVisible();
+
+    const altitudeCard = within(warningsSection())
+      .getByText('Silny wiatr')
+      .closest('li');
+    expect(altitudeCard).not.toBeNull();
+    expect(altitudeCard).toHaveTextContent('Obszar: Bielsko-Biała');
+    expect(
+      altitudeCard?.querySelector('.warning-altitude-restriction'),
+    ).toHaveTextContent('na obszarach położonych powyżej 700 m n.p.m.');
+    expect(
+      altitudeCard?.querySelector('.warning-text')?.textContent,
+    ).toBe(altitudeText);
+
+    const plainCard = within(warningsSection())
+      .getByText('Silny mróz')
+      .closest('li');
+    expect(plainCard).not.toBeNull();
+    expect(plainCard?.querySelector('.warning-altitude-restriction')).toBeNull();
+    expect(plainCard?.querySelector('.warning-text')?.textContent).toBe(plainText);
+    // The city-centre forecast and the administrative warning remain visible
+    // together without hiding or rewriting either source.
+    expect(screen.getByText('Bezchmurnie')).toBeVisible();
+    expect(altitudeCard).toBeVisible();
   });
 
   it('shows a meaningful comment and zero probability, suppressing a Brak. comment', async () => {
@@ -437,6 +505,113 @@ describe('model-based air quality', () => {
   });
 });
 
+describe('external source links during provider failures', () => {
+  it('keeps radar, GIOŚ and IMGW links available through initial failures, recovery and failed refresh', async () => {
+    let phase: 'fail' | 'success' = 'fail';
+    const { fetchMock, airQualityFetchMock, warningsFetchMock } = stubFetch(
+      async () =>
+        phase === 'fail'
+          ? createResponse(null, { status: 503 })
+          : createResponse(weatherPayload()),
+      {
+        airQuality: async () =>
+          phase === 'fail'
+            ? createResponse(null, { status: 503 })
+            : createResponse(airQualityPayload()),
+        warnings: async () =>
+          phase === 'fail'
+            ? createResponse(null, { status: 503 })
+            : createResponse(warningsPayload([ACTIVE_WARNING])),
+      },
+    );
+
+    render(<App />);
+    expect(
+      await screen.findByText('Nie udało się pobrać danych'),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Nie udało się pobrać danych o jakości powietrza.'),
+    ).toBeInTheDocument();
+    expect(warningsSection()).toHaveTextContent(
+      'Nie udało się sprawdzić ostrzeżeń IMGW.',
+    );
+    expect(screen.getByText('Prognoza jest chwilowo niedostępna.')).toBeVisible();
+
+    expect(
+      screen.getByRole('link', { name: /Sprawdź radar opadów IMGW/ }),
+    ).toHaveAttribute('href', IMGW_RADAR_URL);
+    expect(
+      within(airSection()).getByRole('link', {
+        name: /Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów/,
+      }),
+    ).toHaveAttribute('href', GIO_STATION_URL);
+    expect(
+      within(warningsSection()).getByRole('link', {
+        name: /Oficjalne ostrzeżenia IMGW/,
+      }),
+    ).toHaveAttribute('href', IMGW_WARNINGS_URL);
+    expect(airSection()).not.toHaveTextContent('Indeks niedostępny');
+    expect(warningsSection()).not.toHaveTextContent(/brak ostrzeżeń/i);
+
+    phase = 'success';
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    expect(airSection()).toHaveTextContent('34');
+    expect(warningsSection()).toHaveTextContent('Silny wiatr');
+    expect(
+      screen.getByRole('link', { name: /Sprawdź radar opadów IMGW/ }),
+    ).toHaveAttribute('href', IMGW_RADAR_URL);
+    expect(
+      within(airSection()).getByRole('link', {
+        name: /Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów/,
+      }),
+    ).toHaveAttribute('href', GIO_STATION_URL);
+    expect(
+      within(warningsSection()).getByRole('link', {
+        name: /Oficjalne ostrzeżenia IMGW/,
+      }),
+    ).toHaveAttribute('href', IMGW_WARNINGS_URL);
+
+    phase = 'fail';
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    expect(await screen.findByText('Nie udało się odświeżyć.')).toBeInTheDocument();
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(airSection()).toHaveTextContent('34');
+    expect(warningsSection()).toHaveTextContent('Silny wiatr');
+    expect(within(airSection()).getByRole('alert')).toHaveTextContent(
+      'Nie udało się odświeżyć jakości powietrza.',
+    );
+    expect(within(warningsSection()).getByRole('alert')).toHaveTextContent(
+      'Nie udało się odświeżyć ostrzeżeń IMGW.',
+    );
+    expect(
+      screen.getByRole('link', { name: /Sprawdź radar opadów IMGW/ }),
+    ).toHaveAttribute('href', IMGW_RADAR_URL);
+    expect(
+      within(airSection()).getByRole('link', {
+        name: /Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów/,
+      }),
+    ).toHaveAttribute('href', GIO_STATION_URL);
+    expect(
+      within(warningsSection()).getByRole('link', {
+        name: /Oficjalne ostrzeżenia IMGW/,
+      }),
+    ).toHaveAttribute('href', IMGW_WARNINGS_URL);
+
+    phase = 'success';
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Nie udało się odświeżyć.')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('2,4')).toBeInTheDocument();
+    expect(airSection()).toHaveTextContent('34');
+    expect(warningsSection()).toHaveTextContent('Silny wiatr');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(airQualityFetchMock).toHaveBeenCalledTimes(4);
+    expect(warningsFetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('compact tomorrow forecast', () => {
   it('shows the Warsaw tomorrow min/max and day condition with the required context', async () => {
     stubFetch(async () =>
@@ -502,6 +677,64 @@ describe('compact tomorrow forecast', () => {
     });
     expect(tomorrowSection()).toHaveTextContent('17 stycznia');
     expect(tomorrowSection()).toHaveTextContent('10°C');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the intended provider day across the autumn DST transition and rolls over at Warsaw midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(Date.UTC(2026, 9, 25, 11, 0)); // 12:00 CET on Oct 25
+    const offsetSeconds = 7200;
+    const { fetchMock } = stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          current: {
+            time: Math.floor(Date.UTC(2026, 9, 25, 10, 45) / 1000),
+          },
+          utcOffsetSeconds: offsetSeconds,
+          daily: dailyForecast([
+            {
+              at: openMeteoDailyTimestamp('2026-10-25', offsetSeconds),
+              min: 1,
+              max: 3,
+              code: 3,
+            },
+            {
+              at: openMeteoDailyTimestamp('2026-10-26', offsetSeconds),
+              min: -4.5,
+              max: 2.5,
+              code: 71,
+            },
+            {
+              at: openMeteoDailyTimestamp('2026-10-27', offsetSeconds),
+              min: 10,
+              max: 12,
+              code: 0,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(tomorrowSection()).toHaveTextContent('26 października');
+    expect(tomorrowSection()).not.toHaveTextContent('25 października');
+    expect(tomorrowSection()).not.toHaveTextContent('27 października');
+    expect(tomorrowSection()).toHaveTextContent(/Minimalna\s*-4,5\s*°C/);
+    expect(tomorrowSection()).toHaveTextContent(/Maksymalna\s*2,5\s*°C/);
+    expect(tomorrowSection()).toHaveTextContent('Słabe opady śniegu');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000);
+    });
+    expect(tomorrowSection()).toHaveTextContent('27 października');
+    expect(tomorrowSection()).not.toHaveTextContent('26 października');
+    expect(tomorrowSection()).toHaveTextContent(/Minimalna\s*10\s*°C/);
+    expect(tomorrowSection()).toHaveTextContent(/Maksymalna\s*12\s*°C/);
+    expect(tomorrowSection()).toHaveTextContent('Bezchmurnie');
+    expect(tomorrowSection()).not.toHaveTextContent('Słabe opady śniegu');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

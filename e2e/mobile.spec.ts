@@ -16,6 +16,7 @@ import {
   measurement,
   mockWarnings,
   mockWeather,
+  openMeteoDailyTimestamp,
   setupWeatherPage,
   warningItem,
   warningsPayload,
@@ -520,6 +521,61 @@ test('uses the Warsaw calendar day for tomorrow and Warsaw warning times in a fo
   await expect(warnings).toContainText('15.01.2026, 10:00');
   await expect(warnings).toContainText('15.01.2026, 18:00');
   await expect(warnings).toContainText('Obowiązuje teraz');
+});
+
+test('selects the intended provider daily values across autumn DST in a foreign browser timezone', async ({
+  page,
+}) => {
+  const offsetSeconds = 7200;
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 9, 25, 11, 0)));
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        current: {
+          time: Math.floor(Date.UTC(2026, 9, 25, 10, 45) / 1000),
+        },
+        utcOffsetSeconds: offsetSeconds,
+        daily: dailyForecast([
+          {
+            at: openMeteoDailyTimestamp('2026-10-25', offsetSeconds),
+            min: 1,
+            max: 3,
+            code: 3,
+          },
+          {
+            at: openMeteoDailyTimestamp('2026-10-26', offsetSeconds),
+            min: -4.5,
+            max: 2.5,
+            code: 71,
+          },
+          {
+            at: openMeteoDailyTimestamp('2026-10-27', offsetSeconds),
+            min: 10,
+            max: 12,
+            code: 0,
+          },
+        ]),
+      }),
+    ),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bbcast/');
+
+  expect(
+    await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  ).toBe('America/New_York');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.getByText('prognoza: centrum', { exact: true })).toBeVisible();
+  const tomorrow = page.getByRole('region', { name: 'Jutro' });
+  await expect(tomorrow).toContainText('26 października');
+  await expect(tomorrow).not.toContainText('25 października');
+  await expect(tomorrow).not.toContainText('27 października');
+  await expect(tomorrow).toContainText(/Minimalna\s*-4,5\s*°C/);
+  await expect(tomorrow).toContainText(/Maksymalna\s*2,5\s*°C/);
+  await expect(tomorrow).toContainText('Słabe opady śniegu');
+  await expect(tomorrow).not.toContainText('Bezchmurnie');
+  expect(await overflowingElements(page)).toEqual([]);
 });
 
 test('keeps current facts, timestamp, refresh, outlook and the start of the forecast visible on representative phones', async ({

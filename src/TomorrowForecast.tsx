@@ -37,7 +37,7 @@ export function TomorrowForecast({ daily, nowMs }: TomorrowForecastProps) {
         </h2>
         {tomorrow !== null ? (
           <span className="section-tag tomorrow-date">
-            {formatDailyDate(tomorrow.dateUnixSeconds)}
+            {formatDailyDate(tomorrow.dayNumber)}
           </span>
         ) : null}
       </div>

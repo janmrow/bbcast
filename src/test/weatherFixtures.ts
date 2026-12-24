@@ -10,6 +10,23 @@ export const OBSERVED_UNIX_SECONDS = Math.floor(Date.UTC(2026, 0, 15, 11, 30) / 
 export const NEARBY_GRID_POINT = { latitude: 49.81663, longitude: 19.039642 } as const;
 
 /**
+ * Open-Meteo encodes local daily boundaries with the response's fixed
+ * `utc_offset_seconds`, including across DST transitions.
+ */
+export function openMeteoDailyTimestamp(
+  date: string,
+  utcOffsetSeconds: number,
+): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 1000 - utcOffsetSeconds;
+}
+
+export function civilDayNumber(date: string): number {
+  const [year, month, day] = date.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+/**
  * Independent provider contract example: the complete documented Open-Meteo
  * WMO weather interpretation code set.
  */
@@ -81,6 +98,7 @@ export interface WeatherPayloadOptions {
   latitude?: unknown;
   longitude?: unknown;
   timezone?: unknown;
+  utcOffsetSeconds?: unknown;
   current?: unknown;
   currentUnits?: unknown;
   hourly?: unknown;
@@ -116,6 +134,7 @@ export function weatherPayload(
     latitude: NEARBY_GRID_POINT.latitude,
     longitude: NEARBY_GRID_POINT.longitude,
     timezone: 'Europe/Warsaw',
+    utc_offset_seconds: 3600,
     current_units: { ...DEFAULT_CURRENT_UNITS },
     current: { ...DEFAULT_CURRENT },
   };
@@ -124,6 +143,9 @@ export function weatherPayload(
     if (Object.hasOwn(options, key)) {
       payload[key] = options[key];
     }
+  }
+  if (Object.hasOwn(options, 'utcOffsetSeconds')) {
+    payload.utc_offset_seconds = options.utcOffsetSeconds;
   }
 
   if (Object.hasOwn(options, 'current')) {

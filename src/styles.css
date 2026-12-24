@@ -1916,6 +1916,23 @@ summary:focus-visible {
   text-wrap: pretty;
 }
 
+.warning-altitude-restriction {
+  padding: 0;
+  border-radius: 3px;
+  background: var(--warm);
+  color: var(--bg);
+  font-weight: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.location-scope {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 .warning-comment {
   margin-top: 3px;
   color: var(--muted);

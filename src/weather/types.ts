@@ -35,8 +35,16 @@ export interface HourlyForecast {
 }
 
 export interface DailyForecast {
-  /** Provider daily timestamp (local midnight in Europe/Warsaw as Unix seconds). */
+  /**
+   * Provider daily timestamp as supplied (Unix seconds encoding local midnight
+   * with the response's fixed `utc_offset_seconds`).
+   */
   dateUnixSeconds: number;
+  /**
+   * Provider calendar day recovered from the fixed response offset, expressed
+   * as days since 1970-01-01 UTC for timezone-independent selection/display.
+   */
+  dayNumber: number;
   temperatureMaxCelsius: number | null;
   temperatureMinCelsius: number | null;
   /**

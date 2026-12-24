@@ -182,30 +182,30 @@ export function AirQuality({
               Część danych jest niedostępna
             </p>
           ) : null}
-
-          <p className="source-links">
-            <span>Dane: </span>
-            <a
-              href={OPEN_METEO_AIR_QUALITY_DOCS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              CAMS ENSEMBLE przez Open-Meteo
-              <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-            </a>
-            <span>. </span>
-            <a
-              href={GIO_STATION_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów
-              <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-            </a>
-            <span>.</span>
-          </p>
         </>
       )}
+
+      <p className="source-links">
+        <span>Dane: </span>
+        <a
+          href={OPEN_METEO_AIR_QUALITY_DOCS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          CAMS ENSEMBLE przez Open-Meteo
+          <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+        </a>
+        <span>. </span>
+        <a
+          href={GIO_STATION_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów
+          <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+        </a>
+        <span>.</span>
+      </p>
     </section>
   );
 }

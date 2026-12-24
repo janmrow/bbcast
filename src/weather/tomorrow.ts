@@ -14,9 +14,5 @@ export function selectTomorrowForecast(
   }
 
   const tomorrowDayNumber = getWarsawDayNumber(nowMs) + 1;
-  return (
-    daily.find(
-      (day) => getWarsawDayNumber(day.dateUnixSeconds * 1000) === tomorrowDayNumber,
-    ) ?? null
-  );
+  return daily.find((day) => day.dayNumber === tomorrowDayNumber) ?? null;
 }

@@ -277,6 +277,93 @@ describe('getOutlookSummary', () => {
     expect(belowLaterThreshold).not.toContain('22:00');
   });
 
+  it('keeps a nearer meaningful precipitation amount ahead of a later qualifying probability', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+        }),
+      ],
+      NOW_MS,
+    );
+    const subThresholdAmount = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 0.9,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 80,
+          precipitationMillimetres: 1.2,
+        }),
+      ],
+      NOW_MS,
+    );
+    const belowProbabilityThreshold = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 49,
+          precipitationMillimetres: 0,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    expect(subThresholdAmount).toBe(
+      '13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    expect(belowProbabilityThreshold).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm.',
+    );
+  });
+
+  it('keeps significant gusts in the same immediate interval as precipitation', () => {
+    const summary = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: 61,
+          precipitationMillimetres: 1.2,
+          windGustsKmh: 85,
+        }),
+        point(14, {
+          precipitationProbabilityPercent: 100,
+          precipitationMillimetres: 1.5,
+          windGustsKmh: 25,
+        }),
+      ],
+      NOW_MS,
+    );
+    const amountWithGust = getOutlookSummary(
+      [
+        point(13, {
+          precipitationProbabilityPercent: null,
+          precipitationMillimetres: 4,
+          windGustsKmh: 68,
+        }),
+      ],
+      NOW_MS,
+    );
+
+    expect(summary).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 85 km/h. Szansa opadów wynosi 61%. Później: 13:00–14:00 · Szansa opadów wynosi 100%.',
+    );
+    expect(amountWithGust).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 68 km/h. Prognozowana suma opadów 4 mm.',
+    );
+  });
+
   it('leads with the nearest significant gust interval without inventing a later peak', () => {
     const summary = getOutlookSummary(
       [

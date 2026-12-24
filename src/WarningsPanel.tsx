@@ -3,7 +3,7 @@ import {
   IMGW_API_DOCS_URL,
   IMGW_WARNINGS_URL,
 } from './links';
-import { formatWarningMoment } from './warnings/format';
+import { formatWarningMoment, splitWarningAltitudeRestrictions } from './warnings/format';
 import { describeWarningsFailure } from './warnings/presentation';
 import {
   getWarningValidity,
@@ -36,6 +36,31 @@ function RetryNote({ note }: { note: string | null }) {
   );
 }
 
+function WarningsSourceLinks() {
+  return (
+    <p className="source-links warnings-source">
+      <span>Źródło: </span>
+      <a
+        href={IMGW_API_DOCS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        IMGW-PIB (dane przetworzone, TERYT 2461)
+        <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+      </a>
+      <span> · </span>
+      <a
+        href={IMGW_WARNINGS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Oficjalne ostrzeżenia IMGW
+        <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+      </a>
+    </p>
+  );
+}
+
 function CheckedAt({
   checkedAtMs,
   now,
@@ -56,6 +81,22 @@ function CheckedAt({
         </span>
       )}
     </p>
+  );
+}
+
+function WarningText({ text }: { text: string }) {
+  return (
+    <>
+      {splitWarningAltitudeRestrictions(text).map((segment, index) =>
+        segment.isRestriction ? (
+          <mark className="warning-altitude-restriction" key={index}>
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </>
   );
 }
 
@@ -85,7 +126,7 @@ function WarningCard({
           {isUpcoming ? 'Nadchodzące' : 'Obowiązuje teraz'}
         </span>
         <span aria-hidden="true"> · </span>
-        <span className="warning-area">Dotyczy: Bielsko-Biała</span>
+        <span className="warning-area">Obszar: Bielsko-Biała</span>
       </p>
       <p className="warning-validity">
         <span>Obowiązuje od </span>
@@ -104,11 +145,15 @@ function WarningCard({
           </span>
         ) : null}
       </p>
-      <p className="warning-text">{warning.text}</p>
+      <p className="warning-text">
+        <WarningText text={warning.text} />
+      </p>
       {warning.comment !== null &&
       warning.comment.trim().length > 0 &&
       !/^brak\.?$/i.test(warning.comment.trim()) ? (
-        <p className="warning-comment">{warning.comment}</p>
+        <p className="warning-comment">
+          <WarningText text={warning.comment} />
+        </p>
       ) : null}
       {stale ? (
         <p className="warning-stale-note">Dane mogą być nieaktualne.</p>
@@ -158,6 +203,7 @@ export function WarningsPanel({
           <h2 className="section-heading warnings-heading" id="warnings-heading">
             Ostrzeżenia IMGW
           </h2>
+          <span className="section-tag">obszar administracyjny</span>
         </div>
       )}
 
@@ -175,6 +221,7 @@ export function WarningsPanel({
               {describeWarningsFailure(failure)}
             </p>
             <RetryNote note={retryNote} />
+            <WarningsSourceLinks />
           </div>
         )
       ) : quietFresh ? (
@@ -241,26 +288,7 @@ export function WarningsPanel({
 
           <div className="warnings-footer">
             <CheckedAt checkedAtMs={snapshot.checkedAtMs} now={now} />
-            <p className="source-links warnings-source">
-              <span>Źródło: </span>
-              <a
-                href={IMGW_API_DOCS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                IMGW-PIB (dane przetworzone, TERYT 2461)
-                <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-              </a>
-              <span> · </span>
-              <a
-                href={IMGW_WARNINGS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Oficjalne ostrzeżenia IMGW
-                <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
-              </a>
-            </p>
+            <WarningsSourceLinks />
           </div>
         </>
       )}

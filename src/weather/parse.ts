@@ -17,6 +17,8 @@ const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
 const MAX_HOURLY_FUTURE_OFFSET_MS = 8 * 60 * 60 * 1000;
 const MAX_DAILY_PAST_OFFSET_MS = 2 * 24 * 60 * 60 * 1000;
 const MAX_DAILY_FUTURE_OFFSET_MS = 4 * 24 * 60 * 60 * 1000;
+const MAX_UTC_OFFSET_SECONDS = 24 * 60 * 60;
+const DAY_SECONDS = 24 * 60 * 60;
 export { MAX_DATE_MS };
 
 export class InvalidWeatherDataError extends Error {
@@ -220,10 +222,23 @@ function parseHourlyForecast(
   return usefulPoints.length > 0 ? usefulPoints : null;
 }
 
+function parseUtcOffsetSeconds(payload: Record<string, unknown>): number | null {
+  const value = payload.utc_offset_seconds;
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    Math.abs(value) <= MAX_UTC_OFFSET_SECONDS
+    ? value
+    : null;
+}
+
 /**
  * Validates optional Open-Meteo daily data independently from current and
  * hourly sections. Each variable degrades independently, and daily timestamps
  * must be ordered, representable and within the short requested horizon.
+ * Open-Meteo encodes daily local midnights with the fixed `utc_offset_seconds`
+ * returned for the response, including across daylight-saving transitions, so
+ * the civil day is recovered with that offset rather than the browser or
+ * actual Europe/Warsaw offset at the timestamp.
  */
 function parseDailyForecast(
   payload: Record<string, unknown>,
@@ -236,12 +251,19 @@ function parseDailyForecast(
     return null;
   }
 
+  const utcOffsetSeconds = parseUtcOffsetSeconds(payload);
+  if (utcOffsetSeconds === null) {
+    return null;
+  }
+
   const times = daily.time;
   if (!Array.isArray(times) || times.length === 0) {
     return null;
   }
 
-  const timestamps: number[] = [];
+  const utcOffsetMs = utcOffsetSeconds * 1000;
+  const dayMs = DAY_SECONDS * 1000;
+  const days: Array<{ dateUnixSeconds: number; dayNumber: number }> = [];
   let previous: number | null = null;
   for (const value of times) {
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
@@ -262,11 +284,19 @@ function parseDailyForecast(
       return null;
     }
 
-    timestamps.push(value);
+    const localMidnightMs = timestampMs + utcOffsetMs;
+    if (localMidnightMs % dayMs !== 0) {
+      return null;
+    }
+
+    days.push({
+      dateUnixSeconds: value,
+      dayNumber: localMidnightMs / dayMs,
+    });
     previous = value;
   }
 
-  const length = timestamps.length;
+  const length = days.length;
   const maximumTemperatures = readHourlyVariable(
     daily,
     units,
@@ -292,8 +322,9 @@ function parseDailyForecast(
     (value) => (isSupportedWeatherCode(value) ? value : null),
   );
 
-  return timestamps.map((dateUnixSeconds, index) => ({
+  return days.map(({ dateUnixSeconds, dayNumber }, index) => ({
     dateUnixSeconds,
+    dayNumber,
     temperatureMaxCelsius: maximumTemperatures?.[index] ?? null,
     temperatureMinCelsius: minimumTemperatures?.[index] ?? null,
     weatherCode: weatherCodes?.[index] ?? null,

@@ -7,6 +7,7 @@ import {
   fulfillAirQuality,
   fulfillWarnings,
   fulfillWeather,
+  hourlyForecast,
   mockAirQuality,
   mockWarnings,
   mockWeather,
@@ -68,14 +69,18 @@ test('shows warnings near the top, model air quality and tomorrow forecast with 
     await page.goto('/bbcast/');
 
     await expect(page.locator('.temperature-value')).toHaveText('2,4');
+    await expect(page.getByText('prognoza: centrum', { exact: true })).toBeVisible();
     const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
     const current = page.getByRole('region', { name: 'Aktualna pogoda' });
     await expect(warnings).toBeVisible();
     await expect(warnings).toContainText('Stopień 2');
     await expect(warnings).toContainText('Obowiązuje teraz');
-    await expect(warnings).toContainText('Dotyczy: Bielsko-Biała');
+    await expect(warnings).toContainText('Obszar: Bielsko-Biała');
+    await expect(warnings).toContainText('obszar administracyjny');
     await expect(warnings).toContainText('TERYT 2461');
-    await expect(warnings).toContainText('powyżej 700 m n.p.m.');
+    await expect(
+      warnings.locator('.warning-altitude-restriction'),
+    ).toHaveText('na obszarach powyżej 700 m n.p.m.');
     await expect(warnings).toContainText('Silny mróz');
     await expect(warnings).toContainText('Nadchodzące');
     const warningBox = await warnings.boundingBox();
@@ -183,6 +188,170 @@ test('shows verified no-warning state and treats failed or malformed warning res
   await expect(page.getByRole('region', { name: 'Ostrzeżenia IMGW' })).toContainText(
     'Serwer IMGW zwrócił błąd HTTP 503',
   );
+});
+
+test('keeps radar, GIOŚ and IMGW links available through initial failure, recovery and failed refresh', async ({
+  page,
+}) => {
+  let phase: 'fail' | 'success' = 'fail';
+  const hour13 = Math.floor(Date.UTC(2026, 0, 15, 12, 0) / 1000);
+  const weatherMock = await mockWeather(page, (route) =>
+    phase === 'fail'
+      ? fulfillWeather(route, { error: true }, 503)
+      : fulfillWeather(
+          route,
+          weatherPayload({
+            hourly: hourlyForecast([
+              { at: hour13, temperature: -2, code: 71, probability: 40 },
+            ]),
+          }),
+        ),
+  );
+  const airMock = await mockAirQuality(page, (route) =>
+    phase === 'fail'
+      ? fulfillAirQuality(route, { error: true }, 503)
+      : fulfillAirQuality(route, airQualityPayload()),
+  );
+  const warningsMock = await mockWarnings(page, (route) =>
+    phase === 'fail'
+      ? fulfillWarnings(route, { error: true }, 503)
+      : fulfillWarnings(route, warningsPayload([ACTIVE_WARNING])),
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/bbcast/');
+
+  const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
+  const air = page.getByRole('region', { name: 'Jakość powietrza' });
+  const forecast = page.getByRole('region', { name: 'Najbliższe godziny' });
+  await expect(
+    page.getByText('Nie udało się pobrać danych', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    forecast.getByText('Prognoza jest chwilowo niedostępna.', { exact: true }),
+  ).toBeVisible();
+  const radar = forecast.getByRole('link', { name: /Sprawdź radar opadów IMGW/ });
+  await expect(radar).toBeVisible();
+  await expect(radar).toHaveAttribute(
+    'href',
+    'https://meteo.imgw.pl/dyn/index.html#group=radar&param=sri&loc=49.82,19.04,8',
+  );
+  await expect(radar).toHaveAttribute('target', '_blank');
+  await expect(radar).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await expect(air).toContainText(
+    'Nie udało się pobrać danych o jakości powietrza.',
+  );
+  const station = air.getByRole('link', {
+    name: /Oficjalne pomiary: GIOŚ Bielsko-Biała, ul. Partyzantów/,
+  });
+  await expect(station).toBeVisible();
+  await expect(station).toHaveAttribute(
+    'href',
+    'https://powietrze.gios.gov.pl/pjp/current/station_details/info/10158',
+  );
+  await expect(station).toHaveAttribute('target', '_blank');
+  await expect(station).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await expect(warnings).toContainText('Nie udało się sprawdzić ostrzeżeń IMGW.');
+  const official = warnings.getByRole('link', {
+    name: /Oficjalne ostrzeżenia IMGW/,
+  });
+  await expect(official).toBeVisible();
+  await expect(official).toHaveAttribute(
+    'href',
+    'https://meteo.imgw.pl/dyn/index.html?osmet=true',
+  );
+  await expect(official).toHaveAttribute('target', '_blank');
+  await expect(official).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(warnings).not.toContainText(/brak ostrzeżeń/i);
+  expect(await overflowingElements(page)).toEqual([]);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(radar).toBeVisible();
+  await expect(station).toBeVisible();
+  await expect(official).toBeVisible();
+
+  phase = 'success';
+  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.locator('.forecast-summary').first()).toContainText('40%');
+  await expect(air).toContainText('34');
+  await expect(warnings).toContainText('Silny wiatr');
+  await expect(radar).toBeVisible();
+  await expect(station).toBeVisible();
+  await expect(official).toBeVisible();
+
+  phase = 'fail';
+  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Nie udało się odświeżyć.' }),
+  ).toContainText('Widzisz ostatnie dostępne dane.');
+  await expect(page.locator('.temperature-value')).toHaveText('2,4');
+  await expect(page.locator('.forecast-summary').first()).toContainText('40%');
+  await expect(air).toContainText('34');
+  await expect(warnings).toContainText('Silny wiatr');
+  await expect(radar).toBeVisible();
+  await expect(station).toBeVisible();
+  await expect(official).toBeVisible();
+  expect(weatherMock.requests()).toBe(3);
+  expect(airMock.requests()).toBe(3);
+  expect(warningsMock.requests()).toBe(3);
+});
+
+test('keeps altitude-restricted warnings understandable alongside a calm city-centre forecast', async ({
+  page,
+}) => {
+  const altitudeText =
+    'Prognozowany silny wiatr, w porywach do 85 km/h, na obszarach położonych powyżej 700 m n.p.m.';
+  await mockWeather(page, (route) =>
+    fulfillWeather(
+      route,
+      weatherPayload({
+        current: {
+          temperature_2m: 15,
+          apparent_temperature: 14,
+          weather_code: 0,
+          wind_speed_10m: 4,
+        },
+      }),
+    ),
+  );
+  await mockWarnings(page, (route) =>
+    fulfillWarnings(
+      route,
+      warningsPayload([
+        warningItem({
+          id: 'altitude-warning',
+          nazwa_zdarzenia: 'Silny wiatr',
+          stopien: '2',
+          tresc: altitudeText,
+        }),
+      ]),
+    ),
+  );
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/bbcast/');
+
+    await expect(page.locator('.temperature-value')).toHaveText('15');
+    await expect(page.getByText('Bezchmurnie', { exact: true })).toBeVisible();
+    await expect(page.getByText('prognoza: centrum', { exact: true })).toBeVisible();
+    const warnings = page.getByRole('region', { name: 'Ostrzeżenia IMGW' });
+    await expect(warnings).toContainText('obszar administracyjny');
+    await expect(warnings).toContainText('Obszar: Bielsko-Biała');
+    await expect(warnings).toContainText(altitudeText);
+    await expect(
+      warnings.locator('.warning-altitude-restriction'),
+    ).toHaveText('na obszarach położonych powyżej 700 m n.p.m.');
+    await expect(warnings.locator('.warning-altitude-restriction')).toBeVisible();
+    await expect(page.getByText('Bezchmurnie', { exact: true })).toBeVisible();
+    expect(await overflowingElements(page)).toEqual([]);
+  }
 });
 
 test('handles partial and missing air-quality values, zero, stale data and independent air failure', async ({

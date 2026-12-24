@@ -92,6 +92,103 @@ describe('short-term outlook in the running app', () => {
     expect(rows[1]).toHaveTextContent(/szansa opadów.*70\s*%/i);
   });
 
+  it('keeps nearer precipitation amounts and same-interval immediate gusts consistent with visible rows', async () => {
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 2.8,
+              code: 3,
+              probability: null,
+              apparentTemperature: 0,
+              precipitation: 4,
+              windSpeed: 10,
+              windGusts: 18,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 1.9,
+              code: 61,
+              probability: 80,
+              apparentTemperature: -1.5,
+              precipitation: 1.2,
+              windSpeed: 16,
+              windGusts: 32,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    const first = render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const amountOutlook = screen.getByRole('region', {
+      name: 'W skrócie: najbliższe zmiany',
+    });
+    expect(amountOutlook.querySelector('.outlook-text')?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 · Prognozowana suma opadów 4 mm. Później: 13:00–14:00 · Szansa opadów wynosi 80%.',
+    );
+    const amountRows = screen.getAllByRole('listitem');
+    expect(amountRows).toHaveLength(2);
+    expect(amountRows[0].querySelector('.forecast-probability-value')).toHaveTextContent(
+      'Brak danych',
+    );
+    expect(amountRows[0].querySelector('.forecast-note')).toHaveTextContent(
+      'Suma opadów 4 mm',
+    );
+    expect(amountRows[1].querySelector('.forecast-probability-value')).toHaveTextContent(
+      '80%',
+    );
+    first.unmount();
+
+    stubFetch(async () =>
+      createResponse(
+        weatherPayload({
+          hourly: hourlyForecastData([
+            {
+              at: HOUR_13_WARSAW,
+              temperature: 2.8,
+              code: 61,
+              probability: 61,
+              apparentTemperature: 0,
+              precipitation: 1.2,
+              windSpeed: 20,
+              windGusts: 85,
+            },
+            {
+              at: HOUR_14_WARSAW,
+              temperature: 1.9,
+              code: 63,
+              probability: 100,
+              apparentTemperature: -1.5,
+              precipitation: 1.5,
+              windSpeed: 15,
+              windGusts: 25,
+            },
+          ]),
+        }),
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByText('2,4')).toBeInTheDocument();
+    const gustOutlook = screen.getByRole('region', {
+      name: 'W skrócie: najbliższe zmiany',
+    });
+    expect(gustOutlook.querySelector('.outlook-text')?.textContent).toBe(
+      'W trwającej godzinie 12:00–13:00 · Porywy do 85 km/h. Szansa opadów wynosi 61%. Później: 13:00–14:00 · Szansa opadów wynosi 100%.',
+    );
+    const gustRows = screen.getAllByRole('listitem');
+    expect(gustRows).toHaveLength(2);
+    expect(gustRows[0]).toHaveTextContent('61%');
+    expect(gustRows[0].querySelector('.forecast-note')).toHaveTextContent(
+      'Porywy do 85 km/h',
+    );
+    expect(gustRows[1]).toHaveTextContent('100%');
+  });
+
   it('recomputes and drops expired evidence at the exact forecast boundary without polling', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const startMs = NOW_MS + 7_000;

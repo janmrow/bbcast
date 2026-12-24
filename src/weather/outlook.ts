@@ -150,137 +150,132 @@ interface SecondaryStatement {
 /**
  * Selects the nearest qualifying precipitation interval in source order,
  * rather than the highest distant peak. Probability is preferred over an
- * amount fallback; contradictory low-probability amounts are not promoted.
+ * amount fallback at the same interval; a qualifying amount in an earlier
+ * interval is still relevant when its probability is unavailable. Contradictory
+ * low-probability amounts are not promoted.
  */
 function selectPrecipitationHighlight(
   upcoming: readonly HourlyForecast[],
 ): PrecipitationHighlight | null {
-  const probabilityIndex = upcoming.findIndex(
-    (point) =>
-      point.precipitationProbabilityPercent !== null &&
-      isAtLeast(
-        point.precipitationProbabilityPercent,
-        OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT,
-      ),
-  );
-
-  if (probabilityIndex >= 0) {
-    const point = upcoming[probabilityIndex];
-    const peakProbability = point.precipitationProbabilityPercent!;
-    const previous = probabilityIndex > 0 ? upcoming[probabilityIndex - 1] : null;
-    const rises =
-      previous !== null &&
-      isContiguous(previous, point) &&
-      previous.precipitationProbabilityPercent !== null &&
-      isAtLeast(
-        peakProbability - previous.precipitationProbabilityPercent,
-        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
-      );
-
-    const next = upcoming[probabilityIndex + 1];
-    const laterProbability = next?.precipitationProbabilityPercent ?? null;
-    const fallsAfter =
-      next !== undefined &&
-      isContiguous(point, next) &&
-      laterProbability !== null &&
-      !isAtLeast(laterProbability, OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT) &&
-      isAtLeast(
-        peakProbability - laterProbability,
-        OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
-      );
-
-    return {
-      index: probabilityIndex,
-      point,
-      kind: 'probability',
-      value: peakProbability,
-      rises,
-      fallsAfter,
-      laterProbability,
-    };
-  }
-
-  // Without a notable probability signal, a substantial forecast sum can
-  // still be worth mentioning. A contradictory low probability is not shown
-  // as a certainty or dryness claim.
-  const amountIndex = upcoming.findIndex((point) => {
-    const amount = point.precipitationMillimetres;
+  for (let index = 0; index < upcoming.length; index += 1) {
+    const point = upcoming[index];
     const probability = point.precipitationProbabilityPercent;
-    if (amount === null || !isAtLeast(amount, OUTLOOK_PRECIPITATION_AMOUNT_MM)) {
-      return false;
-    }
-    return !(
+    if (
       probability !== null &&
-      isAtMost(probability, OUTLOOK_DRY_PROBABILITY_PERCENT)
-    );
-  });
+      isAtLeast(probability, OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT)
+    ) {
+      const previous = index > 0 ? upcoming[index - 1] : null;
+      const rises =
+        previous !== null &&
+        isContiguous(previous, point) &&
+        previous.precipitationProbabilityPercent !== null &&
+        isAtLeast(
+          probability - previous.precipitationProbabilityPercent,
+          OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
+        );
 
-  if (amountIndex < 0) {
-    return null;
+      const next = upcoming[index + 1];
+      const laterProbability = next?.precipitationProbabilityPercent ?? null;
+      const fallsAfter =
+        next !== undefined &&
+        isContiguous(point, next) &&
+        laterProbability !== null &&
+        !isAtLeast(laterProbability, OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT) &&
+        isAtLeast(
+          probability - laterProbability,
+          OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
+        );
+
+      return {
+        index,
+        point,
+        kind: 'probability',
+        value: probability,
+        rises,
+        fallsAfter,
+        laterProbability,
+      };
+    }
+
+    const amount = point.precipitationMillimetres;
+    if (
+      amount !== null &&
+      isAtLeast(amount, OUTLOOK_PRECIPITATION_AMOUNT_MM) &&
+      !(
+        probability !== null &&
+        isAtMost(probability, OUTLOOK_DRY_PROBABILITY_PERCENT)
+      )
+    ) {
+      return {
+        index,
+        point,
+        kind: 'amount',
+        value: amount,
+        rises: false,
+        fallsAfter: false,
+        laterProbability: null,
+      };
+    }
   }
 
-  const point = upcoming[amountIndex];
-  return {
-    index: amountIndex,
-    point,
-    kind: 'amount',
-    value: point.precipitationMillimetres!,
-    rises: false,
-    fallsAfter: false,
-    laterProbability: null,
-  };
+  return null;
 }
 
 function selectLaterPrecipitationPeak(
   upcoming: readonly HourlyForecast[],
   primary: PrecipitationHighlight,
 ): LaterPrecipitationPeak | null {
-  let peak: HourlyForecast | null = null;
-  let peakValue = -Infinity;
-
-  for (let index = primary.index + 1; index < upcoming.length; index += 1) {
-    const point = upcoming[index];
-    if (primary.kind === 'probability') {
-      const value = point.precipitationProbabilityPercent;
-      if (value === null) {
-        continue;
-      }
-      if (value > peakValue) {
-        peak = point;
-        peakValue = value;
-      }
-    } else {
-      const value = point.precipitationMillimetres;
-      const probability = point.precipitationProbabilityPercent;
-      if (
-        value === null ||
-        (probability !== null &&
-          isAtMost(probability, OUTLOOK_DRY_PROBABILITY_PERCENT))
-      ) {
-        continue;
-      }
-      if (value > peakValue) {
-        peak = point;
+  if (primary.kind === 'probability') {
+    let peak: HourlyForecast | null = null;
+    let peakValue = -Infinity;
+    for (let index = primary.index + 1; index < upcoming.length; index += 1) {
+      const value = upcoming[index].precipitationProbabilityPercent;
+      if (value !== null && value > peakValue) {
+        peak = upcoming[index];
         peakValue = value;
       }
     }
-  }
-
-  if (peak === null) {
-    return null;
-  }
-
-  if (primary.kind === 'probability') {
-    return isAtLeast(
-      peakValue - primary.value,
-      OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT,
-    )
+    return peak !== null &&
+      isAtLeast(peakValue - primary.value, OUTLOOK_PRECIPITATION_PROBABILITY_CHANGE_PERCENT)
       ? { point: peak, kind: 'probability', value: peakValue }
       : null;
   }
 
-  return isAtLeast(peakValue - primary.value, OUTLOOK_PRECIPITATION_AMOUNT_MM)
-    ? { point: peak, kind: 'amount', value: peakValue }
+  let amountPeak: HourlyForecast | null = null;
+  let amountPeakValue = -Infinity;
+  let probabilityPeak: HourlyForecast | null = null;
+  let probabilityPeakValue = -Infinity;
+  for (let index = primary.index + 1; index < upcoming.length; index += 1) {
+    const point = upcoming[index];
+    const value = point.precipitationMillimetres;
+    const probability = point.precipitationProbabilityPercent;
+    if (
+      value !== null &&
+      !(
+        probability !== null &&
+        isAtMost(probability, OUTLOOK_DRY_PROBABILITY_PERCENT)
+      ) &&
+      value > amountPeakValue
+    ) {
+      amountPeak = point;
+      amountPeakValue = value;
+    }
+    if (probability !== null && probability > probabilityPeakValue) {
+      probabilityPeak = point;
+      probabilityPeakValue = probability;
+    }
+  }
+
+  if (
+    amountPeak !== null &&
+    isAtLeast(amountPeakValue - primary.value, OUTLOOK_PRECIPITATION_AMOUNT_MM)
+  ) {
+    return { point: amountPeak, kind: 'amount', value: amountPeakValue };
+  }
+
+  return probabilityPeak !== null &&
+    isAtLeast(probabilityPeakValue, OUTLOOK_PRECIPITATION_PROBABILITY_PERCENT)
+    ? { point: probabilityPeak, kind: 'probability', value: probabilityPeakValue }
     : null;
 }
 
@@ -322,8 +317,12 @@ function selectNearGust(
     const inNearWindow =
       range.startUnixSeconds === nowHourStartUnixSeconds ||
       range.startUnixSeconds === followingHourStartUnixSeconds;
+    const beforePrecipitation = range.endUnixSeconds <= precipitationRange.startUnixSeconds;
+    const samePrecipitationInterval =
+      range.startUnixSeconds === precipitationRange.startUnixSeconds &&
+      range.endUnixSeconds === precipitationRange.endUnixSeconds;
     return (
-      inNearWindow && range.endUnixSeconds <= precipitationRange.startUnixSeconds
+      inNearWindow && (beforePrecipitation || samePrecipitationInterval)
     );
   });
 
@@ -336,14 +335,13 @@ function selectNearGust(
   return peak;
 }
 
-function formatOrdinaryPrecipitationStatement(
+function formatPrecipitationFact(
   highlight: PrecipitationHighlight,
   nowMs: number,
   hasSecondary: boolean,
 ): string {
-  const lead = formatPrecedingHourLead(highlight.point.atUnixSeconds, nowMs);
   if (highlight.kind === 'amount') {
-    return `${lead} · Prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm.`;
+    return `Prognozowana suma opadów ${formatMeasurementValue(highlight.value)} mm.`;
   }
 
   const fallPhrase = isPrecedingHourPartiallyElapsed(
@@ -359,7 +357,26 @@ function formatOrdinaryPrecipitationStatement(
       ? `, ${fallPhrase} ${formatMeasurementValue(highlight.laterProbability)}%`
       : '';
 
-  return `${lead} · Szansa opadów ${highlight.rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(highlight.value)}%${changeClause}.`;
+  return `Szansa opadów ${highlight.rises ? 'wzrasta do' : 'wynosi'} ${formatMeasurementValue(highlight.value)}%${changeClause}.`;
+}
+
+function formatOrdinaryPrecipitationStatement(
+  highlight: PrecipitationHighlight,
+  nowMs: number,
+  hasSecondary: boolean,
+): string {
+  const lead = formatPrecedingHourLead(highlight.point.atUnixSeconds, nowMs);
+  return `${lead} · ${formatPrecipitationFact(highlight, nowMs, hasSecondary)}`;
+}
+
+function formatSameIntervalPrecipitationConflict(
+  highlight: PrecipitationHighlight,
+  gust: SignificantGust,
+  nowMs: number,
+  hasSecondary: boolean,
+): string {
+  const lead = formatPrecedingHourLead(highlight.point.atUnixSeconds, nowMs);
+  return `${lead} · Porywy do ${formatMeasurementValue(gust.value)} km/h. ${formatPrecipitationFact(highlight, nowMs, hasSecondary)}`;
 }
 
 function formatLaterPrecipitationPeak(
@@ -433,16 +450,24 @@ function buildPrecipitationStatement(
   }
 
   const nearGust = selectNearGust(upcoming, highlight.point, nowMs);
-  if (nearGust !== null) {
+  if (nearGust !== null && nearGust.point !== highlight.point) {
     return formatPrecipitationConflict(highlight, nearGust, nowMs);
   }
 
   const secondary = selectPrecipitationSecondary(upcoming, highlight, nowMs);
-  const primary = formatOrdinaryPrecipitationStatement(
-    highlight,
-    nowMs,
-    secondary !== null,
-  );
+  const primary =
+    nearGust !== null
+      ? formatSameIntervalPrecipitationConflict(
+          highlight,
+          nearGust,
+          nowMs,
+          secondary !== null,
+        )
+      : formatOrdinaryPrecipitationStatement(
+          highlight,
+          nowMs,
+          secondary !== null,
+        );
   return secondary === null ? primary : `${primary} ${secondary.text}`;
 }
 

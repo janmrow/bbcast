@@ -35,6 +35,12 @@ const dayMonthFormatter = new Intl.DateTimeFormat('pl-PL', {
   month: 'long',
 });
 
+const dailyDateFormatter = new Intl.DateTimeFormat('pl-PL', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
+});
+
 const timeZoneNameFormatter = new Intl.DateTimeFormat('pl-PL', {
   timeZone: 'Europe/Warsaw',
   timeZoneName: 'short',
@@ -275,8 +281,8 @@ export function formatForecastRangeLabels(
   };
 }
 
-export function formatDailyDate(dateUnixSeconds: number): string {
-  return dayMonthFormatter.format(new Date(dateUnixSeconds * 1000));
+export function formatDailyDate(dayNumber: number): string {
+  return dailyDateFormatter.format(new Date(dayNumber * 86_400_000));
 }
 
 export function formatWarsawTime(epochMs: number): string {
