@@ -1,13 +1,37 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import {
+  airQualityPayload,
+  type AirQualityPayloadOptions,
+} from '../../src/test/airQualityFixtures';
+import {
   FIXED_NOW_MS,
   OBSERVED_UNIX_SECONDS,
+  dailyForecast,
   weatherPayload,
+  type DailyPoint,
+  type WeatherPayloadOptions,
 } from '../../src/test/weatherFixtures';
+import {
+  warningItem,
+  warningsPayload,
+} from '../../src/test/warningsFixtures';
 
-export { FIXED_NOW_MS, OBSERVED_UNIX_SECONDS, weatherPayload };
+export {
+  FIXED_NOW_MS,
+  OBSERVED_UNIX_SECONDS,
+  airQualityPayload,
+  dailyForecast,
+  warningItem,
+  warningsPayload,
+  weatherPayload,
+  type AirQualityPayloadOptions,
+  type DailyPoint,
+  type WeatherPayloadOptions,
+};
 
 export const API_URL = 'https://api.open-meteo.com/**';
+export const AIR_QUALITY_API_URL = 'https://air-quality-api.open-meteo.com/**';
+export const WARNINGS_API_URL = 'https://danepubliczne.imgw.pl/**';
 export const FIXED_NOW = new Date(FIXED_NOW_MS);
 
 export async function setupWeatherPage(
@@ -15,11 +39,32 @@ export async function setupWeatherPage(
   now: Date = FIXED_NOW,
 ): Promise<void> {
   await page.clock.install({ time: now });
-  // Safety net: an unmocked weather request fails instead of reaching the live API.
+
+  // Safety net: no unmocked external request may escape to a live provider.
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.protocol === 'http:' &&
+      (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
+    ) {
+      await route.continue();
+      return;
+    }
+    await route.abort('failed');
+  });
   await page.route(API_URL, (route) => route.abort('failed'));
+  await page.route(AIR_QUALITY_API_URL, (route) => route.abort('failed'));
+  await page.route(WARNINGS_API_URL, (route) => route.abort('failed'));
+
+  // Valid quiet defaults for secondary sources keep unrelated scenarios
+  // deterministic. Feature tests register their own route handlers later.
+  await page.route(AIR_QUALITY_API_URL, (route) =>
+    fulfillAirQuality(route, airQualityPayload()),
+  );
+  await page.route(WARNINGS_API_URL, (route) => fulfillWarnings(route, []));
 }
 
-export async function fulfillWeather(
+export async function fulfillJson(
   route: Route,
   payload: unknown,
   status = 200,
@@ -34,6 +79,33 @@ export async function fulfillWeather(
     },
     body: JSON.stringify(payload),
   });
+}
+
+export async function fulfillWeather(
+  route: Route,
+  payload: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Promise<void> {
+  await fulfillJson(route, payload, status, headers);
+}
+
+export async function fulfillAirQuality(
+  route: Route,
+  payload: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Promise<void> {
+  await fulfillJson(route, payload, status, headers);
+}
+
+export async function fulfillWarnings(
+  route: Route,
+  payload: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Promise<void> {
+  await fulfillJson(route, payload, status, headers);
 }
 
 export interface WeatherMock {
@@ -52,6 +124,30 @@ export async function mockWeather(
     await handler(route, requestCount);
   });
 
+  return { requests: () => requestCount };
+}
+
+export async function mockAirQuality(
+  page: Page,
+  handler: (route: Route, requestCount: number) => Promise<void> | void,
+): Promise<WeatherMock> {
+  let requestCount = 0;
+  await page.route(AIR_QUALITY_API_URL, async (route) => {
+    requestCount += 1;
+    await handler(route, requestCount);
+  });
+  return { requests: () => requestCount };
+}
+
+export async function mockWarnings(
+  page: Page,
+  handler: (route: Route, requestCount: number) => Promise<void> | void,
+): Promise<WeatherMock> {
+  let requestCount = 0;
+  await page.route(WARNINGS_API_URL, async (route) => {
+    requestCount += 1;
+    await handler(route, requestCount);
+  });
   return { requests: () => requestCount };
 }
 

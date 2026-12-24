@@ -1,3 +1,5 @@
+import type { SourceFailure } from '../data/request';
+
 export interface WeatherReading {
   temperatureCelsius: number;
   observedAtUnixSeconds: number;
@@ -32,13 +34,22 @@ export interface HourlyForecast {
   isDay: boolean | null;
 }
 
+export interface DailyForecast {
+  /** Provider daily timestamp (local midnight in Europe/Warsaw as Unix seconds). */
+  dateUnixSeconds: number;
+  temperatureMaxCelsius: number | null;
+  temperatureMinCelsius: number | null;
+  /**
+   * Provider daily code: the most severe weather condition forecast on that
+   * calendar day, not an all-day state.
+   */
+  weatherCode: number | null;
+}
+
 export interface WeatherSnapshot {
   current: WeatherReading;
   hourly: readonly HourlyForecast[] | null;
+  daily: readonly DailyForecast[] | null;
 }
 
-export type WeatherFailure =
-  | { kind: 'network' }
-  | { kind: 'timeout' }
-  | { kind: 'invalid-data' }
-  | { kind: 'http'; status: number; retryAtMs: number | null };
+export type WeatherFailure = SourceFailure;

@@ -282,7 +282,9 @@ test('shows the next action and toggles from the keyboard without another reques
       (url) =>
         url.startsWith('http') &&
         !url.startsWith(appOrigin) &&
-        !url.startsWith('https://api.open-meteo.com'),
+        !url.startsWith('https://api.open-meteo.com') &&
+        !url.startsWith('https://air-quality-api.open-meteo.com') &&
+        !url.startsWith('https://danepubliczne.imgw.pl'),
     ),
   ).toEqual([]);
 });

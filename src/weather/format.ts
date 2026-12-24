@@ -1,3 +1,7 @@
+import { getWarsawDayNumber } from '../data/warsawTime';
+
+export { getWarsawDayNumber };
+
 const numberFormatter = new Intl.NumberFormat('pl-PL', {
   maximumFractionDigits: 20,
   useGrouping: false,
@@ -23,13 +27,6 @@ const retryTimeFormatter = new Intl.DateTimeFormat('pl-PL', {
   minute: '2-digit',
   second: '2-digit',
   hourCycle: 'h23',
-});
-
-const warsawDatePartsFormatter = new Intl.DateTimeFormat('pl-PL', {
-  timeZone: 'Europe/Warsaw',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
 });
 
 const dayMonthFormatter = new Intl.DateTimeFormat('pl-PL', {
@@ -81,14 +78,6 @@ export function formatObservedAt(observedAtUnixSeconds: number): string {
 
 export function formatHourlyTime(atUnixSeconds: number): string {
   return timeFormatter.format(new Date(atUnixSeconds * 1000));
-}
-
-export function getWarsawDayNumber(epochMs: number): number {
-  const parts = warsawDatePartsFormatter.formatToParts(new Date(epochMs));
-  const year = Number(parts.find((part) => part.type === 'year')?.value);
-  const month = Number(parts.find((part) => part.type === 'month')?.value);
-  const day = Number(parts.find((part) => part.type === 'day')?.value);
-  return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
 /** Compares a source timestamp against a clock instant on the Warsaw calendar. */
@@ -284,6 +273,10 @@ export function formatForecastRangeLabels(
         ? `${start.time.slice(0, 2)}–${end.time.slice(0, 2)}`
         : full,
   };
+}
+
+export function formatDailyDate(dateUnixSeconds: number): string {
+  return dayMonthFormatter.format(new Date(dateUnixSeconds * 1000));
 }
 
 export function formatWarsawTime(epochMs: number): string {

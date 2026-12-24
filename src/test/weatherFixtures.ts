@@ -52,6 +52,31 @@ const DEFAULT_HOURLY_UNITS = {
   is_day: '',
 };
 
+const DEFAULT_DAILY_UNITS = {
+  time: 'unixtime',
+  temperature_2m_max: '°C',
+  temperature_2m_min: '°C',
+  weather_code: 'wmo code',
+};
+
+export interface DailyPoint {
+  at: number;
+  min: number | null;
+  max: number | null;
+  code: number | null;
+}
+
+export function dailyForecast(
+  points: readonly DailyPoint[],
+): Record<string, unknown> {
+  return {
+    time: points.map((point) => point.at),
+    temperature_2m_max: points.map((point) => point.max),
+    temperature_2m_min: points.map((point) => point.min),
+    weather_code: points.map((point) => point.code),
+  };
+}
+
 export interface WeatherPayloadOptions {
   latitude?: unknown;
   longitude?: unknown;
@@ -60,12 +85,16 @@ export interface WeatherPayloadOptions {
   currentUnits?: unknown;
   hourly?: unknown;
   hourlyUnits?: unknown;
+  daily?: unknown;
+  dailyUnits?: unknown;
   omit?: {
     top?: readonly string[];
     current?: readonly string[];
     currentUnits?: readonly string[];
     hourly?: readonly string[];
     hourlyUnits?: readonly string[];
+    daily?: readonly string[];
+    dailyUnits?: readonly string[];
   };
 }
 
@@ -120,6 +149,18 @@ export function weatherPayload(
     );
   }
 
+  if (Object.hasOwn(options, 'daily')) {
+    payload.daily = options.daily;
+    payload.daily_units = Object.hasOwn(options, 'dailyUnits')
+      ? applySectionOverrides(DEFAULT_DAILY_UNITS, options.dailyUnits)
+      : { ...DEFAULT_DAILY_UNITS };
+  } else if (Object.hasOwn(options, 'dailyUnits')) {
+    payload.daily_units = applySectionOverrides(
+      DEFAULT_DAILY_UNITS,
+      options.dailyUnits,
+    );
+  }
+
   for (const key of options.omit?.top ?? []) {
     delete payload[key];
   }
@@ -145,6 +186,18 @@ export function weatherPayload(
   if (isPlainRecord(payload.hourly_units)) {
     for (const key of options.omit?.hourlyUnits ?? []) {
       delete payload.hourly_units[key];
+    }
+  }
+
+  if (isPlainRecord(payload.daily)) {
+    for (const key of options.omit?.daily ?? []) {
+      delete payload.daily[key];
+    }
+  }
+
+  if (isPlainRecord(payload.daily_units)) {
+    for (const key of options.omit?.dailyUnits ?? []) {
+      delete payload.daily_units[key];
     }
   }
 

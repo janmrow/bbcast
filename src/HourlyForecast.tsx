@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { IMGW_RADAR_URL } from './links';
 import { WeatherIcon } from './WeatherIcon';
 import {
   conditionDescribesPrecedingPeriod,
@@ -546,8 +547,8 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
 
           {outlook !== null ? (
             <section className="outlook" aria-labelledby="outlook-heading">
-              <h3 className="visually-hidden" id="outlook-heading">
-                W najbliższych godzinach
+              <h3 className="outlook-heading" id="outlook-heading">
+                W skrócie: najbliższe zmiany
               </h3>
               <p className="outlook-text">{outlook}</p>
             </section>
@@ -604,6 +605,22 @@ export function HourlyForecast({ hourly, nowMs, outlook = null }: HourlyForecast
           </ol>
         </>
       )}
+
+      <div className="radar-link-block">
+        <a
+          className="radar-link"
+          href={IMGW_RADAR_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Sprawdź radar opadów IMGW
+          <span aria-hidden="true"> ↗</span>
+          <span className="visually-hidden"> (otwiera się w nowej karcie)</span>
+        </a>
+        <p className="radar-note">
+          Radar pokazuje bieżące opady, a nie dokładny czas ich początku ani końca.
+        </p>
+      </div>
     </section>
   );
 }

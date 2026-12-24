@@ -303,7 +303,7 @@ describe('manual refresh feedback', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
-  it('clears prior feedback while checking and after a failed refresh, then reports the retry outcome', async () => {
+  it('clears prior feedback while checking, reports partial failure truthfully, then reports the retry outcome', async () => {
     let resolveRetry: ((response: Response) => void) | undefined;
     stubFetch((_input, _init, callCount) => {
       if (callCount === 1) {
@@ -344,7 +344,7 @@ describe('manual refresh feedback', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nie udało się odświeżyć.',
     );
-    expect(feedbackText()).toBe('');
+    expect(feedbackText()).toBe('Odświeżono część danych.');
     expect(screen.getByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByText('Odświeżanie danych…')).not.toBeInTheDocument();
@@ -624,7 +624,7 @@ describe('manual refresh feedback', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
 
@@ -633,7 +633,7 @@ describe('manual refresh feedback', () => {
     });
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(screen.getByText(/Możesz spróbować ponownie/)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Nie udało się odświeżyć.');

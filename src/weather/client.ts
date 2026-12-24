@@ -1,6 +1,15 @@
+import {
+  DataRequestError,
+  fetchDataJson,
+  getSourceFailure,
+  parseRetryAfter,
+  type SourceFailure,
+} from '../data/request';
 import { WEATHER_REFERENCE_LOCATION } from './location';
-import { MAX_DATE_MS, parseWeatherResponse } from './parse';
+import { parseWeatherResponse } from './parse';
 import type { WeatherFailure, WeatherSnapshot } from './types';
+
+export { parseRetryAfter };
 
 const WEATHER_REQUEST_PARAMS = new URLSearchParams({
   latitude: String(WEATHER_REFERENCE_LOCATION.latitude),
@@ -23,7 +32,9 @@ const WEATHER_REQUEST_PARAMS = new URLSearchParams({
     'wind_gusts_10m',
     'is_day',
   ].join(','),
+  daily: ['temperature_2m_max', 'temperature_2m_min', 'weather_code'].join(','),
   forecast_hours: '7',
+  forecast_days: '3',
   temperature_unit: 'celsius',
   wind_speed_unit: 'kmh',
   precipitation_unit: 'mm',
@@ -43,87 +54,25 @@ export class WeatherRequestError extends Error {
   }
 }
 
-/**
- * Parses Retry-After as either delta-seconds or an HTTP date.
- * Returns the absolute retry deadline in epoch milliseconds, or null when the
- * value is unusable or has already expired.
- */
-export function parseRetryAfter(value: string | null, nowMs: number = Date.now()): number | null {
-  if (value === null) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  let retryAtMs: number;
-
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    if (!Number.isSafeInteger(seconds)) {
-      return null;
-    }
-    retryAtMs = nowMs + seconds * 1000;
-  } else {
-    const httpDatePattern =
-      /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/i;
-    if (!httpDatePattern.test(trimmed)) {
-      return null;
-    }
-
-    retryAtMs = Date.parse(trimmed);
-    if (Number.isNaN(retryAtMs)) {
-      return null;
-    }
-  }
-
-  if (
-    !Number.isSafeInteger(retryAtMs) ||
-    Math.abs(retryAtMs) > MAX_DATE_MS ||
-    retryAtMs <= nowMs
-  ) {
-    return null;
-  }
-
-  return retryAtMs;
-}
-
 export function getWeatherFailure(error: unknown): WeatherFailure {
-  return error instanceof WeatherRequestError ? error.failure : { kind: 'invalid-data' };
+  return error instanceof DataRequestError || error instanceof WeatherRequestError
+    ? error.failure
+    : getSourceFailure(error);
 }
 
 export async function fetchWeather(
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<WeatherSnapshot> {
-  let response: Response;
-
+  let payload: unknown;
   try {
-    response = await fetchImpl(WEATHER_REQUEST_URL, {
-      signal,
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'omit',
-    });
+    payload = await fetchDataJson(WEATHER_REQUEST_URL, signal, fetchImpl);
   } catch (error) {
     if (signal.aborted) {
       throw error;
     }
-    throw new WeatherRequestError({ kind: 'network' });
-  }
-
-  if (!response.ok) {
-    throw new WeatherRequestError({
-      kind: 'http',
-      status: response.status,
-      retryAtMs: parseRetryAfter(response.headers.get('Retry-After')),
-    });
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    if (signal.aborted) {
-      throw error;
+    if (error instanceof DataRequestError) {
+      throw new WeatherRequestError(error.failure);
     }
     throw new WeatherRequestError({ kind: 'invalid-data' });
   }
@@ -134,3 +83,5 @@ export async function fetchWeather(
     throw new WeatherRequestError({ kind: 'invalid-data' });
   }
 }
+
+export type { SourceFailure };

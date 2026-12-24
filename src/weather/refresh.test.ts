@@ -34,6 +34,7 @@ function snapshot(overrides: Partial<WeatherSnapshot> = {}): WeatherSnapshot {
       isDay: true,
     },
     hourly: hourly(),
+    daily: null,
     ...overrides,
   };
 }

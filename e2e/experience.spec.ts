@@ -104,7 +104,9 @@ test('fixture A: current facts, shared precipitation window, outlook and forecas
 
     const outlook = page.locator('.outlook-text');
     await expect(outlook).toBeVisible();
-    await expect(outlook).toContainText('13:00–14:00 · Porywy do 55 km/h. 16:00–17:00 · 60% szansy opadów.');
+    await expect(page.locator('.outlook-text')).toContainText(
+      'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%. Później: 13:00–14:00 · Porywy do 55 km/h.',
+    );
 
     const rows = page.getByRole('listitem');
     await expect(rows).toHaveCount(6);
@@ -381,7 +383,7 @@ test('fixture C: a complete quiet day shows no manufactured warning and a short 
     '12:00–13:00',
   );
   await expect(page.locator('.outlook-text')).toHaveText(
-    '13:00–18:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+    '13:00–18:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
   );
   expect(mock.requests()).toBe(1);
 });

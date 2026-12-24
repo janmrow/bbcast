@@ -1,7 +1,8 @@
+import { MAX_DATE_MS } from '../data/request';
 import { isSupportedWeatherCode } from './conditions';
 import { isUsefulHourlyForecast } from './forecast';
 import { isPlausibleWeatherLocation } from './location';
-import type { HourlyForecast, WeatherSnapshot } from './types';
+import type { DailyForecast, HourlyForecast, WeatherSnapshot } from './types';
 
 const MAX_FUTURE_TOLERANCE_MS = 10 * 60 * 1000;
 const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
@@ -14,7 +15,9 @@ const MAX_PRECIPITATION_INTERVAL_SECONDS = 24 * 60 * 60;
  * Unix seconds are absolute, so Warsaw DST transitions need no special case.
  */
 const MAX_HOURLY_FUTURE_OFFSET_MS = 8 * 60 * 60 * 1000;
-export const MAX_DATE_MS = 8_640_000_000_000_000;
+const MAX_DAILY_PAST_OFFSET_MS = 2 * 24 * 60 * 60 * 1000;
+const MAX_DAILY_FUTURE_OFFSET_MS = 4 * 24 * 60 * 60 * 1000;
+export { MAX_DATE_MS };
 
 export class InvalidWeatherDataError extends Error {
   constructor() {
@@ -218,9 +221,89 @@ function parseHourlyForecast(
 }
 
 /**
+ * Validates optional Open-Meteo daily data independently from current and
+ * hourly sections. Each variable degrades independently, and daily timestamps
+ * must be ordered, representable and within the short requested horizon.
+ */
+function parseDailyForecast(
+  payload: Record<string, unknown>,
+  nowMs: number,
+): readonly DailyForecast[] | null {
+  const daily = payload.daily;
+  const units = payload.daily_units;
+
+  if (!isRecord(daily) || !isRecord(units) || !hasUnit(units, 'time', 'unixtime')) {
+    return null;
+  }
+
+  const times = daily.time;
+  if (!Array.isArray(times) || times.length === 0) {
+    return null;
+  }
+
+  const timestamps: number[] = [];
+  let previous: number | null = null;
+  for (const value of times) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+      return null;
+    }
+
+    const timestampMs = value * 1000;
+    if (timestampMs > MAX_DATE_MS || timestampMs < -MAX_DATE_MS) {
+      return null;
+    }
+    if (
+      timestampMs > nowMs + MAX_DAILY_FUTURE_OFFSET_MS ||
+      timestampMs < nowMs - MAX_DAILY_PAST_OFFSET_MS
+    ) {
+      return null;
+    }
+    if (previous !== null && value <= previous) {
+      return null;
+    }
+
+    timestamps.push(value);
+    previous = value;
+  }
+
+  const length = timestamps.length;
+  const maximumTemperatures = readHourlyVariable(
+    daily,
+    units,
+    'temperature_2m_max',
+    '°C',
+    length,
+    (value) => (isFiniteNumber(value) ? value : null),
+  );
+  const minimumTemperatures = readHourlyVariable(
+    daily,
+    units,
+    'temperature_2m_min',
+    '°C',
+    length,
+    (value) => (isFiniteNumber(value) ? value : null),
+  );
+  const weatherCodes = readHourlyVariable(
+    daily,
+    units,
+    'weather_code',
+    'wmo code',
+    length,
+    (value) => (isSupportedWeatherCode(value) ? value : null),
+  );
+
+  return timestamps.map((dateUnixSeconds, index) => ({
+    dateUnixSeconds,
+    temperatureMaxCelsius: maximumTemperatures?.[index] ?? null,
+    temperatureMinCelsius: minimumTemperatures?.[index] ?? null,
+    weatherCode: weatherCodes?.[index] ?? null,
+  }));
+}
+
+/**
  * Validates the untrusted Open-Meteo payload before it reaches the UI.
  * The core current reading (temperature, location and source timestamp) is
- * required. Current and hourly supplementary values are validated
+ * required. Current, hourly and daily supplementary values are validated
  * independently: a missing, malformed or unsupported value becomes unavailable
  * without hiding a valid core reading.
  */
@@ -293,5 +376,6 @@ export function parseWeatherResponse(
       isDay,
     },
     hourly: parseHourlyForecast(payload, nowMs),
+    daily: parseDailyForecast(payload, nowMs),
   };
 }

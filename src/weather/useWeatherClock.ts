@@ -37,18 +37,24 @@ function scheduleAtDeadline(deadlineMs: number, onReached: () => void): () => vo
 
 /**
  * Provides the current time for freshness, forecast expiry, uncovered forecast
- * starts and Retry-After decisions. A 30-second tick keeps age-based state
- * current without polling the API, dedicated timers fire at the exact
- * freshness, forecast-boundary and deadline instants, and visibility changes
- * reconcile the clock after backgrounding.
+ * starts, warning validity boundaries, Warsaw midnight, source staleness and
+ * Retry-After decisions. A 30-second tick keeps age-based state current without
+ * polling the API, dedicated timers fire at exact boundaries and deadlines, and
+ * visibility changes reconcile the clock after backgrounding.
  */
 export function useWeatherClock(
   reading: WeatherReading | null,
   retryAt: number | null,
   hourly: readonly HourlyForecast[] | null,
+  extraDeadlines: readonly (number | null | undefined)[] = [],
 ): number {
   const [now, setNow] = useState(() => Date.now());
   const nextForecastChangeMs = getNextForecastChangeMs(hourly, now);
+  const deadlines = extraDeadlines.filter(
+    (deadline): deadline is number =>
+      typeof deadline === 'number' && Number.isFinite(deadline),
+  );
+  const deadlinesKey = deadlines.join(',');
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
@@ -95,6 +101,31 @@ export function useWeatherClock(
     setNow(Date.now());
     return scheduleAtDeadline(retryAt, () => setNow(Date.now()));
   }, [retryAt]);
+
+  useEffect(() => {
+    const uniqueDeadlines = Array.from(
+      new Set(
+        deadlinesKey === ''
+          ? []
+          : deadlinesKey.split(',').map((value) => Number(value)),
+      ),
+    );
+    const activeDeadlines = uniqueDeadlines.filter(
+      (deadline) => deadline > Date.now(),
+    );
+    if (activeDeadlines.length === 0) {
+      return;
+    }
+
+    const cleanups = activeDeadlines.map((deadline) =>
+      scheduleAtDeadline(deadline, () => setNow(Date.now())),
+    );
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+    };
+  }, [deadlinesKey]);
 
   return now;
 }

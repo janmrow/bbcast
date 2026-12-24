@@ -264,7 +264,7 @@ describe('Retry-After cooldown', () => {
       4_100,
     ],
   ] as ReadonlyArray<[string, number, string, number]>)(
-    'keeps retry unavailable until the %s deadline and releases it exactly',
+    'keeps the weather request paused until the %s deadline and releases it exactly',
     async (_label, nowMs, value, delayMs) => {
       vi.useFakeTimers();
       vi.setSystemTime(nowMs);
@@ -285,8 +285,11 @@ describe('Retry-After cooldown', () => {
       );
       expect(screen.getByText('Możesz spróbować ponownie po godz. 12:35:05.')).toBeInTheDocument();
       const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
-      expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
-      expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
+      expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
+      expect(coolingButton).toHaveAttribute(
+        'aria-describedby',
+        'refresh-scope retry-note',
+      );
 
       fireEvent.click(coolingButton);
       fireEvent.click(coolingButton);
@@ -298,7 +301,7 @@ describe('Retry-After cooldown', () => {
 
       expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
         'aria-disabled',
-        'true',
+        'false',
       );
       expect(screen.getByText('Możesz spróbować ponownie po godz. 12:35:05.')).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -347,14 +350,18 @@ describe('Retry-After cooldown', () => {
     expect(screen.getByRole('status')).toHaveAttribute('data-tone', 'muted');
 
     const coolingButton = screen.getByRole('button', { name: 'Odśwież' });
-    expect(coolingButton).toHaveAttribute('aria-disabled', 'true');
-    expect(coolingButton).toHaveAttribute('aria-describedby', 'retry-note');
+    expect(coolingButton).toHaveAttribute('aria-disabled', 'false');
+    expect(coolingButton).toHaveAttribute(
+      'aria-describedby',
+      'refresh-scope retry-note',
+    );
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toHaveAttribute(
       'id',
       'retry-note',
     );
 
     fireEvent.click(coolingButton);
+    await flushFakeTimerWork();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     vi.setSystemTime(NOW_MS + 61_000);
@@ -392,8 +399,11 @@ describe('Retry-After cooldown', () => {
 
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
+    expect(
+      screen.getByText('Możesz spróbować ponownie po godz. 12:35:00.'),
+    ).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(25 * 24 * 60 * 60 * 1000);
@@ -401,8 +411,11 @@ describe('Retry-After cooldown', () => {
 
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
+    expect(
+      screen.getByText(/Możesz spróbować ponownie po godz\./),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -412,6 +425,7 @@ describe('Retry-After cooldown', () => {
     const releasedButton = screen.getByRole('button', { name: 'Odśwież' });
     expect(releasedButton).toHaveAttribute('aria-disabled', 'false');
     expect(releasedButton).toHaveAttribute('aria-busy', 'false');
+    expect(screen.queryByText(/Możesz spróbować ponownie/)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fireEvent.click(releasedButton);
@@ -445,7 +459,7 @@ describe('Retry-After cooldown', () => {
     expect(await screen.findByText('Nie udało się pobrać danych')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
 
@@ -455,7 +469,7 @@ describe('Retry-After cooldown', () => {
     });
     expect(screen.getByRole('button', { name: 'Odśwież' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(screen.getByText('Możesz spróbować ponownie po godz. 12:36:00.')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);

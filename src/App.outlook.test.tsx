@@ -77,7 +77,7 @@ describe('short-term outlook in the running app', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     const outlookRegion = screen.getByRole('region', {
-      name: 'W najbliższych godzinach',
+      name: 'W skrócie: najbliższe zmiany',
     });
     expect(
       outlookRegion.querySelector('.outlook-text')?.textContent,
@@ -129,7 +129,7 @@ describe('short-term outlook in the running app', () => {
     });
 
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
     );
@@ -138,7 +138,7 @@ describe('short-term outlook in the running app', () => {
       await vi.advanceTimersByTimeAsync(HOUR_13_WARSAW * 1000 - startMs - 1);
     });
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 80%, a w następnej godzinie spada do 20%.',
     );
@@ -148,7 +148,7 @@ describe('short-term outlook in the running app', () => {
     });
 
     expect(
-      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).not.toBeInTheDocument();
     const remainingRows = screen.getAllByRole('listitem');
     expect(remainingRows).toHaveLength(1);
@@ -215,15 +215,15 @@ describe('short-term outlook in the running app', () => {
     render(<App />);
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
-      '13:00–14:00 · Mała szansa opadów. Temperatura i wiatr bez większych zmian.',
+      '13:00–14:00 · Prognoza: mała szansa opadów. Temperatura i wiatr bez większych zmian.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież' }));
 
     expect(
-      await screen.findByRole('region', { name: 'W najbliższych godzinach' }),
+      await screen.findByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent('13:00–14:00 · Szansa opadów wzrasta do 75%.');
     expect(
       document.querySelector('.refresh-feedback')?.textContent,
@@ -258,7 +258,7 @@ describe('short-term outlook in the running app', () => {
 
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
     );
@@ -272,14 +272,17 @@ describe('short-term outlook in the running app', () => {
       'Nie udało się odświeżyć.',
     );
     expect(
-      screen.getByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.getByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).toHaveTextContent(
       'W trwającej godzinie 12:00–13:00 · Szansa opadów wynosi 70%.',
     );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Dane sprzed ponad 30 min',
     );
-    expect(screen.queryByText(/Zaktualizowano|Sprawdzono|Pobrano/)).not.toBeInTheDocument();
+    expect(document.querySelector('.refresh-feedback')?.textContent).toBe(
+      'Odświeżono część danych.',
+    );
+    expect(screen.queryByText(/Zaktualizowano|Pobrano|Sprawdzono dane/)).not.toBeInTheDocument();
   });
 
   it('omits the outlook when the validated forecast has no supported summary', async () => {
@@ -306,7 +309,7 @@ describe('short-term outlook in the running app', () => {
     expect(await screen.findByText('2,4')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(
-      screen.queryByRole('region', { name: 'W najbliższych godzinach' }),
+      screen.queryByRole('region', { name: 'W skrócie: najbliższe zmiany' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Bez opadów|nie przewiduje opadów/i)).not.toBeInTheDocument();
   });

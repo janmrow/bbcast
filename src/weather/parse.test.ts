@@ -65,6 +65,7 @@ describe('provider response contract', () => {
     expect(parseWeatherResponse(payload, NOW_MS)).toEqual({
       current: COMPLETE_READING,
       hourly: null,
+      daily: null,
     });
   });
 });

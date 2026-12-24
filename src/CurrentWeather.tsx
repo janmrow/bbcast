@@ -13,19 +13,17 @@ import {
   toIsoTimestamp,
 } from './weather/format';
 import type { WeatherPresentation } from './weather/presentation';
-import {
-  describeRefreshOutcome,
-  type RefreshOutcome,
-} from './weather/refresh';
 import type { WeatherFailure, WeatherReading } from './weather/types';
 
 interface CurrentWeatherProps {
   reading: WeatherReading | null;
   failure: WeatherFailure | null;
-  isBusy: boolean;
+  refreshBusy: boolean;
+  refreshDisabled: boolean;
+  refreshDescribedBy: string | undefined;
   now: number;
   presentation: WeatherPresentation;
-  refreshOutcome: RefreshOutcome | null;
+  refreshFeedback: string | null;
   onRefresh: () => void;
 }
 
@@ -117,10 +115,12 @@ function MissingPeriodNote() {
 export function CurrentWeather({
   reading,
   failure,
-  isBusy,
+  refreshBusy,
+  refreshDisabled,
+  refreshDescribedBy,
   now,
   presentation,
-  refreshOutcome,
+  refreshFeedback,
   onRefresh,
 }: CurrentWeatherProps) {
   const condition = reading === null ? null : getWeatherCondition(reading.weatherCode);
@@ -133,9 +133,7 @@ export function CurrentWeather({
           reading.observedAtUnixSeconds,
           reading.reportingIntervalSeconds,
         );
-  const refreshFeedback =
-    refreshOutcome === null ? null : describeRefreshOutcome(refreshOutcome);
-  const busyAnnouncement = isBusy
+  const busyAnnouncement = refreshBusy
     ? reading !== null
       ? 'Odświeżanie danych…'
       : failure !== null
@@ -336,14 +334,22 @@ export function CurrentWeather({
           className={`refresh${presentation.isUnavailableState ? ' refresh--labelled' : ''}`}
           type="button"
           onClick={onRefresh}
-          aria-disabled={presentation.isUnavailable}
-          aria-busy={isBusy}
-          aria-describedby={presentation.retryNote !== null ? 'retry-note' : undefined}
-          data-busy={isBusy ? 'true' : 'false'}
+          aria-disabled={refreshDisabled}
+          aria-busy={refreshBusy}
+          aria-describedby={
+            ['refresh-scope', refreshDescribedBy]
+              .filter((value): value is string => Boolean(value))
+              .join(' ') || undefined
+          }
+          title="Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW"
+          data-busy={refreshBusy ? 'true' : 'false'}
         >
           <RefreshIcon />
           <span className="refresh-label">Odśwież</span>
         </button>
+        <span className="visually-hidden" id="refresh-scope">
+          Odświeża pogodę, jakość powietrza i ostrzeżenia IMGW.
+        </span>
       </div>
 
       <span className="visually-hidden" aria-live="polite" aria-atomic="true">
